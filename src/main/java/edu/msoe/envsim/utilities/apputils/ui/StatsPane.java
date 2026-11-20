@@ -42,7 +42,7 @@ import java.util.function.ToDoubleFunction;
  */
 public class StatsPane extends StackPane {
     private static final double REFRESH_INTERVAL_MILLIS = 500;
-    private static final double CARD_WIDTH = 190;
+    private static final double CARD_WIDTH = 150;
     private static final String CARD_STYLE = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555; "
             + "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 10 14;";
 
@@ -66,6 +66,7 @@ public class StatsPane extends StackPane {
 
     private final Label tickLabel = new Label();
     private final StatCard populationCard;
+    private final StatCard sizeCard;
     private final StatCard earliestGenerationCard;
     private final StatCard latestGenerationCard;
     private final StatCard oldestAgentCard;
@@ -180,6 +181,7 @@ public class StatsPane extends StackPane {
 
         // ---- Cards ----
         populationCard = new StatCard("POPULATION", null);
+        sizeCard = new StatCard("AVERAGE RADIUS", null);
         earliestGenerationCard = new StatCard("EARLIEST GENERATION", onGoToAgent);
         latestGenerationCard = new StatCard("LATEST GENERATION", onGoToAgent);
         oldestAgentCard = new StatCard("OLDEST AGENT", onGoToAgent);
@@ -188,7 +190,7 @@ public class StatsPane extends StackPane {
                 + "can hunt, on a random sample of up to " + StatsRecorder.SPECIES_SAMPLE_SIZE + " agents."));
 
         FlowPane cardsRow = new FlowPane(10, 10);
-        cardsRow.getChildren().addAll(populationCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),
+        cardsRow.getChildren().addAll(populationCard.node(), sizeCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),
                 oldestAgentCard.node(), speciesCard.node());
 
         // ---- Charts ----
@@ -316,6 +318,7 @@ public class StatsPane extends StackPane {
         if (census == null || samples.isEmpty()) {
             tickLabel.setText("");
             populationCard.clear();
+            sizeCard.clear();
             earliestGenerationCard.clear();
             latestGenerationCard.clear();
             oldestAgentCard.clear();
@@ -327,6 +330,7 @@ public class StatsPane extends StackPane {
         tickLabel.setText("Tick " + UnitSystem.formatWholeNumber(current.tick()));
 
         populationCard.show(formatRounded(current.population()), describeTurnover(samples.getLast()), null);
+        sizeCard.show(formatRounded(current.averageSize()), describeTurnover(samples.getLast()), null);
         earliestGenerationCard.show("Gen " + formatRounded(current.earliestGeneration()),
                 "The oldest bloodline still alive", census.earliestGenerationAgent());
         latestGenerationCard.show("Gen " + formatRounded(current.latestGeneration()),

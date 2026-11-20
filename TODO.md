@@ -13,7 +13,7 @@
 - [ ] Have the "Follow" button actually follow
 - [ ] Make it more clear when the agent you're following dies
 - [ ] Add current wander angle
-- [ ] You can follow a dead agent
+- [X] You can follow a dead agent (this is actually fine)
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
@@ -69,10 +69,10 @@
 - [ ] !! **Only allow agents to eat or attack when facing the other**
 - [ ] Keyboard shortcut for resetting the camera?
 - [ ] Are the ui files named well/consistently?
-- [ ] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
+- [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
 - [X] !! **Is difficulty saved in save files?**
 - [ ] Hitting crtl+S should save the game
-- [ ] !! ** ADD NEW DIFFICULTY VARIABLES TO SAVES**
+- [ ] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
@@ -90,7 +90,7 @@
   - Needs work
 - [X] Num species
 - [X] Remove that description at the top of the panel
-- [ ] Add average size
+- [X] Add average size
 - [ ] Log button in kinda a weird spot, covering up the numbers for the right side y axis
 - [ ] Should births, deaths, and predations be per capita?
 - [ ] Do the stats calculations happen in the sim thread? (Probably shouldn't)
