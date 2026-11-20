@@ -1,10 +1,11 @@
 package edu.msoe.envsim.entities;
 
 import edu.msoe.envsim.Environment;
-import edu.msoe.envsim.utilities.Vector;
+import edu.msoe.envsim.utilities.other.BoundedIntQueue;
+import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.AgentState;
-import edu.msoe.envsim.utilities.NeuralNetwork;
+import edu.msoe.envsim.utilities.other.NeuralNetwork;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
@@ -127,7 +128,7 @@ public class Agent extends MobileEntity {
      */
     private static double globalEnergyLossFactor = INITIAL_GELF;
     private final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.013;
-    private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 100000000;
+    private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 10000000;
     private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
     private final static int TARGET_NUM_AGENTS_WHILE_ANNEALING = 3000;
     private final static int MIN_NUM_AGENTS_WHILE_ANNEALING = 800;
@@ -274,7 +275,7 @@ public class Agent extends MobileEntity {
                 Math.random() * 5,
                 Math.random() * (Math.PI - 0.5) + 0.5,
                 Food.FoodPreference.random(),
-                new NeuralNetwork(new int[] {NUM_INPUTS, 32, 4}),
+                new NeuralNetwork(new int[] {NUM_INPUTS, 16, 4}),
                 0
         );
 
@@ -849,77 +850,16 @@ public class Agent extends MobileEntity {
     private static double sizeDifficultyFactor = 1;
     private static double difficultyVelocity = 0;
 
-
-    /**
-     * Determines if a slice of a time series is stable using proportional thresholds.
-     * Source: Google Gemini
-     *
-     * @param data                 The time series section values.
-     * @param maxRelativeStdDev    Max allowed standard deviation as a fraction of the mean (e.g., 0.05 = 5%).
-     * @param maxRelativeSlope     Max allowed slope per step as a fraction of the mean (e.g., 0.01 = 1% per step).
-     * @return                     True if the section meets both relative stability criteria.
-     */
-    public static boolean isStable(int @NotNull [] data, double maxRelativeStdDev, double maxRelativeSlope) {
-        int n = data.length;
-        if (n < 2) {
-            throw new IllegalArgumentException("Window size must be at least 2.");
-        }
-
-        // 1. Calculate the mean of the window
-        double sum = 0.0;
-        for (double num : data) {
-            sum += num;
-        }
-        double mean = sum / n;
-        double absMean = Math.abs(mean);
-
-        // Edge case: If the mean is effectively zero, proportional division fails.
-        // Fall back to checking if values are near zero within the given tolerances.
-        if (absMean < 1e-9) {
-            for (double num : data) {
-                if (Math.abs(num) > maxRelativeStdDev) {
-                    return false;
-                }
-            }
-            return true;
-        }
-
-        // 2. Calculate variance and linear regression components
-        double varianceSum = 0.0;
-        double xMean = (n - 1) / 2.0;
-        double numerator = 0.0;
-        double denominator = 0.0;
-
-        for (int i = 0; i < n; i++) {
-            double y = data[i];
-            double yDiff = y - mean;
-            double xDiff = i - xMean;
-
-            varianceSum += yDiff * yDiff;
-            numerator += xDiff * yDiff;
-            denominator += xDiff * xDiff;
-        }
-
-        // 3. Relative Standard Deviation (Coefficient of Variation) check
-        double stdDev = Math.sqrt(varianceSum / (n - 1));
-        double relativeStdDev = stdDev / absMean;
-        if (relativeStdDev > maxRelativeStdDev) {
-            return false;
-        }
-
-        // 4. Relative Slope check
-        double slope = (denominator == 0) ? 0.0 : numerator / denominator;
-        double relativeSlope = Math.abs(slope) / absMean;
-        return relativeSlope <= maxRelativeSlope;
-    }
-
-    public static void updateDifficulty(int @NotNull [] numAgents, double step) {
+    public static void updateDifficulty(@NotNull BoundedIntQueue numAgents, double step) {
         // TODO: Also take into account the size of the largest agents?
         // TODO: Base difficulty also on trying not to kill off a species
-        double currentNumAgents = numAgents[numAgents.length - 1];
-//        if (step < 50000 && currentNumAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
+        double currentNumAgents = numAgents.mostRecent();
+        if (step < 30000 && currentNumAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
 
-        double sizeSizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
+        double sizeSizeFactor = 0;
+        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
+            sizeSizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
+        }
         // Always trying to move it towards the intended value
         double sizeDifficultyDisplacement = 1 - sizeDifficultyFactor;   // TODO: Should probably scale with the max/min size diff factors and/or their distance from 1.
         double sizeDifficultyChange = (sizeSizeFactor + sizeDifficultyDisplacement * 0.1) * SIZE_DIFFICULTY_CHANGE_SPEED;
@@ -927,7 +867,7 @@ public class Agent extends MobileEntity {
                 MIN_SIZE_DIFF_FACTOR,
                 MAX_SIZE_DIFF_FACTOR);
 
-        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR && !isStable(numAgents, 0.1, 0.05)) {
+        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR && (numAgents.isStable(0.1, 0.01) || currentNumAgents > 5000)) {
             double populationFactor = (Math.min(currentNumAgents, 5000) - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
 
             double change = GELF_ANNEALING_RATE

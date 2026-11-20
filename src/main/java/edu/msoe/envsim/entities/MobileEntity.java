@@ -2,7 +2,7 @@ package edu.msoe.envsim.entities;
 
 
 import edu.msoe.envsim.Environment;
-import edu.msoe.envsim.utilities.Vector;
+import edu.msoe.envsim.utilities.other.Vector;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.NotNull;
 

@@ -2,8 +2,8 @@ package edu.msoe.envsim.utilities.simutils;
 
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
-import edu.msoe.envsim.utilities.NeuralNetwork;
-import edu.msoe.envsim.utilities.Vector;
+import edu.msoe.envsim.utilities.other.NeuralNetwork;
+import edu.msoe.envsim.utilities.other.Vector;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;

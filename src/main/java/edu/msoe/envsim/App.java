@@ -9,7 +9,7 @@ import edu.msoe.envsim.utilities.apputils.ui.StatsPane;
 import edu.msoe.envsim.utilities.apputils.ui.TelemetryPanel;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
-import edu.msoe.envsim.utilities.Vector;
+import edu.msoe.envsim.utilities.other.Vector;
 import javafx.application.Application;
 import javafx.application.Platform;
 import javafx.geometry.Insets;

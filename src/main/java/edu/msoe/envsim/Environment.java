@@ -1,8 +1,8 @@
 package edu.msoe.envsim;
 
 import edu.msoe.envsim.entities.*;
-import edu.msoe.envsim.utilities.Vector;
-import edu.msoe.envsim.utilities.apputils.BoundedIntQueue;
+import edu.msoe.envsim.utilities.other.Vector;
+import edu.msoe.envsim.utilities.other.BoundedIntQueue;
 import edu.msoe.envsim.utilities.apputils.Clock;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
@@ -693,13 +693,13 @@ public class Environment extends Canvas {
         }
 
         numAgents.push(mobileEntities.size());
-        Agent.updateDifficulty(numAgents.array(), currentTick);
+        Agent.updateDifficulty(numAgents, currentTick);
         simClock.update();
 
         currentTick++;
     }
 
-    private BoundedIntQueue numAgents = new BoundedIntQueue(100);
+    private final BoundedIntQueue numAgents = new BoundedIntQueue(100 * 50); // 100 * the number of ticks per chart recordimh
 
 
     /**

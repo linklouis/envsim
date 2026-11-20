@@ -1,4 +1,4 @@
-package edu.msoe.envsim.utilities;
+package edu.msoe.envsim.utilities.other;
 
 import edu.msoe.envsim.entities.Agent;
 import org.jetbrains.annotations.NotNull;

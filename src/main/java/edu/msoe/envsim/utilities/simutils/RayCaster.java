@@ -2,8 +2,8 @@ package edu.msoe.envsim.utilities.simutils;
 
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Entity;
-import edu.msoe.envsim.utilities.MutableVector;
-import edu.msoe.envsim.utilities.Vector;
+import edu.msoe.envsim.utilities.other.MutableVector;
+import edu.msoe.envsim.utilities.other.Vector;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 

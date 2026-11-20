@@ -1,4 +1,4 @@
-package edu.msoe.envsim.utilities;
+package edu.msoe.envsim.utilities.other;
 
 public interface VectorBlueprint {
     double x();
