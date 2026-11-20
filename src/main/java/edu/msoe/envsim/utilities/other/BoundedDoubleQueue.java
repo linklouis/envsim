@@ -59,67 +59,65 @@ public class BoundedDoubleQueue implements BoundedQueue {
         return size == 0;
     }
 
+    private double valueAtAge(int indexFromOldest) {
+        return data[(head + indexFromOldest) % data.length];
+    }
+
+    public boolean isFull() {
+        return size == data.length;
+    }
+
+    public void clear() {
+        head = 0;
+        size = 0;
+    }
+
     /**
      * Determines if a slice of a time series is stable using proportional thresholds.
-     * Source: Google Gemini
+     * Source: Google Gemini & Claude
      *
      * @param maxRelativeStdDev    Max allowed standard deviation as a fraction of the mean (e.g., 0.05 = 5%).
-     * @param maxRelativeSlope     Max allowed slope per step as a fraction of the mean (e.g., 0.01 = 1% per step).
+     * @param maxTotalRelativeDrift     Max allowed slope over the time frame as a fraction of the mean (e.g., 0.01 = 1% per step).
      * @return                     True if the section meets both relative stability criteria.
      */
-    public boolean isStable(double maxRelativeStdDev, double maxRelativeSlope) {
-        int n = size();
-        if (n < 2) {
+    public boolean isStable(double maxRelativeStdDev, double maxTotalRelativeDrift) {
+        int windowSize = size;
+        if (windowSize < 2) {
             throw new IllegalArgumentException("Window size must be at least 2.");
         }
 
-        // 1. Calculate the mean of the window
         double sum = 0.0;
-        for (double num : data) {
-            sum += num;
+        for (int index = 0; index < windowSize; index++) {
+            sum += valueAtAge(index);
         }
-        double mean = sum / n;
-        double absMean = Math.abs(mean);
+        double mean = sum / windowSize;
+        double absoluteMean = Math.abs(mean);
 
-        // Edge case: If the mean is effectively zero, proportional division fails.
-        // Fall back to checking if values are near zero within the given tolerances.
-        if (absMean < 1e-9) {
-            for (double num : data) {
-                if (Math.abs(num) > maxRelativeStdDev) {
-                    return false;
-                }
+        if (absoluteMean < 1e-9) {
+            for (int index = 0; index < windowSize; index++) {
+                if (Math.abs(valueAtAge(index)) > maxRelativeStdDev) return false;
             }
             return true;
         }
 
-        // 2. Calculate variance and linear regression components
+        double timeMean = (windowSize - 1) / 2.0;
         double varianceSum = 0.0;
-        double xMean = (n - 1) / 2.0;
-        double numerator = 0.0;
-        double denominator = 0.0;
+        double covarianceSum = 0.0;
+        double timeVarianceSum = 0.0;
 
-        for (int i = 0; i < n; i++) {
-            double y = data[i];
-            double yDiff = y - mean;
-            double xDiff = i - xMean;
-
-            varianceSum += yDiff * yDiff;
-            numerator += xDiff * yDiff;
-            denominator += xDiff * xDiff;
+        for (int index = 0; index < windowSize; index++) {
+            double valueDifference = valueAtAge(index) - mean;
+            double timeDifference = index - timeMean;
+            varianceSum += valueDifference * valueDifference;
+            covarianceSum += timeDifference * valueDifference;
+            timeVarianceSum += timeDifference * timeDifference;
         }
 
-        // 3. Relative Standard Deviation (Coefficient of Variation) check
-        double stdDev = Math.sqrt(varianceSum / (n - 1));
-        double relativeStdDev = stdDev / absMean;
-//        System.out.println("stdDev: " + stdDev);
-        if (relativeStdDev > maxRelativeStdDev) {
-            return false;
-        }
+        double relativeStdDev = Math.sqrt(varianceSum / (windowSize - 1)) / absoluteMean;
+        if (relativeStdDev > maxRelativeStdDev) return false;
 
-        // 4. Relative Slope check
-        double slope = (denominator == 0) ? 0.0 : numerator / denominator;
-        double relativeSlope = Math.abs(slope) / absMean;
-//        System.out.println("relativeSlope: " + relativeSlope);
-        return relativeSlope <= maxRelativeSlope;
+        double slopePerStep = covarianceSum / timeVarianceSum;
+        double totalRelativeDrift = Math.abs(slopePerStep) * (windowSize - 1) / absoluteMean;
+        return totalRelativeDrift <= maxTotalRelativeDrift;
     }
 }

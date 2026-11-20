@@ -692,14 +692,16 @@ public class Environment extends Canvas {
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
         }
 
-        numAgents.push(mobileEntities.size());
+        if (currentTick > 20000) {
+            numAgents.push(mobileEntities.size());
+        }
         Agent.updateDifficulty(numAgents, currentTick);
         simClock.update();
 
         currentTick++;
     }
 
-    private final BoundedIntQueue numAgents = new BoundedIntQueue(100 * 50); // 100 * the number of ticks per chart recordimh
+    private final BoundedIntQueue numAgents = new BoundedIntQueue(200000 * 50); // 100 * the number of ticks per chart recording
 
 
     /**

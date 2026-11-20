@@ -54,11 +54,11 @@ public class Agent extends MobileEntity {
     /**
      * The portion of the prey's energy that the predator actually receives.
      */
-    private static final double PREDATION_EFFICIENCY = 0.999; // Should be much more beneficial than eating plants, so if you get huge you have to eat others, plants can't sustain you.
+    private static final double PREDATION_EFFICIENCY = 0.99;
     /**
      * The portion of energy to spend when trying to attempt predation and not touching another agent
      */
-    private static final double FALSE_PREDATION_PUNISHMENT_FACTOR = 0.001;
+    private static final double FALSE_PREDATION_PUNISHMENT_FACTOR = 0.0005;
     /**
      * The portion of total energy an agent needs to start regenerating health.
      */
@@ -70,7 +70,7 @@ public class Agent extends MobileEntity {
     /**
      * The amount of energy cost per time step per pixel of vision radius
      */
-    private static final double PASSIVE_VISION_QUALITY_COST = 0.0003;
+    private static final double PASSIVE_VISION_QUALITY_COST = 0.0002;
     /**
      * The energy cost per time step per point of defense
      */
@@ -78,7 +78,7 @@ public class Agent extends MobileEntity {
     /**
      * The passive energy an Agent loses each tick per pixel of its radius squared.
      */
-    private static final double PASSIVE_SIZE_COST = 0.003;
+    private static final double PASSIVE_SIZE_COST = 0.007;
     /**
      * Kleiber's Law dictates that basal metabolic rate scales with mass to the 3/4 power.
      * In 3D, mass scales with R^3.
@@ -88,7 +88,7 @@ public class Agent extends MobileEntity {
     /**
      * The amount of energy lost each tick regardless of the Agent's actions.
      */
-    public static final double PASSIVE_LIFE_COST = 0.012;
+    public static final double PASSIVE_LIFE_COST = 0.015;
     /**
      * The amount of energy lost each tick per unit of max turn speed the Agent is capable of.
      */
@@ -128,7 +128,7 @@ public class Agent extends MobileEntity {
      */
     private static double globalEnergyLossFactor = INITIAL_GELF;
     private final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.013;
-    private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 10000000;
+    private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 100000;
     private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
     private final static int TARGET_NUM_AGENTS_WHILE_ANNEALING = 3000;
     private final static int MIN_NUM_AGENTS_WHILE_ANNEALING = 800;
@@ -843,32 +843,37 @@ public class Agent extends MobileEntity {
 //        }
 //    }
     private static final double MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING = 23;
-    private static final double TARGET_AVERAGE_SIZE_WHILE_ANNEALING = 15;   // TODO: Make smaller? There's a lot more bugs * rodents than elephants, and this allows for some too big stuff
+    private static final double TARGET_AVERAGE_SIZE_WHILE_ANNEALING = 15;   // TODO: Make smaller? There's a lot more bugs & rodents than elephants, and this allows for some too big stuff
     private static final double SIZE_DIFFICULTY_CHANGE_SPEED = 10000 * GELF_ANNEALING_RATE;
+    // TODO: Get rid of these two if we keep them at infinity
     private static final double MIN_SIZE_DIFF_FACTOR = Double.NEGATIVE_INFINITY;//0.4;
     private static final double MAX_SIZE_DIFF_FACTOR = Double.POSITIVE_INFINITY;//2;
-    private static double sizeDifficultyFactor = 1;
+    private static final double TARGET_SIZE_DIFFICULTY_FACTOR = 1;
+    private static double sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
     private static double difficultyVelocity = 0;
+    private static int ticksUntilUpdateAllowed = 100;
 
     public static void updateDifficulty(@NotNull BoundedIntQueue numAgents, double step) {
         // TODO: Also take into account the size of the largest agents?
         // TODO: Base difficulty also on trying not to kill off a species
+        if (step < 30000) return;
         double currentNumAgents = numAgents.mostRecent();
-        if (step < 30000 && currentNumAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
+        if (currentNumAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
 
-        double sizeSizeFactor = 0;
-        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-            sizeSizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
-        }
-        // Always trying to move it towards the intended value
-        double sizeDifficultyDisplacement = 1 - sizeDifficultyFactor;   // TODO: Should probably scale with the max/min size diff factors and/or their distance from 1.
-        double sizeDifficultyChange = (sizeSizeFactor + sizeDifficultyDisplacement * 0.1) * SIZE_DIFFICULTY_CHANGE_SPEED;
+        boolean finishedMainAnnealing = globalEnergyLossFactor >= FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
+
+        double sizeDifficultyChange = getSizeDifficultyChange(finishedMainAnnealing);
         sizeDifficultyFactor = Math.clamp(sizeDifficultyFactor + sizeDifficultyChange,
                 MIN_SIZE_DIFF_FACTOR,
                 MAX_SIZE_DIFF_FACTOR);
 
-        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR && (numAgents.isStable(0.1, 0.01) || currentNumAgents > 5000)) {
-            double populationFactor = (Math.min(currentNumAgents, 5000) - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
+        if (ticksUntilUpdateAllowed > 0) {
+            ticksUntilUpdateAllowed--;
+            return;
+        }
+//        if (!finishedMainAnnealing && ((numAgents.isFull() && numAgents.isStable(0.1, 0.05)) || currentNumAgents > 5000 || currentNumAgents < 200)) {
+        if (step > 50000 && !finishedMainAnnealing && (numAgents.isStable(0.1, 0.05) || currentNumAgents > 5000 || currentNumAgents < 200)) {
+            double populationFactor = (currentNumAgents - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
 
             double change = GELF_ANNEALING_RATE
                     * Math.signum(populationFactor)
@@ -879,7 +884,24 @@ public class Agent extends MobileEntity {
                     INITIAL_GELF,
                     FINAL_GLOBAL_ENERGY_LOSS_FACTOR
             );
+
+//            numAgents.clear();
+            ticksUntilUpdateAllowed = 10000;
         }
+    }
+
+    private static double getSizeDifficultyChange(boolean finishedMainAnnealing) {
+        double sizeFactor = 0;
+        if (!finishedMainAnnealing) {
+            sizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
+        }
+        // Always trying to move it towards the intended value. The more progress the main difficulty makes, the less we want to rely on this.
+        double correctionFactor = (TARGET_SIZE_DIFFICULTY_FACTOR - sizeDifficultyFactor) * getDifficulty();   // TODO: Should probably scale with the max/min size diff factors and/or their distance from 1.
+        return (sizeFactor + correctionFactor) * SIZE_DIFFICULTY_CHANGE_SPEED;
+    }
+
+    public static double getDifficulty() {
+        return (globalEnergyLossFactor - INITIAL_GELF) / (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF);
     }
 
 //    public static void updateDifficulty(double numAgents, double step) {
@@ -976,10 +998,6 @@ public class Agent extends MobileEntity {
      */
     public double getTurnRate() {
         return currentTurnRate;
-    }
-
-    public static double getDifficulty() {
-        return (globalEnergyLossFactor - INITIAL_GELF) / (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF);
     }
 
     public static double getSizeDifficulty() {

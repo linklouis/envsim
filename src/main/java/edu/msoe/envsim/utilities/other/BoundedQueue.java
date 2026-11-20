@@ -14,4 +14,6 @@ public interface BoundedQueue {
     boolean isStable(double maxRelativeStdDev, double maxRelativeSlope);
 
     int size();
+
+    void clear();
 }

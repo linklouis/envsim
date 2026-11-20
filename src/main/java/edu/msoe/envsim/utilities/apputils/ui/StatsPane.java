@@ -42,7 +42,7 @@ import java.util.function.ToDoubleFunction;
  */
 public class StatsPane extends StackPane {
     private static final double REFRESH_INTERVAL_MILLIS = 500;
-    private static final double CARD_WIDTH = 150;
+    private static final double CARD_WIDTH = 170;
     private static final String CARD_STYLE = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555; "
             + "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 10 14;";
 

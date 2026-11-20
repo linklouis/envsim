@@ -31,6 +31,15 @@ public class BoundedIntQueue implements BoundedQueue {
         return q.isEmpty();
     }
 
+    public boolean isFull() {
+        return q.isFull();
+    }
+
+    @Override
+    public void clear() {
+        q.clear();
+    }
+
     @Override
     public boolean isStable(double maxRelativeStdDev, double maxRelativeSlope) {
         return q.isStable(maxRelativeStdDev, maxRelativeSlope);
