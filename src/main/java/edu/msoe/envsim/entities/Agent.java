@@ -1,11 +1,10 @@
 package edu.msoe.envsim.entities;
 
 import edu.msoe.envsim.Environment;
-import edu.msoe.envsim.utilities.other.BoundedIntQueue;
+import edu.msoe.envsim.utilities.other.*;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.AgentState;
-import edu.msoe.envsim.utilities.other.NeuralNetwork;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
@@ -853,12 +852,53 @@ public class Agent extends MobileEntity {
     private static double difficultyVelocity = 0;
     private static int ticksUntilUpdateAllowed = 100;
 
-    public static void updateDifficulty(@NotNull BoundedIntQueue numAgents, double step) {
+    public static final int TICKS_PER_BLOCK = 5000;
+    public static final int MAX_BLOCKS_PER_TREND = 200;   // up to 1M ticks of history
+    private static final int SETTLE_BLOCKS = 20;          // 100k ticks, 1-2 cycles
+    private static final double CONFIDENCE_MULTIPLIER = 2.0;
+    /** Shrinking by ~10% per 100,000 ticks is tolerated; expressed per block, in log space. */
+    private static final double ALLOWED_SLOPE_PER_BLOCK = Math.log(0.9) / (100_000.0 / TICKS_PER_BLOCK);
+    private static final double DIFFICULTY_STEP = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) * 10000 / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
+    private static final double DIFFICULTY_GROWTH_PER_STEP = 1.5; // 2% full-speed multiplicative step per block; tune as needed
+    private static final double DIFFICULTY_BACKOFF_STEP = DIFFICULTY_STEP / 2;
+    private static final double EXTINCTION_FLOOR = 200;
+
+    private static final double POPULATION_LOW = 800;        // increases are slowest here
+    private static final double POPULATION_TARGET = 3000;    // increases are at full speed from here up
+    private static final double POPULATION_OVERFLOW = 5000;  // above this, always increase
+    private static final double SLOWEST_INCREASE_FRACTION = 0.25;
+    private static final int OVERFLOW_COOLDOWN_TICKS = TICKS_PER_BLOCK;
+    private static long lastOverflowIncreaseTick = -OVERFLOW_COOLDOWN_TICKS;
+
+    private static double increaseSpeedFraction(double population) {
+        double position = (Math.log(Math.max(population, 1.0)) - Math.log(POPULATION_LOW))
+                / (Math.log(POPULATION_TARGET) - Math.log(POPULATION_LOW));
+        return SLOWEST_INCREASE_FRACTION + (1.0 - SLOWEST_INCREASE_FRACTION) * Math.clamp(position, 0.0, 1.0);
+    }
+
+    private static void raiseDifficulty(double speedFraction, @NotNull PopulationTrendTracker tracker) {
+        double growthPerStep = 1.0 + (DIFFICULTY_GROWTH_PER_STEP - 1.0) * speedFraction;
+        globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor * growthPerStep,
+                INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
+        tracker.markDifficultyChanged();
+    }
+
+    // Define a multiplicative backoff factor alongside DIFFICULTY_GROWTH_PER_STEP
+    private static final double DIFFICULTY_SHRINK_PER_STEP = 0.95; // Drops by 5% on decline/extinction floor
+
+    private static void reduceDifficulty(@NotNull PopulationTrendTracker tracker) {
+        globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor * DIFFICULTY_SHRINK_PER_STEP,
+                INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
+        tracker.markDifficultyChanged();
+    }
+
+    private static final double STABLE_SLOPE_TOLERANCE = 0.002; // adjust if flat populations need a gentler nudge
+    private static final double FLAT_POPULATION_SPEED_SCALE = 0.5;
+
+    public static void updateDifficulty(PopulationTrendTracker tracker, int population, long tick) {
         // TODO: Also take into account the size of the largest agents?
-        // TODO: Base difficulty also on trying not to kill off a species
-        if (step < 30000) return;
-        double currentNumAgents = numAgents.mostRecent();
-        if (currentNumAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
+        // TODO: Base difficulty also on trying not to kill off a species?
+        if (tick < 30000 && population > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
 
         boolean finishedMainAnnealing = globalEnergyLossFactor >= FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
 
@@ -867,27 +907,49 @@ public class Agent extends MobileEntity {
                 MIN_SIZE_DIFF_FACTOR,
                 MAX_SIZE_DIFF_FACTOR);
 
-        if (ticksUntilUpdateAllowed > 0) {
-            ticksUntilUpdateAllowed--;
+        boolean blockCompleted = tracker.addTick(population);
+
+        // Overflow override: always push difficulty up when population spikes past the cap
+        if (population > POPULATION_OVERFLOW && globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
+            if (tick - lastOverflowIncreaseTick >= OVERFLOW_COOLDOWN_TICKS) {
+                double overshootFraction = 1.0 + Math.log(population / POPULATION_OVERFLOW);
+                raiseDifficulty(overshootFraction, tracker);
+                lastOverflowIncreaseTick = tick;
+            }
             return;
         }
-//        if (!finishedMainAnnealing && ((numAgents.isFull() && numAgents.isStable(0.1, 0.05)) || currentNumAgents > 5000 || currentNumAgents < 200)) {
-        if (step > 50000 && !finishedMainAnnealing && (numAgents.isStable(0.1, 0.05) || currentNumAgents > 5000 || currentNumAgents < 200)) {
-            double populationFactor = (currentNumAgents - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
 
-            double change = GELF_ANNEALING_RATE
-                    * Math.signum(populationFactor)
-                    * Math.pow(Math.abs(populationFactor), 0.6);
+        if (!blockCompleted) return;   // decide once per block
+        if (globalEnergyLossFactor >= FINAL_GLOBAL_ENERGY_LOSS_FACTOR) return;
 
-            globalEnergyLossFactor = Math.clamp(
-                    globalEnergyLossFactor + change,
-                    INITIAL_GELF,
-                    FINAL_GLOBAL_ENERGY_LOSS_FACTOR
-            );
-
-//            numAgents.clear();
-            ticksUntilUpdateAllowed = 10000;
+        if (tracker.getLatestBlockMean() < EXTINCTION_FLOOR) {
+            reduceDifficulty(tracker);
+            return;
         }
+
+        BoundedDoubleQueue.Trend trend = tracker.getTrendSinceChange(SETTLE_BLOCKS);
+        if (trend == null) return;
+
+        double slope = trend.slopePerSample();
+        double margin = CONFIDENCE_MULTIPLIER * trend.slopeStandardError();
+        boolean confidentlyDeclining = slope + margin < ALLOWED_SLOPE_PER_BLOCK;
+
+        if (confidentlyDeclining) {
+            reduceDifficulty(tracker);
+            return;
+        }
+
+        // Population is stable or growing: raise difficulty, slightly gentler if flat/uncertain
+        double baseSpeed = increaseSpeedFraction(tracker.getLatestBlockMean());
+        boolean clearlyGrowingOrAboveFloor = slope - margin > ALLOWED_SLOPE_PER_BLOCK + STABLE_SLOPE_TOLERANCE;
+        double effectiveSpeed = clearlyGrowingOrAboveFloor ? baseSpeed : baseSpeed * FLAT_POPULATION_SPEED_SCALE;
+        raiseDifficulty(effectiveSpeed, tracker);
+    }
+
+    private static void changeGlobalEnergyLossFactor(double change, @NotNull PopulationTrendTracker tracker) {
+        globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor + change,
+                INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
+        tracker.markDifficultyChanged();
     }
 
     private static double getSizeDifficultyChange(boolean finishedMainAnnealing) {

@@ -1,6 +1,7 @@
 package edu.msoe.envsim;
 
 import edu.msoe.envsim.entities.*;
+import edu.msoe.envsim.utilities.other.PopulationTrendTracker;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.other.BoundedIntQueue;
 import edu.msoe.envsim.utilities.apputils.Clock;
@@ -691,17 +692,13 @@ public class Environment extends Canvas {
             decideMs   = decideMs   * 0.99 + (t2 - t1) / 1e6 * 0.01;
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
         }
-
-        if (currentTick > 20000) {
-            numAgents.push(mobileEntities.size());
-        }
-        Agent.updateDifficulty(numAgents, currentTick);
+        Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
         simClock.update();
 
         currentTick++;
     }
 
-    private final BoundedIntQueue numAgents = new BoundedIntQueue(200000 * 50); // 100 * the number of ticks per chart recording
+    private final PopulationTrendTracker numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
 
 
     /**

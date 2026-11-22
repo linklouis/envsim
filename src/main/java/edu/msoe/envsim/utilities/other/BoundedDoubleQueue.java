@@ -73,6 +73,54 @@ public class BoundedDoubleQueue implements BoundedQueue {
     }
 
     /**
+     * @param slopePerSample the fitted change per sample, in the queue's own units
+     * @param slopeStandardError the uncertainty of the slope, widened because neighboring samples are correlated
+     */
+    public record Trend(double slopePerSample, double slopeStandardError) {}
+
+    public Trend fitTrend(int newestSampleCount) {
+        int sampleCount = Math.min(newestSampleCount, size);
+        if (sampleCount < 4) {
+            throw new IllegalArgumentException("Need at least 4 samples to estimate a trend.");
+        }
+        int firstAge = size - sampleCount;
+
+        double sum = 0.0;
+        for (int index = 0; index < sampleCount; index++) {
+            sum += valueAtAge(firstAge + index);
+        }
+        double mean = sum / sampleCount;
+        double timeMean = (sampleCount - 1) / 2.0;
+
+        double covarianceSum = 0.0;
+        double timeVarianceSum = 0.0;
+        for (int index = 0; index < sampleCount; index++) {
+            double timeDifference = index - timeMean;
+            covarianceSum += timeDifference * (valueAtAge(firstAge + index) - mean);
+            timeVarianceSum += timeDifference * timeDifference;
+        }
+        double slope = covarianceSum / timeVarianceSum;
+
+        double residualSquaredSum = 0.0;
+        double lagOneProductSum = 0.0;
+        double previousResidual = 0.0;
+        for (int index = 0; index < sampleCount; index++) {
+            double fittedValue = mean + slope * (index - timeMean);
+            double residual = valueAtAge(firstAge + index) - fittedValue;
+            residualSquaredSum += residual * residual;
+            if (index > 0) lagOneProductSum += previousResidual * residual;
+            previousResidual = residual;
+        }
+
+        double slopeStandardError = Math.sqrt(residualSquaredSum / (sampleCount - 2) / timeVarianceSum);
+        double autocorrelation = (residualSquaredSum == 0.0) ? 0.0 : lagOneProductSum / residualSquaredSum;
+        autocorrelation = Math.clamp(autocorrelation, 0.0, 0.95);
+        double inflation = Math.sqrt((1 + autocorrelation) / (1 - autocorrelation));
+
+        return new Trend(slope, slopeStandardError * inflation);
+    }
+
+    /**
      * Determines if a slice of a time series is stable using proportional thresholds.
      * Source: Google Gemini & Claude
      *
