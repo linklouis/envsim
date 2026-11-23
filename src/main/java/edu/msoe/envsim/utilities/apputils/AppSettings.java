@@ -1,5 +1,6 @@
 package edu.msoe.envsim.utilities.apputils;
 
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import org.jetbrains.annotations.NotNull;
@@ -21,6 +22,7 @@ public final class AppSettings {
     private static final File SETTINGS_FILE = new File("settings.properties");
     private static final String DEFAULT_TERRAIN_KEY = "defaultTerrain";
     private static final String UNIT_SYSTEM_KEY = "unitSystem";
+    private static final String DIFFICULTY_CONTROL_MODE_KEY = "difficultyControlMode";
 
     /**
      * The unit system the UI shows physical quantities in. Changing it saves it, so it is remembered for next time.
@@ -46,6 +48,28 @@ public final class AppSettings {
     public static void setDefaultTerrainName(@NotNull String terrainName) throws IOException {
         Properties properties = loadProperties();
         properties.setProperty(DEFAULT_TERRAIN_KEY, terrainName);
+
+        storeProperties(properties);
+    }
+
+    /**
+     * @return Who moves the difficulty knobs: the rule-based annealing, or the learned controller (which learns as it
+     * plays, or is frozen). To change it, edit {@code difficultyControlMode} in {@code settings.properties} to one of
+     * the {@link DifficultyControlMode} names.
+     */
+    public static @NotNull DifficultyControlMode getDifficultyControlMode() {
+        String savedName = loadProperties().getProperty(DIFFICULTY_CONTROL_MODE_KEY, DifficultyControlMode.LEARNING.name());
+        try {
+            return DifficultyControlMode.valueOf(savedName.trim());
+        } catch (IllegalArgumentException exception) {
+            // An unknown value in the file just means we use the default
+            return DifficultyControlMode.LEARNING;
+        }
+    }
+
+    public static void setDifficultyControlMode(@NotNull DifficultyControlMode difficultyControlMode) throws IOException {
+        Properties properties = loadProperties();
+        properties.setProperty(DIFFICULTY_CONTROL_MODE_KEY, difficultyControlMode.name());
 
         storeProperties(properties);
     }

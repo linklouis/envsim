@@ -103,6 +103,10 @@
 - [ ] Remember the user's choice of what graphs to have the log setting turned on
 - [ ] Add average food preference spread
 
+
+### Difficulty
+- [ ] Add number of species to the reward
+
 ## Bugs
 - [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead
 - [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change

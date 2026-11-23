@@ -77,7 +77,7 @@ public class Agent extends MobileEntity {
     /**
      * The passive energy an Agent loses each tick per pixel of its radius squared.
      */
-    private static final double PASSIVE_SIZE_COST = 0.007;
+    private static final double PASSIVE_SIZE_COST = 0.003;
     /**
      * Kleiber's Law dictates that basal metabolic rate scales with mass to the 3/4 power.
      * In 3D, mass scales with R^3.
@@ -95,8 +95,8 @@ public class Agent extends MobileEntity {
     /**
      * The cost per tick of having a 100% preference for a single food type.
      */
-    private static final double PASSIVE_FOOD_PREFERENCE_COST = 4;
-    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 4;
+    private static final double PASSIVE_FOOD_PREFERENCE_COST = 5;
+    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 5;
     /**
      * TODO: Actually acceleration now
      */
@@ -120,13 +120,13 @@ public class Agent extends MobileEntity {
 
 
     // DIFFICULTY PARAMETERS
-    private static final double INITIAL_GELF = 0.00000000001;//0.00001;//
+    public static final double INITIAL_GELF = 0.00000000001;//0.00001;//
     /**
      * The multiplier for how much energy an Agent actually loses each tick.
      * Allows for overall simulation difficulty control without messing with other parameters
      */
     private static double globalEnergyLossFactor = INITIAL_GELF;
-    private final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.013;
+    public final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.013;
     private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 100000;
     private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
     private final static int TARGET_NUM_AGENTS_WHILE_ANNEALING = 3000;
@@ -847,7 +847,7 @@ public class Agent extends MobileEntity {
     // TODO: Get rid of these two if we keep them at infinity
     private static final double MIN_SIZE_DIFF_FACTOR = Double.NEGATIVE_INFINITY;//0.4;
     private static final double MAX_SIZE_DIFF_FACTOR = Double.POSITIVE_INFINITY;//2;
-    private static final double TARGET_SIZE_DIFFICULTY_FACTOR = 1;
+    public static final double TARGET_SIZE_DIFFICULTY_FACTOR = 1;
     private static double sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
     private static double difficultyVelocity = 0;
     private static int ticksUntilUpdateAllowed = 100;
@@ -858,7 +858,7 @@ public class Agent extends MobileEntity {
     private static final double CONFIDENCE_MULTIPLIER = 2.0;
     /** Shrinking by ~10% per 100,000 ticks is tolerated; expressed per block, in log space. */
     private static final double ALLOWED_SLOPE_PER_BLOCK = Math.log(0.9) / (100_000.0 / TICKS_PER_BLOCK);
-    private static final double DIFFICULTY_STEP = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) * 10000 / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
+    private static final double DIFFICULTY_STEP = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) * 100 / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
     private static final double DIFFICULTY_GROWTH_PER_STEP = 1.5; // 2% full-speed multiplicative step per block; tune as needed
     private static final double DIFFICULTY_BACKOFF_STEP = DIFFICULTY_STEP / 2;
     private static final double EXTINCTION_FLOOR = 200;
@@ -879,15 +879,6 @@ public class Agent extends MobileEntity {
     private static void raiseDifficulty(double speedFraction, @NotNull PopulationTrendTracker tracker) {
         double growthPerStep = 1.0 + (DIFFICULTY_GROWTH_PER_STEP - 1.0) * speedFraction;
         globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor * growthPerStep,
-                INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
-        tracker.markDifficultyChanged();
-    }
-
-    // Define a multiplicative backoff factor alongside DIFFICULTY_GROWTH_PER_STEP
-    private static final double DIFFICULTY_SHRINK_PER_STEP = 0.95; // Drops by 5% on decline/extinction floor
-
-    private static void reduceDifficulty(@NotNull PopulationTrendTracker tracker) {
-        globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor * DIFFICULTY_SHRINK_PER_STEP,
                 INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
         tracker.markDifficultyChanged();
     }
@@ -923,7 +914,7 @@ public class Agent extends MobileEntity {
         if (globalEnergyLossFactor >= FINAL_GLOBAL_ENERGY_LOSS_FACTOR) return;
 
         if (tracker.getLatestBlockMean() < EXTINCTION_FLOOR) {
-            reduceDifficulty(tracker);
+            changeGlobalEnergyLossFactor(-DIFFICULTY_BACKOFF_STEP, tracker);
             return;
         }
 
@@ -935,7 +926,7 @@ public class Agent extends MobileEntity {
         boolean confidentlyDeclining = slope + margin < ALLOWED_SLOPE_PER_BLOCK;
 
         if (confidentlyDeclining) {
-            reduceDifficulty(tracker);
+            changeGlobalEnergyLossFactor(-DIFFICULTY_BACKOFF_STEP, tracker);
             return;
         }
 
@@ -1066,12 +1057,17 @@ public class Agent extends MobileEntity {
         return sizeDifficultyFactor;
     }
 
+    public static void setSizeDifficulty(double sizeDifficultyFactor) {
+        Agent.sizeDifficultyFactor = sizeDifficultyFactor;
+    }
+
     /**
      * Puts the difficulty back to where a brand new game starts.
      * The difficulty is static, so without this a second game would begin at the difficulty the last one ended on.
      */
     public static void resetDifficulty() {
         globalEnergyLossFactor = INITIAL_GELF;
+        sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
     }
 
     public static double getGlobalEnergyLossFactor() {
@@ -1095,6 +1091,13 @@ public class Agent extends MobileEntity {
 
     public int getGeneration() {
         return generation;
+    }
+
+    /**
+     * @return How much of its maximum energy the agent has, from 0 (about to starve) to 1 (about to reproduce)
+     */
+    public double getEnergyFraction() {
+        return energy / calculateCloneThreshold();
     }
 
     /**

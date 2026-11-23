@@ -4,12 +4,15 @@ import edu.msoe.envsim.entities.*;
 import edu.msoe.envsim.utilities.other.PopulationTrendTracker;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.other.BoundedIntQueue;
+import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.Clock;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
+import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
 import javafx.animation.AnimationTimer;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -61,6 +64,10 @@ public class Environment extends Canvas {
 
     /** Keeps the history the stats screen draws. Fed by the simulation thread, read by the JavaFX thread. */
     private final StatsRecorder statsRecorder = new StatsRecorder();
+
+    /** Moves the difficulty knobs as the game runs, or leaves that to {@link Agent#updateDifficulty} if the settings say so. */
+    private final LearnedDifficultyController difficultyController =
+            new LearnedDifficultyController(AppSettings.getDifficultyControlMode());
 
     private boolean debugMode;
 
@@ -384,6 +391,7 @@ public class Environment extends Canvas {
             populateWorld.run();
             flushPendingMobileEntities();
             statsRecorder.startNewHistory(currentTick, mobileEntities);
+            difficultyController.startNewEpisode(currentTick);
         }
         resetCanvas();
     }
@@ -444,7 +452,8 @@ public class Environment extends Canvas {
                     Agent.getExpectedBrainInputCount(), currentTick, Agent.getGlobalEnergyLossFactor(),
                     scale, translateX, translateY,
                     agentStates.size(), foodStates.size());
-            return new GameSnapshot(header, terrainOrdinals, foodStates, agentStates, statsRecorder.captureHistory());
+            return new GameSnapshot(header, terrainOrdinals, foodStates, agentStates, statsRecorder.captureHistory(),
+                    DifficultyKnob.captureValues());
         }
     }
 
@@ -489,6 +498,7 @@ public class Environment extends Canvas {
             clearWorld();
             currentTick = header.tick();
             Agent.setGlobalEnergyLossFactor(header.energyLossFactor());
+            DifficultyKnob.restoreValues(snapshot.difficultyKnobValues());
             scale = header.cameraScale();
             translateX = header.cameraTranslateX();
             translateY = header.cameraTranslateY();
@@ -504,6 +514,7 @@ public class Environment extends Canvas {
 
             flushPendingMobileEntities();
             statsRecorder.continueHistory(snapshot.stats(), currentTick, mobileEntities);
+            difficultyController.startNewEpisode(currentTick);
         }
         resetCanvas();
     }
@@ -691,8 +702,13 @@ public class Environment extends Canvas {
             listMs = listMs * 0.99 + (t1 - t0) / 1e6 * 0.01;   // moving averages
             decideMs   = decideMs   * 0.99 + (t2 - t1) / 1e6 * 0.01;
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
+
+            // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
+            difficultyController.update(currentTick, mobileEntities, stationaryEntities);
         }
-        Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
+        if (!difficultyController.isControllingDifficulty()) {
+            Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
+        }
         simClock.update();
 
         currentTick++;
@@ -1132,6 +1148,10 @@ public class Environment extends Canvas {
 
     public @NotNull StatsRecorder getStatsRecorder() {
         return statsRecorder;
+    }
+
+    public @NotNull LearnedDifficultyController getDifficultyController() {
+        return difficultyController;
     }
 
     public void flushPendingMobileEntities() {

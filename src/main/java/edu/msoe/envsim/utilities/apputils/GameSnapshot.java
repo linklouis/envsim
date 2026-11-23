@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.AgentData;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.apputils.stats.StatsHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import org.jetbrains.annotations.NotNull;
@@ -17,7 +18,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Everything needed to bring a game back exactly as it was: the terrain, every food and living agent
@@ -35,6 +38,7 @@ import java.util.List;
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
  *     <li>Stats: the {@link StatsHistory} the stats screen draws (version 2 and later)</li>
+ *     <li>Difficulty knobs: how many, then each knob's name and value (version 3 and later)</li>
  * </ol>
  * <p>
  * Bump {@link #FORMAT_VERSION} whenever the layout changes. Versions from {@link #MIN_SUPPORTED_FORMAT_VERSION} up can still
@@ -46,20 +50,24 @@ import java.util.List;
  * @param foods           Every piece of food
  * @param agents          Every living agent
  * @param stats           The history behind the stats screen's charts
+ * @param difficultyKnobValues The value of every {@link DifficultyKnob}, by the knob's name
  */
 public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdinals,
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
-                           @NotNull StatsHistory stats) {
-    public static final int FORMAT_VERSION = 2;
+                           @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues) {
+    public static final int FORMAT_VERSION = 3;
     /** Version 1 saves have no birth ticks and no stats history, so they load with agents at age 0 and fresh charts. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 1;
     private static final int FIRST_FORMAT_VERSION_WITH_STATS = 2;
+    /** Older saves don't have the knob values, so the knobs they don't have are left as the new game had them. */
+    private static final int FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS = 3;
 
     /** Spells "ENVS". Lets us reject files that aren't saves at all. */
     private static final int MAGIC_NUMBER = 0x454E5653;
     private static final int WRITE_BUFFER_BYTES = 1 << 16;
     private static final int MAX_TERRAIN_TILES = 100_000_000;
     private static final int MAX_INITIAL_LIST_CAPACITY = 1_000_000;
+    private static final int MAX_DIFFICULTY_KNOB_COUNT = 1_000;
 
     /**
      * @param formatVersion       Which version of the file layout this is
@@ -154,6 +162,12 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                 }
 
                 snapshot.stats().writeTo(out);
+
+                out.writeInt(snapshot.difficultyKnobValues().size());
+                for (Map.Entry<String, Double> knobValue : snapshot.difficultyKnobValues().entrySet()) {
+                    out.writeUTF(knobValue.getKey());
+                    out.writeDouble(knobValue.getValue());
+                }
             }
             Files.move(temporaryPath, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException exception) {
@@ -244,8 +258,29 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             StatsHistory stats = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_STATS)
                     ? StatsHistory.readFrom(in) : StatsHistory.EMPTY;
 
-            return new GameSnapshot(header, terrainOrdinals, foods, agents, stats);
+            Map<String, Double> difficultyKnobValues = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS)
+                    ? readDifficultyKnobValues(in) : Map.of();
+
+            return new GameSnapshot(header, terrainOrdinals, foods, agents, stats, difficultyKnobValues);
         }
+    }
+
+    private static @NotNull Map<String, Double> readDifficultyKnobValues(@NotNull DataInputStream in) throws IOException {
+        int knobCount = in.readInt();
+        if (knobCount < 0 || knobCount > MAX_DIFFICULTY_KNOB_COUNT) {
+            throw new IOException("Corrupt save file: bad number of difficulty knobs.");
+        }
+
+        Map<String, Double> difficultyKnobValues = new LinkedHashMap<>();
+        for (int knobIndex = 0; knobIndex < knobCount; knobIndex++) {
+            String knobName = in.readUTF();
+            double knobValue = in.readDouble();
+            if (!Double.isFinite(knobValue)) {
+                throw new IOException("Corrupt save file: the difficulty knob " + knobName + " is not a number.");
+            }
+            difficultyKnobValues.put(knobName, knobValue);
+        }
+        return difficultyKnobValues;
     }
 
     private static @NotNull Header readHeader(@NotNull DataInputStream in) throws IOException {

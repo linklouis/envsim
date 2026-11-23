@@ -236,6 +236,13 @@ public class Food extends StationaryEntity {
         return foodType.ordinal();
     }
 
+    /**
+     * @return The radius this food grows back to
+     */
+    public double getMaxSize() {
+        return maxSize;
+    }
+
     public @NotNull FoodState captureState() {
         return new FoodState(x(), y(), maxSize, getRadius(), getFoodTypeIndex(), regrowthTimer);
     }
