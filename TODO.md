@@ -99,7 +99,7 @@
 - [ ] % y-axis labels can get over 100%.
 - [ ] No matter how gently & slowly the difficulty starts to ramp up, it looks like huge spikes cuz we scale the y-axis on the population chart. Add a minimum y-axis zoom/stretch so it looks slower (Doesn't actually change anything, but should make the user feel better about it)
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
-- [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ONE ONE CHART
+- [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART
 - [ ] Remember the user's choice of what graphs to have the log setting turned on
 - [X] Add average food preference spread
 - [ ] Larger dropdowns for stat categories that hold multiple charts
@@ -111,6 +111,8 @@
 ### Difficulty
 - [X] Add number of species to the reward
 - [ ] Does starting a new game restart training if it finished in the previous one? Or do you have to restart the app?
+- [ ] !!!! **Seems to always do the opposite of what it should with the size difficulty**
+- [ ] Add species stuff to teacher?
 
 ## Bugs
 - [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead

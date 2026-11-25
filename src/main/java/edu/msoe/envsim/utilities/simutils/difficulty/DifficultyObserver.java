@@ -40,7 +40,10 @@ public final class DifficultyObserver {
         /** How far the average radius is above (+) or below (-) its target. +-1 is a factor of 1.5. */
         SIZE_LEVEL,
         /** How fast the average radius has been changing. */
-        SIZE_TREND,
+        SIZE_TREND, // TODO: Should probably have the multiple trends just like the population?
+        NUM_SPECIES,
+        LARGEST_SPECIES_SHARE_LEVEL,
+        LARGEST_SPECIES_SHARE_TREND, // TODO: Should probably have the multiple trends just like the population?
         /** How full the agents' energy is on average. Low means they are going hungry. */
         ENERGY_LEVEL,
         /** How many agents are close to starving. */
@@ -81,6 +84,7 @@ public final class DifficultyObserver {
 
     private static final double POPULATION_LEVEL_SCALE = Math.log(4);
     private static final double SIZE_LEVEL_SCALE = Math.log(1.5);
+    private static final double TYPICAL_NUM_SPECIES = 5;
     private static final double TYPICAL_ENERGY_FRACTION = 0.5;
     private static final double TYPICAL_STARVING_SHARE = 0.25;
     private static final double TYPICAL_FOOD_FILL_FRACTION = 0.5;
@@ -92,6 +96,7 @@ public final class DifficultyObserver {
 
     private final BoundedDoubleQueue logPopulationHistory = new BoundedDoubleQueue(LONG_TREND_INTERVALS);
     private final BoundedDoubleQueue logRadiusHistory = new BoundedDoubleQueue(MEDIUM_TREND_INTERVALS);
+    private final BoundedDoubleQueue logSpeciesShareHistory = new BoundedDoubleQueue(MEDIUM_TREND_INTERVALS);
     private final double[] lastActions = new double[DifficultyKnob.values().length];
     private final double[] recentActions = new double[DifficultyKnob.values().length];
 
@@ -127,6 +132,7 @@ public final class DifficultyObserver {
     public double @NotNull [] observe(@NotNull WorldSummary summary, int tick) {
         logPopulationHistory.push(Math.log(Math.max(summary.population(), 1)));
         logRadiusHistory.push(Math.log(Math.max(summary.averageRadius(), 1e-3)));
+        logSpeciesShareHistory.push(Math.log(Math.max(summary.largestSpeciesShare(), 1e-3)));
 
         double[] observation = new double[OBSERVATION_SIZE];
         put(observation, Feature.POPULATION_LEVEL,
@@ -141,6 +147,14 @@ public final class DifficultyObserver {
                 Math.log(Math.max(summary.averageRadius(), 1e-3) / DifficultyGoals.TARGET_AVERAGE_RADIUS) / SIZE_LEVEL_SCALE);
         put(observation, Feature.SIZE_TREND,
                 trendPerInterval(logRadiusHistory, MEDIUM_TREND_INTERVALS) / SIZE_TREND_SCALE);
+
+        put(observation, Feature.NUM_SPECIES,
+                Math.log(Math.max(summary.speciesCount(), 1.0) / DifficultyGoals.TARGET_SPECIES_COUNT) / TYPICAL_NUM_SPECIES);
+        put(observation, Feature.LARGEST_SPECIES_SHARE_LEVEL,
+                Math.log(Math.max(summary.largestSpeciesShare(), 1e-3) / DifficultyGoals.TARGET_LARGEST_SPECIES_SHARE)); // No scaling since it's already [0, 1]
+        put(observation, Feature.LARGEST_SPECIES_SHARE_TREND,
+                trendPerInterval(logSpeciesShareHistory, MEDIUM_TREND_INTERVALS)); // TODO: Does this need an equivalent to SIZE_TREND_SCALE?
+
         put(observation, Feature.ENERGY_LEVEL, (summary.averageEnergyFraction() - TYPICAL_ENERGY_FRACTION) * 4.0);
         put(observation, Feature.STARVING_SHARE, (summary.starvingShare() - TYPICAL_STARVING_SHARE) * 4.0);
         put(observation, Feature.FOOD_LEVEL, (summary.foodFillFraction() - TYPICAL_FOOD_FILL_FRACTION) * 2.0);
