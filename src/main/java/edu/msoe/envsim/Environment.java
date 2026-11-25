@@ -27,6 +27,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
+import java.util.function.DoubleSupplier;
 import java.util.stream.Stream;
 
 public class Environment extends Canvas {
@@ -68,6 +69,12 @@ public class Environment extends Canvas {
     /** Moves the difficulty knobs as the game runs, or leaves that to {@link Agent#updateDifficulty} if the settings say so. */
     private final LearnedDifficultyController difficultyController =
             new LearnedDifficultyController(AppSettings.getDifficultyControlMode());
+
+    /** The number of species in the newest stats sample, or NaN if there isn't one yet. Only asked for when the controller decides. */
+    private final DoubleSupplier speciesCountSupplier = () -> {
+        StatsRecorder.Census census = statsRecorder.getLatestCensus();
+        return (census != null) ? census.sample().speciesCount() : Double.NaN;
+    };
 
     private boolean debugMode;
 
@@ -704,7 +711,7 @@ public class Environment extends Canvas {
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
 
             // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
-            difficultyController.update(currentTick, mobileEntities, stationaryEntities);
+            difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier);
         }
         if (!difficultyController.isControllingDifficulty()) {
             Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
