@@ -74,6 +74,10 @@ public class StatsPane extends StackPane {
 
     private final TimeSeriesChart populationChart;
     private final TimeSeriesChart sizeChart;
+    private final TimeSeriesChart visionRadiusChart;
+    private final TimeSeriesChart fovChart;
+    private final TimeSeriesChart foodDistributionChart;
+    private final TimeSeriesChart attackAndDefenseChart;
     private final TimeSeriesChart generationChart;
     private final TimeSeriesChart birthsAndDeathsChart;
     private final TimeSeriesChart predationChart;
@@ -201,6 +205,18 @@ public class StatsPane extends StackPane {
                 new SeriesStyle("Radius", SIZE_COLOR, false),
 //                new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%"),
                 new SeriesStyle("Size Difficulty", LARGEST_SPECIES_COLOR, true, "%")));
+        visionRadiusChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("VisionRadius", SIZE_COLOR, false), // TODO: Different Color?
+                new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
+        fovChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("FOV", SIZE_COLOR, false), // TODO: Different Color?
+                new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
+        foodDistributionChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("Food Preference Distribution", SIZE_COLOR, false), // TODO: Different Color?
+                new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
+        attackAndDefenseChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("Attack", EARLIEST_GENERATION_COLOR, false),    // TODO: Different Color?
+                new SeriesStyle("Defense", AVERAGE_GENERATION_COLOR, true)));   // TODO: Different Color?
         generationChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Earliest", EARLIEST_GENERATION_COLOR, false),
                 new SeriesStyle("Average", AVERAGE_GENERATION_COLOR, false),
@@ -223,6 +239,10 @@ public class StatsPane extends StackPane {
         List<CollapsibleSection> chartSections = List.of(
                 createChartSection("POPULATION", populationChart),
                 createChartSection("SIZE", sizeChart),
+                createChartSection("VISION RADIUS", visionRadiusChart),
+                createChartSection("FOV", fovChart),
+                createChartSection("FOOD PREFERENCE CONCENTRATION", foodDistributionChart),
+                createChartSection("COMBAT STATS", attackAndDefenseChart),
                 createChartSection("GENERATIONS", generationChart),
                 createChartSection("AGES (TICKS)", ageChart),
                 createChartSection("BIRTHS AND DEATHS (PER 1,000 TICKS)", birthsAndDeathsChart),
@@ -361,6 +381,18 @@ public class StatsPane extends StackPane {
                 extract(samples, StatsSample::averageSize),
 //                extract(samples, sample -> sample.difficulty() * 100.0),
                 extract(samples, sample -> sample.sizeDifficulty() * 100.0));
+        visionRadiusChart.setData(ticks,
+                extract(samples, StatsSample::averageVisionRadius),
+                extract(samples, sample -> sample.difficulty() * 100.0));
+        fovChart.setData(ticks,
+                extract(samples, StatsSample::averageFOV),
+                extract(samples, sample -> sample.difficulty() * 100.0));
+        foodDistributionChart.setData(ticks,
+                extract(samples, StatsSample::averageFoodPrefConcentration),
+                extract(samples, sample -> sample.difficulty() * 100.0));
+        attackAndDefenseChart.setData(ticks,
+                extract(samples, StatsSample::averageAttack),
+                extract(samples, StatsSample::averageDefense));
         generationChart.setData(ticks,
                 extract(samples, StatsSample::earliestGeneration),
                 extract(samples, StatsSample::averageGeneration),

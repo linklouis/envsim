@@ -101,13 +101,16 @@
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
 - [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ONE ONE CHART
 - [ ] Remember the user's choice of what graphs to have the log setting turned on
-- [ ] Add average food preference spread
-- [ ] Larger dropdowns for stat categories
+- [X] Add average food preference spread
+- [ ] Larger dropdowns for stat categories that hold multiple charts
 - [ ] Collapsing one chart should allow the other one on its row to expand
+- [ ] Add min/max lines to the average charts?
+- [ ] Maybe the difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
 
 
 ### Difficulty
-- [ ] Add number of species to the reward
+- [X] Add number of species to the reward
+- [ ] Does starting a new game restart training if it finished in the previous one? Or do you have to restart the app?
 
 ## Bugs
 - [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead

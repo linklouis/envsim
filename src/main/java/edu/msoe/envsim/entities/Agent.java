@@ -1134,4 +1134,24 @@ public class Agent extends MobileEntity {
         birthTick = state.birthTick();
         updateColor();
     }
+
+    public double getVisionRadius() {
+        return visionRadius;
+    }
+
+    public double getFieldOfView() {
+        return fieldOfView;
+    }
+
+    public double getFoodPrefConcentration() {
+        return foodPreference.calculateNormalizedConcentration();
+    }
+
+    public double getAttack() {
+        return attack;
+    }
+
+    public double getDefense() {
+        return defense;
+    }
 }

@@ -194,8 +194,31 @@ public class Food extends StationaryEntity {
         }
 
         public double getTotalPreferenceAmount() {
-            return calculateBalancedScore(new  double[]{type1Preference, type2Preference, type3Preference}, 0.5); // TODO: Shouldn't need array, weight tunable
+            return calculateBalancedScore(new double[]{type1Preference, type2Preference, type3Preference}, 0.5); // TODO: Shouldn't need array, weight tunable
 //            return type1Preference + type2Preference + type3Preference;
+        }
+
+        /**
+         * Source: Google Gemini
+         * @return
+         */
+        public double calculateNormalizedConcentration() {
+            double sum = type1Preference + type2Preference + type3Preference;
+            if (sum <= 0.0) {
+                return 0.0;
+            }
+
+            double maxVal = Math.max(
+                    Math.max(type1Preference, type2Preference),
+                    type3Preference
+            );
+            double topShare = maxVal / sum;
+
+            return topShare;
+
+//            // Maps [1/3, 1.0] -> [0.0, 1.0]; clamp just in case of floating-point rounding
+//            double normalized = (3.0 * topShare - 1.0) / 2.0;
+//            return Math.max(0.0, Math.min(1.0, normalized));
         }
     }
 

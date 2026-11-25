@@ -34,7 +34,9 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                           int birthCount, int deathCount, int predationCount, long totalAgeAtDeath,
                           double earliestGeneration, double averageGeneration, double latestGeneration,
                           double oldestAge, double averageAge,
-                          double speciesCount, double largestSpeciesShare, double averageSize) {
+                          double speciesCount, double largestSpeciesShare, double averageSize,
+                          double averageVisionRadius, double averageFOV, double averageFoodPrefConcentration,
+                          double averageAttack, double averageDefense) {
     /**
      * Rates are shown per this many ticks, since per single tick they would all be tiny fractions.
      */
@@ -105,7 +107,12 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 weightedAverage(averageAge, later.averageAge, earlierWeight, laterWeight),
                 weightedAverage(speciesCount, later.speciesCount, earlierWeight, laterWeight),
                 weightedAverage(largestSpeciesShare, later.largestSpeciesShare, earlierWeight, laterWeight),
-                weightedAverage(averageSize, later.averageSize, earlierWeight, laterWeight)
+                weightedAverage(averageSize, later.averageSize, earlierWeight, laterWeight),
+                weightedAverage(averageVisionRadius, later.averageVisionRadius, earlierWeight, laterWeight),
+                weightedAverage(averageFOV, later.averageFOV, earlierWeight, laterWeight),
+                weightedAverage(averageFoodPrefConcentration, later.averageFoodPrefConcentration, earlierWeight, laterWeight),
+                weightedAverage(averageAttack, later.averageAttack, earlierWeight, laterWeight),
+                weightedAverage(averageDefense, later.averageDefense, earlierWeight, laterWeight)
         );
     }
 
@@ -131,6 +138,11 @@ public record StatsSample(int tick, int windowTicks, double population, double d
         out.writeDouble(speciesCount);
         out.writeDouble(largestSpeciesShare);
         out.writeDouble(averageSize);
+        out.writeDouble(averageVisionRadius);
+        out.writeDouble(averageFOV);
+        out.writeDouble(averageFoodPrefConcentration);
+        out.writeDouble(averageAttack);
+        out.writeDouble(averageDefense);
     }
 
     /**
@@ -147,6 +159,11 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 in.readInt(),
                 in.readInt(),
                 in.readLong(),
+                in.readDouble(),
+                in.readDouble(),
+                in.readDouble(),
+                in.readDouble(),
+                in.readDouble(),
                 in.readDouble(),
                 in.readDouble(),
                 in.readDouble(),

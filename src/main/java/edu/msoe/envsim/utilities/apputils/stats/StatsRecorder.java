@@ -46,7 +46,9 @@ public class StatsRecorder {
     }
 
     private record PopulationScan(int population, int earliestGeneration, double averageGeneration, int latestGeneration,
-                                  int oldestAge, double averageAge, double averageRadius, @Nullable Agent oldestAgent,
+                                  int oldestAge, double averageAge, double averageRadius, double averageVisionRadius,
+                                  double averageFOV, double averageFoodPrefConcentration,
+                                  double averageAttack, double averageDefense, @Nullable Agent oldestAgent,
                                   @Nullable Agent earliestGenerationAgent, @Nullable Agent latestGenerationAgent) {
     }
 
@@ -149,7 +151,9 @@ public class StatsRecorder {
                 deathAgeCounter.sumThenReset(),
                 scan.earliestGeneration(), scan.averageGeneration(), scan.latestGeneration(),
                 scan.oldestAge(), scan.averageAge(),
-                speciesCensus.speciesCount(), speciesCensus.largestSpeciesShare(), scan.averageRadius());
+                speciesCensus.speciesCount(), speciesCensus.largestSpeciesShare(),
+                scan.averageRadius(), scan.averageVisionRadius(), scan.averageFOV(), scan.averageFoodPrefConcentration(),
+                scan.averageAttack(), scan.averageDefense());
 
         samples.add(sample);
         lastSampleTick = tick;
@@ -175,6 +179,11 @@ public class StatsRecorder {
         long ageTotal = 0;
         int oldestAge = 0;
         double sizeTotal = 0;
+        double visionSizeTotal = 0;
+        double fovTotal = 0;
+        double foodPrefConcentrationTotal = 0;
+        double attackTotal = 0;
+        double defenseTotal = 0;
         Agent oldestAgent = null;
         Agent earliestGenerationAgent = null;
         Agent latestGenerationAgent = null;
@@ -200,6 +209,11 @@ public class StatsRecorder {
                 }
 
                 sizeTotal += agent.getRadius();
+                visionSizeTotal += agent.getVisionRadius();
+                fovTotal += agent.getFieldOfView();
+                foodPrefConcentrationTotal += agent.getFoodPrefConcentration();
+                attackTotal += agent.getAttack();
+                defenseTotal += agent.getDefense();
 
                 if (random.nextDouble() < speciesKeepProbability) {
                     speciesCandidates.add(agent);
@@ -208,12 +222,17 @@ public class StatsRecorder {
         }
 
         if (population == 0) {
-            return new PopulationScan(0, 0, 0, 0, 0, 0, 0, null, null, null);
+            return new PopulationScan(0, 0, 0, 0, 0,
+                    0, 0, 0, 0, 0,
+                    0, 0, null, null, null);
         }
         return new PopulationScan(population,
                 earliestGenerationAgent.getGeneration(), (double) generationTotal / population,
                 latestGenerationAgent.getGeneration(),
                 oldestAge, (double) ageTotal / population, sizeTotal / population,
+                visionSizeTotal / population, fovTotal / population,
+                foodPrefConcentrationTotal / population, attackTotal / population,
+                defenseTotal / population,
                 oldestAgent, earliestGenerationAgent, latestGenerationAgent);
     }
 
