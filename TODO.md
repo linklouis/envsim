@@ -102,6 +102,8 @@
 - [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ONE ONE CHART
 - [ ] Remember the user's choice of what graphs to have the log setting turned on
 - [ ] Add average food preference spread
+- [ ] Larger dropdowns for stat categories
+- [ ] Collapsing one chart should allow the other one on its row to expand
 
 
 ### Difficulty

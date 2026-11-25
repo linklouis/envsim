@@ -77,7 +77,7 @@ public class Agent extends MobileEntity {
     /**
      * The passive energy an Agent loses each tick per pixel of its radius squared.
      */
-    private static final double PASSIVE_SIZE_COST = 0.003;
+    private static final double PASSIVE_SIZE_COST = 0.001;
     /**
      * Kleiber's Law dictates that basal metabolic rate scales with mass to the 3/4 power.
      * In 3D, mass scales with R^3.
@@ -87,16 +87,16 @@ public class Agent extends MobileEntity {
     /**
      * The amount of energy lost each tick regardless of the Agent's actions.
      */
-    public static final double PASSIVE_LIFE_COST = 0.015;
+    public static final double PASSIVE_LIFE_COST = 0.018;
     /**
      * The amount of energy lost each tick per unit of max turn speed the Agent is capable of.
      */
-    public static final double PASSIVE_TURN_SPEED_COST = 0.00004;
+    public static final double PASSIVE_TURN_SPEED_COST = 0.00001;
     /**
      * The cost per tick of having a 100% preference for a single food type.
      */
-    private static final double PASSIVE_FOOD_PREFERENCE_COST = 5;
-    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 5;
+    private static final double PASSIVE_FOOD_PREFERENCE_COST = 6;
+    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 6;
     /**
      * TODO: Actually acceleration now
      */
@@ -112,7 +112,7 @@ public class Agent extends MobileEntity {
     /**
      * The factor the Agents' turn choice is raised to when calculating the energy cost.
      */
-    private static final double TURN_COST = 0.2;
+    private static final double TURN_COST = 0.1;
     /**
      * The number of energy points it costs an Agent to attack per attack point
      */

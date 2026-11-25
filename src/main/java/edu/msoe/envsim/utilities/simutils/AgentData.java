@@ -18,8 +18,8 @@ public record AgentData(Vector position, Color color, double energy, double maxA
                         double visionRadius, double healthRegenSpeed, double swimSkill, double attack, double defense,
                         double fieldOfView, Food.FoodPreference foodPreference, NeuralNetwork brain, int generation) {
     public static final double MUTATION_CHANCE = 0.1;
-    public static final double NEURON_MUTATION_SIZE = 0.02;
-    public static final double ATTRIBUTE_MUTATION_SIZE = 0.2;
+    public static final double NEURON_MUTATION_SIZE = 0.05;
+    public static final double ATTRIBUTE_MUTATION_SIZE = 0.1;
 
     private double mutateAttribute(double attribute) {
         return attribute + (attribute * (ThreadLocalRandom.current().nextDouble() - 0.5) * ATTRIBUTE_MUTATION_SIZE);
