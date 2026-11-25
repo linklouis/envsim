@@ -1,5 +1,8 @@
 package edu.msoe.envsim.utilities.simutils.difficulty;
 
+import org.jetbrains.annotations.Contract;
+import org.jetbrains.annotations.NotNull;
+
 /**
  * What the difficulty controller gets to know about the world at the moment it decides.
  * Gathered by {@link WorldScanner} in one pass.
@@ -11,18 +14,19 @@ package edu.msoe.envsim.utilities.simutils.difficulty;
  * @param foodFillFraction      How much of the food that could be there is there, from 0 (everything eaten) to 1 (fully grown)
  * @param speciesCount          How many species there are, as estimated by the stats recorder from a sample of the agents.
  *                              {@code NaN} if it isn't known (yet).
+ * @param largestSpeciesShare
  */
 public record WorldSummary(int population, double averageRadius, double averageEnergyFraction,
-                           double starvingShare, double foodFillFraction, double speciesCount) {
+                           double starvingShare, double foodFillFraction, double speciesCount, double largestSpeciesShare) {
     /**
      * A summary where the number of species isn't known.
      */
     public WorldSummary(int population, double averageRadius, double averageEnergyFraction,
                         double starvingShare, double foodFillFraction) {
-        this(population, averageRadius, averageEnergyFraction, starvingShare, foodFillFraction, Double.NaN);
+        this(population, averageRadius, averageEnergyFraction, starvingShare, foodFillFraction, Double.NaN, Double.NaN);
     }
 
-    public WorldSummary withSpeciesCount(double newSpeciesCount) {
-        return new WorldSummary(population, averageRadius, averageEnergyFraction, starvingShare, foodFillFraction, newSpeciesCount);
+    public @NotNull WorldSummary withSpeciesCount(double newSpeciesCount, double largestSpeciesShare) {
+        return new WorldSummary(population, averageRadius, averageEnergyFraction, starvingShare, foodFillFraction, newSpeciesCount, largestSpeciesShare);
     }
 }

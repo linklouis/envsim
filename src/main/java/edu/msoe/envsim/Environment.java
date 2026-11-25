@@ -76,6 +76,12 @@ public class Environment extends Canvas {
         return (census != null) ? census.sample().speciesCount() : Double.NaN;
     };
 
+    /** The share of the population of the largest species in the newest stats sample, or NaN if there isn't one yet. Only asked for when the controller decides. */
+    private final DoubleSupplier largestSpeciesShareSupplier = () -> {
+        StatsRecorder.Census census = statsRecorder.getLatestCensus();
+        return (census != null) ? census.sample().largestSpeciesShare() : Double.NaN;
+    };
+
     private boolean debugMode;
 
     private final GraphicsContext gc;
@@ -711,7 +717,7 @@ public class Environment extends Canvas {
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
 
             // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
-            difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier);
+            difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
         }
         if (!difficultyController.isControllingDifficulty()) {
             Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);

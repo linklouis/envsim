@@ -37,6 +37,7 @@ public final class DifficultyGoals {
      * since the reward follows the logarithm of the count.
      */
     public static final double TARGET_SPECIES_COUNT = 5;
+    public static final double TARGET_LARGEST_SPECIES_SHARE = 0.2;
 
     private DifficultyGoals() {
     }

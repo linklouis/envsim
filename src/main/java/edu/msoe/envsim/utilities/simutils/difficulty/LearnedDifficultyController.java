@@ -128,6 +128,7 @@ public final class LearnedDifficultyController {
     private @Nullable PendingDecision pendingDecision = null;
     private double previousQuality = 0.0;
     private double smoothedSpeciesCount = Double.NaN;
+    private double smoothedSpeciesShare = Double.NaN;
     private int intervalsHeldAtFinalValue = 0;
 
     // Read by the telemetry on the JavaFX thread
@@ -194,6 +195,7 @@ public final class LearnedDifficultyController {
         warmUpIntervalsRemaining = WARM_UP_INTERVALS;
         intervalsHeldAtFinalValue = 0;
         smoothedSpeciesCount = Double.NaN;
+        smoothedSpeciesShare = Double.NaN;
         recentQuality = 0.0;
 
         boolean finished = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue();
@@ -207,12 +209,12 @@ public final class LearnedDifficultyController {
      *                             it isn't known. Only asked then, so it can do some work.
      */
     public void update(int currentTick, @NotNull Collection<MobileEntity> mobileEntities,
-                       @NotNull Collection<StationaryEntity> stationaryEntities, @NotNull DoubleSupplier speciesCountSupplier) {
+                       @NotNull Collection<StationaryEntity> stationaryEntities, @NotNull DoubleSupplier speciesCountSupplier, @NotNull DoubleSupplier largestSpeciesShareSupplier) {
         if (phase == Phase.IDLE || currentTick - lastDecisionTick < CONTROL_INTERVAL_TICKS) return;
 
         lastDecisionTick = currentTick;
         WorldSummary summary = WorldScanner.scan(mobileEntities, stationaryEntities);
-        updateFromSummary(currentTick, summary.withSpeciesCount(speciesCountSupplier.getAsDouble()));
+        updateFromSummary(currentTick, summary.withSpeciesCount(speciesCountSupplier.getAsDouble(),  largestSpeciesShareSupplier.getAsDouble()));
     }
 
     /**
@@ -229,6 +231,7 @@ public final class LearnedDifficultyController {
 
         double[] observation = observer.observe(summary, currentTick);
         trackSpeciesCount(summary.speciesCount());
+        trackSpeciesShare(summary.largestSpeciesShare());
         double quality = calculateQuality(summary);
         double reward = quality - previousQuality;
         previousQuality = quality;
@@ -331,8 +334,11 @@ public final class LearnedDifficultyController {
             quality -= OVERPOPULATION_PENALTY_WEIGHT * Math.min(overflow, 1.0);
         }
 
-        if (!Double.isNaN(smoothedSpeciesCount)) {
-            double speciesScore = Math.log(Math.max(smoothedSpeciesCount, 1.0)) / Math.log(DifficultyGoals.TARGET_SPECIES_COUNT);
+        // TODO: This probably isn't the best way to do this
+        if (!Double.isNaN(smoothedSpeciesCount) && !Double.isNaN(smoothedSpeciesShare)) {
+            double speciesCountScore = Math.log(Math.max(smoothedSpeciesCount, 1.0)) / Math.log(DifficultyGoals.TARGET_SPECIES_COUNT);
+            double speciesShareScore = Math.log(smoothedSpeciesCount) / Math.log(DifficultyGoals.TARGET_LARGEST_SPECIES_SHARE);
+            double speciesScore = (speciesCountScore + speciesShareScore) / 2;
             quality += SPECIES_WEIGHT * Math.min(speciesScore, SPECIES_SCORE_CAP);
         }
 
@@ -353,6 +359,18 @@ public final class LearnedDifficultyController {
         smoothedSpeciesCount = Double.isNaN(smoothedSpeciesCount)
                 ? speciesCount
                 : smoothedSpeciesCount + SPECIES_AVERAGING * (speciesCount - smoothedSpeciesCount);
+    }
+
+    /**
+     * Folds the newest reading of the largest species share into the one the reward uses. A reading that isn't a number
+     * is ignored, and the first real reading of a game is taken as it is.
+     */
+    private void trackSpeciesShare(double speciesShare) {
+        if (Double.isNaN(speciesShare)) return;
+
+        smoothedSpeciesShare = Double.isNaN(smoothedSpeciesShare)
+                ? speciesShare
+                : smoothedSpeciesShare + SPECIES_AVERAGING * (speciesShare - smoothedSpeciesShare);
     }
 
     private static double smoothStep(double fraction) {
