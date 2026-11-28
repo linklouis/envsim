@@ -84,7 +84,7 @@ public final class DifficultyObserver {
 
     private static final double POPULATION_LEVEL_SCALE = Math.log(4);
     private static final double SIZE_LEVEL_SCALE = Math.log(1.5);
-    private static final double TYPICAL_NUM_SPECIES = 5;
+    private static final double TYPICAL_NUM_SPECIES = Math.log(5);
     private static final double TYPICAL_ENERGY_FRACTION = 0.5;
     private static final double TYPICAL_STARVING_SHARE = 0.25;
     private static final double TYPICAL_FOOD_FILL_FRACTION = 0.5;
@@ -120,6 +120,7 @@ public final class DifficultyObserver {
     public void reset() {
         logPopulationHistory.clear();
         logRadiusHistory.clear();
+        logSpeciesShareHistory.clear();
         Arrays.fill(lastActions, 0.0);
         Arrays.fill(recentActions, 0.0);
     }

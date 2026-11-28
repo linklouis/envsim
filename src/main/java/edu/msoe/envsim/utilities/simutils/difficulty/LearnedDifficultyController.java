@@ -337,7 +337,7 @@ public final class LearnedDifficultyController {
         // TODO: This probably isn't the best way to do this
         if (!Double.isNaN(smoothedSpeciesCount) && !Double.isNaN(smoothedSpeciesShare)) {
             double speciesCountScore = Math.log(Math.max(smoothedSpeciesCount, 1.0)) / Math.log(DifficultyGoals.TARGET_SPECIES_COUNT);
-            double speciesShareScore = Math.log(smoothedSpeciesCount) / Math.log(DifficultyGoals.TARGET_LARGEST_SPECIES_SHARE);
+            double speciesShareScore = Math.log(Math.max(smoothedSpeciesShare, 1e-3)) / Math.log(DifficultyGoals.TARGET_LARGEST_SPECIES_SHARE);
             double speciesScore = (speciesCountScore + speciesShareScore) / 2;
             quality += SPECIES_WEIGHT * Math.min(speciesScore, SPECIES_SCORE_CAP);
         }
