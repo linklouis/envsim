@@ -61,11 +61,11 @@ public class Agent extends MobileEntity {
     /**
      * The portion of total energy an agent needs to start regenerating health.
      */
-    private static final double HEALTH_REGENERATION_THRESHOLD = 0.3;
+    private static final double HEALTH_REGENERATION_THRESHOLD = 0.4;
     /**
      * The energy an agent spends to regain a single pixel of radius.
      */
-    private static final double HEALTH_REGEN_COST = 1;
+    private static final double HEALTH_REGEN_COST = 1.3;
     /**
      * The amount of energy cost per time step per pixel of vision radius
      */
@@ -73,11 +73,11 @@ public class Agent extends MobileEntity {
     /**
      * The energy cost per time step per point of defense
      */
-    private static final double PASSIVE_DEFENSE_COST = 0.01;
+    private static final double PASSIVE_DEFENSE_COST = 0.003;
     /**
      * The passive energy an Agent loses each tick per pixel of its radius squared.
      */
-    private static final double PASSIVE_SIZE_COST = 0.001;
+    private static final double PASSIVE_SIZE_COST = 0.00007;
     /**
      * Kleiber's Law dictates that basal metabolic rate scales with mass to the 3/4 power.
      * In 3D, mass scales with R^3.
@@ -87,7 +87,7 @@ public class Agent extends MobileEntity {
     /**
      * The amount of energy lost each tick regardless of the Agent's actions.
      */
-    public static final double PASSIVE_LIFE_COST = 0.018;
+    public static final double PASSIVE_LIFE_COST = 0.022;
     /**
      * The amount of energy lost each tick per unit of max turn speed the Agent is capable of.
      */
@@ -95,8 +95,8 @@ public class Agent extends MobileEntity {
     /**
      * The cost per tick of having a 100% preference for a single food type.
      */
-    private static final double PASSIVE_FOOD_PREFERENCE_COST = 6;
-    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 6;
+    private static final double PASSIVE_FOOD_PREFERENCE_COST = 15;
+    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 15;
     /**
      * TODO: Actually acceleration now
      */
@@ -126,7 +126,7 @@ public class Agent extends MobileEntity {
      * Allows for overall simulation difficulty control without messing with other parameters
      */
     private static double globalEnergyLossFactor = INITIAL_GELF;
-    public final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.013;
+    public final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.009;//0.013;
     private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 100000;
     private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
     private final static int TARGET_NUM_AGENTS_WHILE_ANNEALING = 3000;
@@ -759,7 +759,7 @@ public class Agent extends MobileEntity {
                 + visionRadius * PASSIVE_VISION_QUALITY_COST
                 + Math.pow(getRadius(), PASSIVE_SIZE_EXPONENT) * PASSIVE_SIZE_COST * sizeDifficultyFactor
                 + defense * PASSIVE_DEFENSE_COST
-                + perTickFoodPreferenceCost / Math.pow(globalEnergyLossFactor / FINAL_GLOBAL_ENERGY_LOSS_FACTOR, 0.5);
+                + perTickFoodPreferenceCost;// / Math.pow(globalEnergyLossFactor / FINAL_GLOBAL_ENERGY_LOSS_FACTOR, 0.5);
     }
 
     @Contract(" -> new")
