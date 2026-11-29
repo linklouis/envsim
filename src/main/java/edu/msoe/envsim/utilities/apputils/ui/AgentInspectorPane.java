@@ -5,6 +5,7 @@ import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.AgentData;
+import javafx.application.Platform;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.fxml.FXML;
@@ -31,7 +32,7 @@ import java.io.IOException;
 import java.util.function.Consumer;
 
 public class AgentInspectorPane extends VBox {
-    @FXML private Label generationHeaderLabel;
+    @FXML private Label generationHeaderLabel, deadBannerLabel;
     @FXML private Button unitsButton;
     @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel;
     @FXML private Label actionLabel, jitterLabel, speedLabel, turnRateLabel, effortLabel, accelerationLabel;
@@ -141,6 +142,10 @@ public class AgentInspectorPane extends VBox {
 
         generationHeaderLabel.setText("Gen " + UnitSystem.formatWholeNumber(data.generation()));
 
+        boolean agentIsDead = !agent.isAlive();
+        deadBannerLabel.setVisible(agentIsDead);
+        deadBannerLabel.setManaged(agentIsDead);
+
         // Vitals
         energyLabel.setText(UnitSystem.formatNumber(data.energy()) + " / " + UnitSystem.formatNumber(agent.calculateCloneThreshold()));
         healthLabel.setText(units.lengthValue(agent.getRadius()) + " / " + units.formatLength(data.size()));
@@ -231,6 +236,7 @@ public class AgentInspectorPane extends VBox {
             return null;
         });
 
+        Platform.runLater(textField::requestFocus);
         dialog.showAndWait().ifPresent(name -> {
             if (!name.trim().isEmpty()) {
                 File targetFile = new File(dir, name.trim() + ".agent");

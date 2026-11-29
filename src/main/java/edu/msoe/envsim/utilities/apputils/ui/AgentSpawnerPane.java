@@ -118,6 +118,11 @@ public class AgentSpawnerPane extends VBox {
         // ---- Details of the selected agent ----
         detailsNameLabel.getStyleClass().add("title-label");
         detailsNameLabel.setWrapText(true);
+        detailsNameLabel.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(detailsNameLabel, Priority.ALWAYS);
+        Button closeDetailsButton = createButton("Close", this::closeDetails);
+        HBox detailsHeaderRow = new HBox(10, detailsNameLabel, closeDetailsButton);
+        detailsHeaderRow.setAlignment(Pos.CENTER_LEFT);
 
         statsGrid.setHgap(10);
         statsGrid.setVgap(3);
@@ -135,7 +140,7 @@ public class AgentSpawnerPane extends VBox {
             button.setMaxWidth(Double.MAX_VALUE);
         }
 
-        detailsBox.getChildren().addAll(detailsNameLabel, statsGrid, foodRadarChart, buttonRow);
+        detailsBox.getChildren().addAll(detailsHeaderRow, statsGrid, foodRadarChart, buttonRow);
         detailsBox.setAlignment(Pos.TOP_CENTER);
         detailsBox.setStyle("-fx-background-color: rgba(40, 40, 40, 0.6); -fx-background-radius: 6; -fx-border-color: #444; -fx-border-radius: 6; -fx-padding: 10;");
         detailsBox.setFillWidth(true);
@@ -375,6 +380,12 @@ public class AgentSpawnerPane extends VBox {
     /*
      * Actions:
      */
+
+    private void closeDetails() {
+        selectedFile = null;
+        restyleCards();
+        renderDetails();
+    }
 
     private void spawnInView() {
         spawnSelected(environment.getViewCenterWorldPosition());

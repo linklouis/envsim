@@ -30,6 +30,10 @@
 
     <Separator style="-fx-stroke: #444;"/>
 
+    <!-- Only shown once the inspected agent has died -->
+    <Label fx:id="deadBannerLabel" text="This agent has died" maxWidth="Infinity" alignment="CENTER" visible="false" managed="false"
+           style="-fx-background-color: rgba(90, 45, 45, 0.9); -fx-background-radius: 6; -fx-border-color: #a55; -fx-border-radius: 6; -fx-padding: 4 10; -fx-text-fill: #ff8888; -fx-font-weight: bold;"/>
+
     <!-- Scrollable stats: lets the pane shrink to fit the window instead of forcing the layout taller -->
     <ScrollPane fitToWidth="true" styleClass="transparent-scroll-pane"
                 vbarPolicy="AS_NEEDED" hbarPolicy="NEVER" VBox.vgrow="ALWAYS">

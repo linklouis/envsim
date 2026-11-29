@@ -20,6 +20,8 @@ import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
 import javafx.scene.input.KeyCode;
+import javafx.scene.input.KeyCodeCombination;
+import javafx.scene.input.KeyCombination;
 import javafx.scene.input.MouseEvent;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
@@ -37,6 +39,8 @@ import java.util.concurrent.CompletableFuture;
 public class App extends Application {
     private static final int INITIAL_AGENT_COUNT = 12000;
     private static final int INITIAL_FOOD_COUNT = 9000;
+    /** Ctrl on Windows and Linux, Cmd on Mac. */
+    private static final KeyCombination QUICK_SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
 
     private Environment environment;
     private boolean debugMode = false;
@@ -46,6 +50,10 @@ public class App extends Application {
     private MainMenuPane mainMenuPane;
     /** Whether the player has started a game yet. Decides if the main menu offers Resume. */
     private boolean gameStarted = false;
+    /** The save file the current game was last saved to or loaded from, which a quick save writes over. {@code null} if it has neither. */
+    private File currentSaveFile = null;
+    /** Whether a save is still being written, so double-tapping or holding the quick save shortcut can't start overlapping writes to one file. */
+    private boolean saveInProgress = false;
 
     private ControlPanel controlPanel;
 
@@ -134,6 +142,7 @@ public class App extends Application {
         }
 
         gameStarted = true;
+        currentSaveFile = null;
         controlPanel.setOpen(false);
         mainMenuPane.close();
         environment.resetCamera(environment.getWidth());
@@ -146,13 +155,38 @@ public class App extends Application {
      */
     private @NotNull CompletableFuture<Void> saveGame(@NotNull File saveFile) {
         GameSnapshot snapshot = environment.captureSnapshot();
+        saveInProgress = true;
         return CompletableFuture.runAsync(() -> {
             try {
                 GameSnapshot.write(snapshot, saveFile);
             } catch (IOException exception) {
                 throw new UncheckedIOException(exception);
             }
-        });
+        }).whenCompleteAsync((_, error) -> {
+            saveInProgress = false;
+            if (error == null) currentSaveFile = saveFile;
+        }, Platform::runLater);
+    }
+
+    /**
+     * Saves over the file this game was last saved to or loaded from.
+     * A game with neither opens the Save Game page instead, so it can be named.
+     */
+    private void quickSave() {
+        if (saveInProgress) return;
+
+        if (currentSaveFile == null) {
+            statsPane.close();
+            controlPanel.setOpen(false);
+            mainMenuPane.openSavePage();
+            return;
+        }
+
+        saveGame(currentSaveFile).whenCompleteAsync((_, error) -> {
+            if (error != null) {
+                showErrorPopup("Save Failed", "Could not save the game.", MainMenuPane.describeError(error));
+            }
+        }, Platform::runLater);
     }
 
     /**
@@ -171,6 +205,7 @@ public class App extends Application {
                 .thenAcceptAsync(snapshot -> {
                     environment.loadSnapshot(snapshot);
                     gameStarted = true;
+                    currentSaveFile = saveFile;
                     controlPanel.setOpen(false);
                     mainMenuPane.close();
                     environment.startSimulation();
@@ -250,7 +285,19 @@ public class App extends Application {
                 return;
             }
             // The game's hotkeys shouldn't fire on the world hiding behind the menu
-            if (mainMenuPane.isShowing()) return;
+            if (mainMenuPane.isShowing()) {
+                if (event.getCode() == KeyCode.ENTER) {
+                    mainMenuPane.onEnterPressed();
+                }
+                return;
+            }
+
+            // Checked before the S hotkeys below, so saving doesn't also open or close the stats screen
+            if (QUICK_SAVE_SHORTCUT.match(event)) {
+                quickSave();
+                event.consume();
+                return;
+            }
 
             // The stats screen covers the world too, so only the keys that make sense while reading it work
             if (statsPane.isShowing()) {
@@ -283,6 +330,10 @@ public class App extends Application {
                 }
                 case KeyCode.S -> {
                     showStats();
+                    event.consume();
+                }
+                case KeyCode.C -> {
+                    environment.resetCamera(environment.getWidth());
                     event.consume();
                 }
                 case KeyCode.DIGIT1 -> selectTerrainWithHotkey(event, 0);

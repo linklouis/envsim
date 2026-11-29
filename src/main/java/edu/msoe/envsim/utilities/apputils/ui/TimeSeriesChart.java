@@ -90,7 +90,8 @@ public class TimeSeriesChart extends Region {
     private static final double MIN_PLOT_SIZE = 40;
 
     private static final double MARGIN_LEFT = 46;
-    private static final double MARGIN_TOP = 24;
+    /** Leaves room above the plot for the legend and the Log button, so the button never covers the top axis labels. */
+    private static final double MARGIN_TOP = 32;
     private static final double MARGIN_BOTTOM = 22;
     private static final double MARGIN_RIGHT = 14;
     private static final double MARGIN_RIGHT_WITH_SECONDARY_AXIS = 46;

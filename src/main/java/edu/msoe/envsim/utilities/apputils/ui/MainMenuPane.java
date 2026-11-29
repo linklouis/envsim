@@ -86,6 +86,7 @@ public class MainMenuPane extends StackPane {
     private static final int THUMBNAIL_WIDTH = 200;
     private static final int THUMBNAIL_HEIGHT = 120;
     private static final int MAX_SAVE_NAME_LENGTH = 80;
+    private static final int DOUBLE_CLICK_COUNT = 2;
 
     private static final String CARD_SHAPE = "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 12;";
     private static final String CARD_COLORS_NORMAL = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555;";
@@ -131,12 +132,12 @@ public class MainMenuPane extends StackPane {
     private final Button setDefaultTerrainButton;
 
     private final TextField saveNameField = new TextField();
-    private final SaveList saveList = new SaveList(this::onSavePageCardClicked);
+    private final SaveList saveList = new SaveList(this::onSavePageCardClicked, _ -> { });
     private final Label saveStatusLabel = new Label();
     private final Button saveBackButton;
     private final Button confirmSaveButton;
 
-    private final SaveList loadList = new SaveList(this::onLoadPageCardClicked);
+    private final SaveList loadList = new SaveList(this::onLoadPageCardClicked, _ -> loadSelectedGame());
     private final Label loadStatusLabel = new Label();
     private final Button loadBackButton;
     private final Button confirmLoadButton;
@@ -212,6 +213,7 @@ public class MainMenuPane extends StackPane {
         saveNameField.setPromptText("Save name");
         saveNameField.setStyle("-fx-control-inner-background: #333; -fx-text-fill: white; -fx-prompt-text-fill: #aaa; -fx-font-size: 14px; -fx-padding: 8;");
         saveNameField.setFocusTraversable(false);
+        saveNameField.setOnAction(_ -> saveGame());
 
         saveBackButton = createSmallButton("Back", this::showHomePage);
         confirmSaveButton = createSmallButton("Save", this::saveGame);
@@ -261,6 +263,14 @@ public class MainMenuPane extends StackPane {
         gamePane.getChildren().add(this);
     }
 
+    /**
+     * Shows the menu on its Save Game page, so a game that has no save yet can be named.
+     */
+    public void openSavePage() {
+        open(true);
+        showSavePage();
+    }
+
     public void close() {
         gamePane.getChildren().remove(this);
     }
@@ -279,6 +289,16 @@ public class MainMenuPane extends StackPane {
             if (gameInProgress) resume();
         } else {
             showHomePage();
+        }
+    }
+
+    /**
+     * Enter loads the selected save while the Load Game page is showing.
+     * The other pages handle Enter themselves (the save name field saves on Enter), so this never consumes the key.
+     */
+    public void onEnterPressed() {
+        if (loadPage.isVisible()) {
+            loadSelectedGame();
         }
     }
 
@@ -635,10 +655,12 @@ public class MainMenuPane extends StackPane {
         private final VBox container = new VBox(10);
         private final List<SaveCard> cards = new ArrayList<>();
         private final Consumer<SaveCard> onCardClicked;
+        private final Consumer<SaveCard> onCardDoubleClicked;
         private File selectedFile = null;
 
-        private SaveList(@NotNull Consumer<SaveCard> onCardClicked) {
+        private SaveList(@NotNull Consumer<SaveCard> onCardClicked, @NotNull Consumer<SaveCard> onCardDoubleClicked) {
             this.onCardClicked = onCardClicked;
+            this.onCardDoubleClicked = onCardDoubleClicked;
         }
 
         @Nullable File getSelectedFile() {
@@ -669,8 +691,11 @@ public class MainMenuPane extends StackPane {
 
             boolean selectedStillExists = false;
             for (SaveCard card : newestFirst) {
-                card.node().setOnMouseClicked(_ -> {
-                    if (!busy) onCardClicked.accept(card);
+                card.node().setOnMouseClicked(event -> {
+                    if (busy) return;
+
+                    onCardClicked.accept(card);
+                    if (event.getClickCount() == DOUBLE_CLICK_COUNT) onCardDoubleClicked.accept(card);
                 });
                 cards.add(card);
                 container.getChildren().add(card.node());
@@ -737,7 +762,7 @@ public class MainMenuPane extends StackPane {
         statusLabel.setWrapText(true);
     }
 
-    private static @NotNull String describeError(@NotNull Throwable error) {
+    public static @NotNull String describeError(@NotNull Throwable error) {
         Throwable root = error;
         while ((root instanceof CompletionException || root instanceof UncheckedIOException) && root.getCause() != null) {
             root = root.getCause();

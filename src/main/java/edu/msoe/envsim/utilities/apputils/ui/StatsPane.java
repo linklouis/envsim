@@ -350,7 +350,8 @@ public class StatsPane extends StackPane {
         tickLabel.setText("Tick " + UnitSystem.formatWholeNumber(current.tick()));
 
         populationCard.show(formatRounded(current.population()), describeTurnover(samples.getLast()), null);
-        sizeCard.show(formatRounded(current.averageSize()), describeTurnover(samples.getLast()), null);
+        sizeCard.show(AppSettings.getUnitSystem().formatLength(current.averageSize()),
+                "Half the width of the average living agent", null);
         earliestGenerationCard.show("Gen " + formatRounded(current.earliestGeneration()),
                 "The oldest bloodline still alive", census.earliestGenerationAgent());
         latestGenerationCard.show("Gen " + formatRounded(current.latestGeneration()),
@@ -411,7 +412,7 @@ public class StatsPane extends StackPane {
                 extract(samples, StatsSample::averageLifespanAtDeath));
     }
 
-    private static <StatsSample> double @NotNull [] extract(@NotNull List<StatsSample> samples, @NotNull ToDoubleFunction<StatsSample> valueGetter) {
+    private static double @NotNull [] extract(@NotNull List<StatsSample> samples, @NotNull ToDoubleFunction<StatsSample> valueGetter) {
         double[] values = new double[samples.size()];
         for (int sampleIndex = 0; sampleIndex < values.length; sampleIndex++) {
             values[sampleIndex] = valueGetter.applyAsDouble(samples.get(sampleIndex));

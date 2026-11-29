@@ -11,7 +11,8 @@
 - [X] Have the food preferences have the colors they refer to
 - [X] Add commas in big numbers
 - [ ] Have the "Follow" button actually follow
-- [ ] Make it more clear when the agent you have selected dies
+- [X] Make it more clear when the agent you have selected dies
+  - Could use some work
 - [ ] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
 - [X] You can follow a dead agent (this is actually fine)
 
@@ -25,7 +26,7 @@
 ### Agent Saving
 - [X] Make the window match the style of everything else
 - [ ] Generate names?
-- [ ] Should be typing by default when the window opens
+- [X] Should be typing by default when the window opens
 
 ### Main Menu
 - [X] Make a main menu
@@ -34,13 +35,14 @@
 - [X] Allow loading a terrain that's a different size than the current one
   - Scale agent positions
   - Respawn all food?
-- [ ] Double-clicking a save should launch it, you shouldn't have to hit the start button. Also, clicking one then hitting enter should work.
-- [ ] Typing in a save name, then hitting enter should save it.
+- [X] Double-clicking a save should launch it, you shouldn't have to hit the start button. Also, clicking one then hitting enter should work.
+- [X] Typing in a save name, then hitting enter should save it.
 - [ ] The background could be the default terrain
 
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic
-- [ ] No way to get rid of the agent summary?
+- [X] No way to get rid of the agent summary?
+- [ ] Hotkeys fire when you type in the Environment Manager's name field
 
 ### Terrain Editing
 - [X] **Painting under food should reset the food's cached terrain**
@@ -67,12 +69,14 @@
 - [ ] Maximizing the window should reset the camera
 - [ ] Should probably add better error handling in some spots
 - [ ] !! **Only allow agents to eat or attack when facing the other**
-- [ ] Keyboard shortcut for resetting the camera?
+- [X] Keyboard shortcut for resetting the camera?
 - [ ] Are the ui files named well/consistently?
 - [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
 - [X] !! **Is difficulty saved in save files?**
-- [ ] Hitting crtl+S should save the game
-- [ ] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
+- [X] Hitting crtl+S should save the game
+  - [ ] This works, but when you hit "back" from the save menu, it takes you to the main menu, which is counterintuitive. It should just take you straight back to the game.
+  - [ ] Gives no success confirmation
+- [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
@@ -91,7 +95,7 @@
 - [X] Num species
 - [X] Remove that description at the top of the panel
 - [X] Add average size
-- [ ] Log button in kinda a weird spot, covering up the numbers for the right side y axis
+- [X] Log button in kinda a weird spot, covering up the numbers for the right side y axis
 - [ ] Should births, deaths, and predations be per capita?
 - [ ] Do the stats calculations happen in the sim thread? (Probably shouldn't)
 - [ ] Adding a new chart is kinda hard
