@@ -40,7 +40,7 @@ public class Food extends StationaryEntity {
         }
     }
 
-    public record FoodPreference(double type1Preference, double type2Preference, double type3Preference) {
+    public record FoodPreference(double type1Preference, double type2Preference, double type3Preference, double balancedScore) {
         // TODO: Could update a few of these functions to be general for any number of food types using arrays, but would technically be slower
         private static final double POLARIZATION_THRESHOLD = 0.5;
         private static final double POLARIZATION_EXPONENT = 5.0 / 9.0;
@@ -51,6 +51,11 @@ public class Food extends StationaryEntity {
                 POLARIZATION_EXPONENT
         );
         private static final double DENOMINATOR = 1.0 + OFFSET_TERM;
+
+        public FoodPreference(final double type1Preference, final double type2Preference, final double type3Preference) {
+            double balanceScore = calculateBalancedScore(type1Preference, type2Preference, type3Preference, 0.65);
+            this(type1Preference, type2Preference, type3Preference, balanceScore);
+        }
 
          /**
          * Applies a polarization curve:
@@ -65,61 +70,12 @@ public class Food extends StationaryEntity {
             return (curved + OFFSET_TERM) / DENOMINATOR;
         }
 
-        /**
-         * Source: Google Gemini
-         * @param logits
-         * @return
-         */
-        @Contract("null -> fail")
-        public static double @NotNull [] softmax(double[] logits) {
-            if (logits == null || logits.length == 0) {
-                throw new IllegalArgumentException("Input array must not be null or empty");
-            }
-
-            for (int i = 0; i < logits.length; i++) {
-                logits[i] = polarize(logits[i]);
-            }
-
-            return logits;
-
-//            // 1. Find the maximum value for numerical stability
-//            double max = Double.NEGATIVE_INFINITY;
-//            for (double val : logits) {
-//                if (val > max) {
-//                    max = val;
-//                }
-//            }
-//
-//            // 2. Compute exponentials (shifted by max) and their sum
-//            double[] exps = new double[logits.length];
-//            double sum = 0.0;
-//            for (int i = 0; i < logits.length; i++) {
-//                exps[i] = Math.exp(logits[i] - max);
-//                sum += exps[i];
-//            }
-//
-//            // 3. Normalize to get probabilities
-//            double[] probabilities = new double[logits.length];
-//            for (int i = 0; i < logits.length; i++) {
-////                probabilities[i] = Math.min(2 * exps[i] / sum, 1);
-//                probabilities[i] = exps[i] / sum;
-//            }
-//
-//            return probabilities;
-        }
-
         @Contract(" -> new")
         public static @NotNull FoodPreference random() {
-            double[] preferences = new double[] {
-                    ThreadLocalRandom.current().nextDouble(),
-                    ThreadLocalRandom.current().nextDouble(),
-                    ThreadLocalRandom.current().nextDouble()
-            };
-            preferences = softmax(preferences);
             return new FoodPreference(
-                    preferences[0],
-                    preferences[1],
-                    preferences[2]
+                    polarize(ThreadLocalRandom.current().nextDouble()),
+                    polarize(ThreadLocalRandom.current().nextDouble()),
+                    polarize(ThreadLocalRandom.current().nextDouble())
             );
         }
 
@@ -169,20 +125,16 @@ public class Food extends StationaryEntity {
         /**
          * Calculates a balanced score for a 3-element array of values in range [0, 1].
          *
-         * @param values An array of 3 values between 0.0 and 1.0.
          * @param inequalityPenaltyWeight Sensitivity to imbalance (0.0 to ~0.707).
          * @return Score between 0.0 and 1.0.
          */
-        public static double calculateBalancedScore(double[] values, double inequalityPenaltyWeight) {
-            if (values == null || values.length != 3) {
-                throw new IllegalArgumentException("Input must be an array of exactly 3 values.");
-            }
+        public static double calculateBalancedScore(double type1Preference, double type2Preference,
+                                                    double type3Preference, double inequalityPenaltyWeight) {
+            double mean = (type1Preference + type2Preference + type3Preference) / 3.0;
 
-            double mean = (values[0] + values[1] + values[2]) / 3.0;
-
-            double sumSquaredDifferences = Math.pow(values[0] - mean, 2)
-                    + Math.pow(values[1] - mean, 2)
-                    + Math.pow(values[2] - mean, 2);
+            double sumSquaredDifferences = Math.pow(type1Preference - mean, 2)
+                    + Math.pow(type2Preference - mean, 2)
+                    + Math.pow(type3Preference - mean, 2);
 
             double variance = sumSquaredDifferences / 3.0;
             double standardDeviation = Math.sqrt(variance);
@@ -194,8 +146,7 @@ public class Food extends StationaryEntity {
         }
 
         public double getTotalPreferenceAmount() {
-            return calculateBalancedScore(new double[]{type1Preference, type2Preference, type3Preference}, 0.65); // TODO: Shouldn't need array, weight tunable
-//            return type1Preference + type2Preference + type3Preference;
+            return balancedScore;
         }
 
         /**
