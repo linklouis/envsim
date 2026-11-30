@@ -190,11 +190,11 @@ public class Food extends StationaryEntity {
             double rawScore = mean - (inequalityPenaltyWeight * standardDeviation);
 
             // Clamp output to guarantee strict [0.0, 1.0] range against precision errors
-            return Math.clamp(rawScore, 0.0, 1.0);
+            return rawScore; //Math.clamp(rawScore, 0.0, 1.0);
         }
 
         public double getTotalPreferenceAmount() {
-            return calculateBalancedScore(new double[]{type1Preference, type2Preference, type3Preference}, 0.5); // TODO: Shouldn't need array, weight tunable
+            return calculateBalancedScore(new double[]{type1Preference, type2Preference, type3Preference}, 0.65); // TODO: Shouldn't need array, weight tunable
 //            return type1Preference + type2Preference + type3Preference;
         }
 

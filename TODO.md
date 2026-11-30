@@ -21,7 +21,8 @@
 - [X] Allow user to click on an agent to get details before spawning
 - [X] A way to delete agents
 - [X] Show agents at full energy in the thumbnail?
-- [ ] Some stuff with this seems to run on the JFX thread, so it can cause the game to freeze.
+- [ ] Opening the library & spawning agents can cause the game to freeze up for a bit.
+- [ ] Spawning an agent can sometimes cause a crash
 
 ### Agent Saving
 - [X] Make the window match the style of everything else
@@ -100,7 +101,7 @@
 - [ ] Do the stats calculations happen in the sim thread? (Probably shouldn't)
 - [ ] Adding a new chart is kinda hard
 - [ ] We already iterate through every agent, why not just do the stats tracking there? Wouldn't that be faster than 2 loops? (Unless we move to a new thread)
-- [ ] % y-axis labels can get over 100%.
+- [ ] % y-axis labels can get over 100%, even when the content doesn't.
 - [ ] No matter how gently & slowly the difficulty starts to ramp up, it looks like huge spikes cuz we scale the y-axis on the population chart. Add a minimum y-axis zoom/stretch so it looks slower (Doesn't actually change anything, but should make the user feel better about it)
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
 - [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART (Eh maybe not actually)
@@ -120,8 +121,8 @@
 - [ ] Add species stuff to teacher?
 
 ## Bugs
-- [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead
-- [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change
+- [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
+- [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change (only happened once?)
 - [X] Brain not using all the inputs?
 - [ ] The default environments should be recreated each time so they match the current screen size
 - [ ] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff

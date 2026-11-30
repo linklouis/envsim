@@ -95,8 +95,8 @@ public class Agent extends MobileEntity {
     /**
      * The cost per tick of having a 100% preference for a single food type.
      */
-    private static final double PASSIVE_FOOD_PREFERENCE_COST = 15;
-    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 15;
+    private static final double PASSIVE_FOOD_PREFERENCE_COST = 50;
+    private static final double PASSIVE_FOOD_PREFERENCE_EXPONENT = 50;
     /**
      * TODO: Actually acceleration now
      */
@@ -510,7 +510,7 @@ public class Agent extends MobileEntity {
         if (energyGained > 0) {
             energy += energyGained;
         } else {
-            setRadius(getRadius() + getRadius() * energyGained);
+            setRadius(getRadius() + getRadius() * energyGained * 0.75); // TODO:Constant/hyperparameter
             if (!alive) return;
         }
 
