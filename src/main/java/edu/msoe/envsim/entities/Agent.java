@@ -605,7 +605,7 @@ public class Agent extends MobileEntity {
         rayCaster.reset(getPosition(), this.direction);
         environment.visitEntitiesInRange(this, visionRadius, visionRadiusSquared, rayCaster.getStationaryVisitor(), rayCaster.getMobileVisitor());
 
-        return rayCaster.getRayData();
+        return rayCaster.getRayData(this == environment.getSelectedAgent());
     }
 
     /**

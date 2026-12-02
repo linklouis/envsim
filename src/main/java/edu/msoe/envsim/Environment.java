@@ -123,7 +123,7 @@ public class Environment extends Canvas {
     private double lastMouseY;
 
     private final Consumer<Agent> onAgentSelected;
-    private Agent selectedAgent;
+    private volatile Agent selectedAgent;
 
     private final Runnable onSimModeStart;
     private final Runnable onEditModeStart;

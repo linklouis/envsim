@@ -121,7 +121,7 @@ public class RayCaster {
         }
     }
 
-    public RayData[] getRayData() {
+    public RayData[] getRayData(boolean captureSnapshots) {
         RayData[] data = new RayData[numRays];
         for (int i = 0; i < numRays; i++) {
             Entity closestEntity = closestEntities[i];
@@ -130,8 +130,10 @@ public class RayCaster {
                     : closestEntity.getTerrainType();
             data[i] = new RayData(closestIntersections[i], closestEntity, terrainType);
 
-            // Capture a thread-safe snapshot for the rendering thread
-            raySnapshots[i] = new RaySnapshot(directions[i].getImmutable(), closestIntersections[i], closestEntity, terrainType);
+            if (captureSnapshots) {
+                // Capture a thread-safe snapshot for the rendering thread
+                raySnapshots[i] = new RaySnapshot(directions[i].getImmutable(), closestIntersections[i], closestEntity, terrainType);
+            }
         }
         return data;
     }
