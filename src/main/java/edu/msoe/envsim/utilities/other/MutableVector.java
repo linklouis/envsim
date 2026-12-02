@@ -32,6 +32,12 @@ public class MutableVector implements VectorBlueprint {
         y = Math.sin(angle);
     }
 
+    public void set(double x, double y) {
+        this.x = x;
+        this.y = y;
+        angle = Double.NaN;
+    }
+
     public MutableVector scale(double scale) {
         x *= scale;
         y *= scale;

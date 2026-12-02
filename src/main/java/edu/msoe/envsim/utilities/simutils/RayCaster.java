@@ -19,6 +19,8 @@ public class RayCaster {
     private final int numRays;
     private final Vector worldSize;
     private final double @NotNull [] relativeDirections;
+    private final double @NotNull [] relativeCosines;
+    private final double @NotNull [] relativeSines;
     private final double maxDistance;
     private final double maxDistanceSq;
     private final @NotNull Function<Vector, TerrainType> terrainTypeResolver;
@@ -41,6 +43,12 @@ public class RayCaster {
         this.numRays = numRays;
         this.worldSize  = worldSize;
         this.relativeDirections = getDirections(fieldOfView, numRays);
+        this.relativeCosines = new double[numRays];
+        this.relativeSines = new double[numRays];
+        for (int rayIndex = 0; rayIndex < numRays; rayIndex++) {
+            relativeCosines[rayIndex] = Math.cos(relativeDirections[rayIndex]);
+            relativeSines[rayIndex] = Math.sin(relativeDirections[rayIndex]);
+        }
         this.maxDistance = maxDistance;
         this.maxDistanceSq = maxDistance * maxDistance;
         this.terrainTypeResolver = terrainTypeResolver;
@@ -130,13 +138,15 @@ public class RayCaster {
         return data;
     }
 
-    public void reset(Vector position, double direction) {
+    public void reset(Vector position, Vector facing) {
         origin = position;
 
-        // TODO: Why is this so expensive???
         for (int i = 0; i < numRays; i++) {
             closestEntities[i] = null;
-            directions[i].setAngle(direction + relativeDirections[i]);
+            // Rotating the facing vector by each ray's fixed offset avoids a sin, a cos and an atan2 per ray per tick
+            directions[i].set(
+                    facing.x() * relativeCosines[i] - facing.y() * relativeSines[i],
+                    facing.x() * relativeSines[i] + facing.y() * relativeCosines[i]);
 
             double dx = directions[i].x();
             double dy = directions[i].y();
