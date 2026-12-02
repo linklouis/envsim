@@ -6,7 +6,9 @@ import org.jetbrains.annotations.NotNull;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
+import java.util.function.Consumer;
 
 /**
  * A uniform spatial grid that is <b>rebuilt in bulk</b> instead of being updated entity by entity.
@@ -191,6 +193,44 @@ public final class SpatialGrid {
                     Entity other = entities[i];
                     if (other != self && self.isColliding(other) && collisionRequirement.test(self, other)) {
                         out.add(other);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * Adds to {@code out} every entity (other than {@code self}) that {@code self} is colliding with
+     * and that satisfies {@code requirement}.
+     * <p>
+     * Candidates are first filtered using only the primitive position arrays and a conservative radius bound,
+     * and the exact {@link Entity#isColliding(Entity)} test runs only on the survivors.
+     * </p>
+     */
+    public void collectCollisions(Entity self, BiPredicate<Entity, Entity> collisionRequirement, List<Entity> out, Consumer<Entity> onCollision) {
+        if (count == 0) return;
+
+        double px = self.x();
+        double py = self.y();
+        double reach = self.getRadius() + radiusBound;
+        double reachSq = reach * reach;
+
+        int minCX = cellX(px - reach);
+        int maxCX = cellX(px + reach);
+        int minCY = cellY(py - reach);
+        int maxCY = cellY(py + reach);
+
+        for (int cy = minCY; cy <= maxCY; cy++) {
+            int rowBase = cy * cellsPerAxis;
+            int end = starts[rowBase + maxCX + 1];
+            for (int i = starts[rowBase + minCX]; i < end; i++) {
+                double dx = xs[i] - px;
+                double dy = ys[i] - py;
+                if (dx * dx + dy * dy <= reachSq) {
+                    Entity other = entities[i];
+                    if (other != self && self.isColliding(other) && collisionRequirement.test(self, other)) {
+                        out.add(other);
+                        onCollision.accept(other);
                     }
                 }
             }

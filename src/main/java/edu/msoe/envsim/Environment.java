@@ -25,6 +25,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -681,12 +682,12 @@ public class Environment extends Canvas {
                 agentGridCurrent = false;
             }
 
-            // Positions only change in the move pass, and the grid is rebuilt right after it,
-            // so the grid is still valid here unless agents were added or removed above.
-            if (!agentGridCurrent) {
-                agentGrid.rebuild(mobileEntities);
-                agentGridCurrent = true;
-            }
+//            // Positions only change in the move pass, and the grid is rebuilt right after it,
+//            // so the grid is still valid here unless agents were added or removed above.
+//            if (!agentGridCurrent) {
+//                agentGrid.rebuild(mobileEntities);
+//                agentGridCurrent = true;
+//            }
 
             // Everything dead has just been removed and every newborn added, so this is when the population is easiest to count.
             // Counted as part of the list time.
@@ -1018,18 +1019,12 @@ public class Environment extends Canvas {
      * Adds every entity that {@code entity} is colliding with, and that satisfies {@code requirement}, to {@code out}.
      * Lets callers reuse one list instead of allocating one per query.
      */
-    public void collectCollisions(@NotNull Entity entity, BiPredicate<Entity, Entity> collisionRequirement, @NotNull List<Entity> out) {
+    public void collectCollisions(@NotNull Entity entity, BiPredicate<Entity, Entity> collisionRequirement, @NotNull List<Entity> out, Consumer<Entity> onAgentCollision) {
         if (!entity.isRegistered()) {
             return;
         }
         staticGrid.collectCollisions(entity, collisionRequirement, out);
-        agentGrid.collectCollisions(entity, collisionRequirement, out);
-    }
-
-    public List<Entity> getCollisions(@NotNull Entity entity, BiPredicate<Entity, Entity> collisionRequirement) {
-        List<Entity> collisions = new ArrayList<>();
-        collectCollisions(entity, collisionRequirement, collisions);
-        return collisions;
+        agentGrid.collectCollisions(entity, collisionRequirement, out, onAgentCollision);
     }
 
     public TerrainType getTerrainType(@NotNull Vector position) {

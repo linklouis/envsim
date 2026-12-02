@@ -153,9 +153,13 @@ public class Agent extends MobileEntity {
      * The smallest value the NN can output that's still considered true for a boolean output
      */
     private static final double BOOLEAN_DECISION_THRESHOLD = 0.32;
+
+
+    // SIM PARAMETERS
     private static final double SPECIES_SIMILARITY_EXPONENTIAL_DECAY_FACTOR = 2;
     private static final double SPECIES_SIMILARITY_THRESHOLD = 0.999;
     private static final double SPECIES_MAX_DIFFERENCE = Math.sqrt(-Math.log(SPECIES_SIMILARITY_THRESHOLD) / SPECIES_SIMILARITY_EXPONENTIAL_DECAY_FACTOR);
+    private static final int MAX_AGENT_INTERACTIONS_PER_TICK = 20;
 
 
     // MISC VALUES
@@ -429,26 +433,29 @@ public class Agent extends MobileEntity {
     @Override
     public void findCollisions() {
         collisions.clear();
-        environment.collectCollisions(this, STILL_PRESENT, collisions);
+        environment.collectCollisions(this, STILL_PRESENT, collisions, other -> getGenomeComparison((Agent) other));
     }
 
     @Override
     public void step() {
         if (!alive) return;
 
-        boolean collidedAgent = false;
+        // in step()
+        int agentInteractionsThisTick = 0;
         for (Entity entity : collisions) {
             if (entity.getRadius() <= 0) continue;
             if (entity instanceof Food food) {
                 eat(food);
                 if (!alive) return;
             } else if (entity instanceof Agent agent) {
-                interact(agent);
-                collidedAgent = true;
+//                if (agentInteractionsThisTick < MAX_AGENT_INTERACTIONS_PER_TICK) {
+                    interact(agent);
+                    agentInteractionsThisTick++;
+//                }
             }
         }
 
-        if (!collidedAgent && desiresPredation()) {
+        if (agentInteractionsThisTick > 0 && desiresPredation()) {
             energy -= FALSE_PREDATION_PUNISHMENT_FACTOR * getRadius();
         }
 
@@ -495,10 +502,32 @@ public class Agent extends MobileEntity {
         sidewaysVelocity = sidewaysVelocity.scale(1.0 - cachedTerrain.getLateralGrip());
 
         velocity = forwardVelocity.add(sidewaysVelocity);
-        speed = forwardSpeedAfterDrag;   // Only used for display now
+        speed = forwardSpeedAfterDrag;   // Only used for display. Will be one tick behind if the bounding code fires, but that's an acceptable loss to avoid an extra sqrt each tick
 
-        Vector nextPosition = getPosition().addInBounds(velocity, Vector.ZERO, getBounds());
-        setPosition(nextPosition);
+        double dx = velocity.x();
+        double dy = velocity.y();
+        double nx = getPosition().x() + dx;
+        double  ny = getPosition().y() + dy;
+        if (nx < 0) {
+            nx = 0;
+            dx = 0;
+        } else if (nx > getBounds().x()) {
+            nx = getBounds().x();
+            dx = 0;
+        }
+        if (ny < 0) {
+            ny = 0;
+            dy = 0;
+        } else if (ny > getBounds().y()) {
+            ny = getBounds().y();
+            dy = 0;
+        }
+
+        if (dx != velocity.x() || dy != velocity.y()) {
+            velocity = new  Vector(dx, dy);
+        }
+
+        setPosition(new Vector(nx, ny));
     }
 
     private void eat(@NotNull Food food) {

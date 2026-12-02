@@ -141,7 +141,8 @@ public record Vector(double x, double y) implements VectorBlueprint {
 
     @Contract(pure = true)
     public double magnitude() {
-        return Math.hypot(x(), y());
+//        return Math.hypot(x(), y());
+        return Math.sqrt(x * x + y * y);
     }
 
     public double magnitudeSquared() {
