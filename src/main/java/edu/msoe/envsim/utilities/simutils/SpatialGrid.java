@@ -35,7 +35,7 @@ public final class SpatialGrid {
     /** Receives each entity found by {@link #forEachInRange}. Primitive {@code double} avoids boxing. */
     @FunctionalInterface
     public interface Visitor {
-        void visit(Entity entity, double distance);
+        void visit(Entity entity, double entityX, double entityY, double distance);
     }
 
     private final int cellsPerAxis;
@@ -128,7 +128,12 @@ public final class SpatialGrid {
      * Calls {@code visitor} for every entity (other than {@code self}) within {@code maxDistance}
      * of the point {@code (px, py)}.
      *
-     * @param maxDistSq {@code maxDistance * maxDistance}, passed in so callers can cache it.
+     * @param self
+     * @param px
+     * @param py
+     * @param maxDistance
+     * @param maxDistSq{@code maxDistance * maxDistance}, passed in so callers can cache it.
+     * @param visitor
      */
     public void forEachInRange(Entity self, double px, double py, double maxDistance, double maxDistSq, Visitor visitor) {
         if (count == 0) return;
@@ -148,7 +153,7 @@ public final class SpatialGrid {
                 if (distSq <= maxDistSq) {
                     Entity other = entities[i];
                     if (other != self) {
-                        visitor.visit(other, distSq);
+                        visitor.visit(other, xs[i], ys[i], distSq);
                     }
                 }
             }

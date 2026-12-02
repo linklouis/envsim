@@ -82,18 +82,17 @@ public class RayCaster {
         return relativeDirections;
     }
 
-    public void visitStationary(@NotNull Entity entity, double centerDistanceSq) {
+    public void visitStationary(@NotNull Entity entity, double entityX, double entityY, double centerDistanceSq) {
         double radius = entity.getRadius();
         if (radius <= 0) return;
 
         double maxReach = maxDistance + radius;
         if (centerDistanceSq > maxReach * maxReach) return;
 
-        Vector center = entity.getPosition();
         double radiusSq = radius * radius;
 
         for (int i = 0; i < numRays; i++) {
-            double dist = getCircleCollisionDistance(origin, directions[i], center, radius, radiusSq);
+            double dist = getCircleCollisionDistance(origin, directions[i], entityX, entityY, radiusSq);
             if (dist > 0 && dist <= closestIntersections[i]) {
                 closestIntersections[i] = dist;
                 closestEntities[i] = entity;
@@ -101,18 +100,17 @@ public class RayCaster {
         }
     }
 
-    public void visitMobile(@NotNull Entity entity, double centerDistanceSq) {
+    public void visitMobile(@NotNull Entity entity, double entityX, double entityY, double centerDistanceSq) {
         double radius = entity.getRadius();
         if (radius <= 0) return;
 
         double maxReach = maxDistance + radius;
         if (centerDistanceSq > maxReach * maxReach) return;
 
-        Vector center = entity.getPosition();
         double radiusSq = radius * radius;
 
         for (int i = 0; i < numRays; i++) {
-            double dist = getCircleCollisionDistance(origin, directions[i], center, radius, radiusSq);
+            double dist = getCircleCollisionDistance(origin, directions[i], entityX, entityY, radiusSq);
             if (dist > 0 && dist <= closestIntersections[i]) {
                 // TODO: Not seeing members of your species could prevent more complex social behavior, but I'm not expecting that for now anyway. Might have to find a way around it at some point.
                 if (speciesResolver.apply((Agent) entity))
@@ -191,15 +189,15 @@ public class RayCaster {
      * @param radius
      * @return
      */
-    private double getCircleCollisionDistance(@NotNull Vector origin, @NotNull MutableVector direction, @NotNull Vector center, double radius, double radiusSq) {
+    private double getCircleCollisionDistance(@NotNull Vector origin, @NotNull MutableVector direction, double centerX, double centerY, double radiusSq) {
         /* TODO: We can use the distance to the closest point as the distance to the Entity.
          *  This would mean it's more based on the center of the entity rather than the outside edge.
          *  This could mean we don't see larger agents as soon as we should, but it avoids the sqrt.
          */
-        double distToClosestPt = direction.dotSubtracted(center, origin);
+        double distToClosestPt = direction.x() * (centerX - origin.x()) + direction.y() * (centerY - origin.y());
 
-        double distX = center.x() - (origin.x() + direction.x() * distToClosestPt);
-        double distY = center.y() - (origin.y() + direction.y() * distToClosestPt);
+        double distX = centerX - (origin.x() + direction.x() * distToClosestPt);
+        double distY = centerY - (origin.y() + direction.y() * distToClosestPt);
         double distSq = distX * distX + distY * distY;
 
         if (distSq > radiusSq) return -1;
