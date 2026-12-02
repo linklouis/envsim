@@ -95,11 +95,22 @@ public class NeuralNetwork implements Serializable {
 
         // --- Hidden Layer (16 neurons, Agent.NUM_INPUTS inputs + bias) ---
         for (int j = 0; j < 16; j++) {
-            float sum = w[wIdx++]; // Bias
-            for (int k = 0; k < Agent.NUM_INPUTS; k++) {
-                sum += w[wIdx++] * in[k];
+            float partialSum0 = w[wIdx++]; // Bias
+            float partialSum1 = 0f;
+            float partialSum2 = 0f;
+            float partialSum3 = 0f;
+            int k = 0;
+            for (; k <= Agent.NUM_INPUTS - 4; k += 4) {
+                partialSum0 += w[wIdx] * in[k];
+                partialSum1 += w[wIdx + 1] * in[k + 1];
+                partialSum2 += w[wIdx + 2] * in[k + 2];
+                partialSum3 += w[wIdx + 3] * in[k + 3];
+                wIdx += 4;
             }
-            h[j] = Math.max(sum, 0f); // ReLU activation
+            for (; k < Agent.NUM_INPUTS; k++) {
+                partialSum0 += w[wIdx++] * in[k];
+            }
+            h[j] = Math.max((partialSum0 + partialSum1) + (partialSum2 + partialSum3), 0f); // ReLU activation
         }
 
         // --- Output Layer (4 neurons, 16 hidden inputs + bias = 17 weights each) ---
