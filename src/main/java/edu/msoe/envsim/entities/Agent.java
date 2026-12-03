@@ -164,7 +164,8 @@ public class Agent extends MobileEntity {
 
     // MISC VALUES
     private final @NotNull Environment environment;
-    private final Color baseColor;
+    private final double baseHue;
+    private final double baseSaturation;
     private final int generation;
     private final long id;
     /**
@@ -244,7 +245,7 @@ public class Agent extends MobileEntity {
     private final RayCaster rayCaster;
     private final Map<Long, Double> genomeComparisonCache = new HashMap<>();
     private final long[] genomeComparisonIds = new long[256];     // ids start at 1, so 0 = empty
-    private final double[] genomeComparisonValues = new double[256];
+    private final boolean[] genomeComparisonValues = new boolean[256];
     private final float[] inputBuffer = new float[NUM_INPUTS];
     private final double perTickFoodPreferenceCost;
     private final double bodyElongation;
@@ -332,7 +333,9 @@ public class Agent extends MobileEntity {
         for (float val : genome) { norm += val * val; }
         this.genomeNormSq = norm;
 
-        this.baseColor = SpeciesColorMapper.getBaseSpeciesColor(genome);
+        Color baseColor = SpeciesColorMapper.getBaseSpeciesColor(genome);
+        this.baseHue = baseColor.getHue();
+        this.baseSaturation = baseColor.getSaturation();
         updateColor();
     }
 
@@ -394,19 +397,39 @@ public class Agent extends MobileEntity {
         return comparison;
     }
 
-    private double getGenomeComparison(@NotNull Agent other) {
+//    private double getGenomeComparison(@NotNull Agent other) {
+//        int slot = (int) (other.id & 255);
+//        if (genomeComparisonIds[slot] == other.id) {
+//            return genomeComparisonValues[slot];
+//        }
+//        double comparison = compareGenome(other);
+//        genomeComparisonIds[slot] = other.id;
+//        genomeComparisonValues[slot] = comparison;
+//        return comparison;
+//    }
+
+    private boolean isGenomeWithinSpeciesLimit(@NotNull Agent other) {
+        double maxSquaredDistance = SPECIES_MAX_DIFFERENCE * SPECIES_MAX_DIFFERENCE * genome.length;
+        double squaredDistance = 0;
+        for (int geneIndex = 0; geneIndex < genome.length; geneIndex++) {
+            double difference = genome[geneIndex] - other.genome[geneIndex];
+            squaredDistance += difference * difference;
+            if (squaredDistance >= maxSquaredDistance) return false;
+        }
+        return true;
+    }
+
+
+    public boolean isSameSpecies(@NotNull Agent other) {
+//        return getGenomeComparison(other) < SPECIES_MAX_DIFFERENCE;
         int slot = (int) (other.id & 255);
         if (genomeComparisonIds[slot] == other.id) {
             return genomeComparisonValues[slot];
         }
-        double comparison = compareGenome(other);
+        boolean comparison = isGenomeWithinSpeciesLimit(other);
         genomeComparisonIds[slot] = other.id;
         genomeComparisonValues[slot] = comparison;
         return comparison;
-    }
-
-    public boolean isSameSpecies(@NotNull Agent other) {
-        return getGenomeComparison(other) < SPECIES_MAX_DIFFERENCE;
     }
 
     public void parallelStep() {
@@ -433,7 +456,7 @@ public class Agent extends MobileEntity {
     @Override
     public void findCollisions() {
         collisions.clear();
-        environment.collectCollisions(this, STILL_PRESENT, collisions, other -> getGenomeComparison((Agent) other));
+        environment.collectCollisions(this, STILL_PRESENT, collisions, other -> isSameSpecies((Agent) other));
     }
 
     @Override
@@ -720,13 +743,12 @@ public class Agent extends MobileEntity {
         updateColor();
         gc.setFill(getColor());
         gc.fillOval(x() - getRadius(), y() - getRadius(), getDiameter(), getDiameter());
-        gc.setStroke(Color.WHITE);
-        gc.setLineWidth(3);
         gc.strokeOval(x() - getRadius(), y() - getRadius(), getDiameter(), getDiameter());
 
         if (drawVisionRadius) {
             gc.setLineWidth(1);
             gc.strokeOval(x() - visionRadius, y() - visionRadius, visionRadius * 2, visionRadius * 2);
+            gc.setLineWidth(3); // Reset the line width for the outlines
         }
 
         if (this == environment.getSelectedAgent()) {
@@ -748,12 +770,14 @@ public class Agent extends MobileEntity {
                     gc.strokeLine(start.x(), start.y(), end.x(), end.y());
                 }
             }
+            gc.setStroke(Color.WHITE); // Reset the stroke color for the outlines
+            gc.setLineWidth(3); // Reset the line width for the outlines
         }
     }
 
     private void updateColor() {
         double brightness = Math.clamp(energy / calculateCloneThreshold(), 0.0, 1.0);
-        setColor(Color.hsb(baseColor.getHue(), baseColor.getSaturation(), brightness));
+        setColor(Color.hsb(baseHue, baseSaturation, brightness));
     }
 
     protected void die() {

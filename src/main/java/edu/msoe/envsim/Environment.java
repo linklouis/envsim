@@ -640,10 +640,13 @@ public class Environment extends Canvas {
     private void visualStep() {
         resetCanvas();
 
+        // TODO: Do each food type separately so we don't have to set fill each time?
         for (Entity entity : stationaryEntities) {
             entity.paint(gc, entity == selectedAgent || debugMode);
         }
 
+        gc.setStroke(Color.WHITE);
+        gc.setLineWidth(3);
         for (MobileEntity entity : mobileEntities) {
             entity.paint(gc, entity == selectedAgent || debugMode);
         }
