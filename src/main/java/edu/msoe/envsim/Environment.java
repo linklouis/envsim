@@ -3,7 +3,6 @@ package edu.msoe.envsim;
 import edu.msoe.envsim.entities.*;
 import edu.msoe.envsim.utilities.other.PopulationTrendTracker;
 import edu.msoe.envsim.utilities.other.Vector;
-import edu.msoe.envsim.utilities.other.BoundedIntQueue;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.Clock;
 import edu.msoe.envsim.utilities.simutils.AgentData;
@@ -25,7 +24,6 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.function.BiConsumer;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -52,11 +50,17 @@ public class Environment extends Canvas {
     /** All mobile entities. Rebuilt in bulk whenever positions or membership change. */
     private final SpatialGrid agentGrid;
     private volatile boolean staticGridDirty = true;
-    /** Only touched by the simulation thread. */
-    private boolean agentGridCurrent = false;
+//    /** Only touched by the simulation thread. */
+//    private boolean agentGridCurrent = false;
     private final TerrainType[][] terrainData;
     private final WritableImage terrainCacheImage;
     private final PixelWriter terrainPixelWriter;
+    private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
+
+    private final int terrainWidthInTiles;
+    private final int terrainHeightInTiles;
+    /** One byte per tile, {@code terrainOrdinalGrid[x * terrainHeightInTiles + y]}. A compact copy of terrainData for the hot lookups. */
+    private final byte[] terrainOrdinalGrid;
 
     private final List<MobileEntity> mobileEntities = new CopyOnWriteArrayList<>();
     private final Queue<MobileEntity> pendingMobileEntities = new ConcurrentLinkedQueue<>();
@@ -167,6 +171,9 @@ public class Environment extends Canvas {
         int terrainWidth = worldWidth / TERRAIN_RESOLUTION_RATIO;
         int terrainHeight = worldHeight / TERRAIN_RESOLUTION_RATIO;
         terrainData = new TerrainType[terrainWidth][terrainHeight];
+        terrainWidthInTiles = terrainWidth;
+        terrainHeightInTiles = terrainHeight;
+        terrainOrdinalGrid = new byte[terrainWidth * terrainHeight];
         terrainCacheImage = new WritableImage(terrainWidth, terrainHeight);
         terrainPixelWriter = terrainCacheImage.getPixelWriter();
         // The terrain is chosen on the main menu's New Game page, so start with a placeholder
@@ -315,6 +322,7 @@ public class Environment extends Canvas {
     private void setTerrainTile(int terrainX, int terrainY, TerrainType brushType) {
         if (terrainX >= 0 && terrainX < terrainData.length && terrainY >= 0 && terrainY < terrainData[0].length) {
             terrainData[terrainX][terrainY] = brushType;
+            terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY] = (byte) brushType.ordinal();
             terrainPixelWriter.setColor(terrainX, terrainY, brushType.getColor());
         }
     }
@@ -419,7 +427,7 @@ public class Environment extends Canvas {
         mobileEntitiesToRemove.clear();
         stationaryEntities.clear();
         staticGridDirty = true;
-        agentGridCurrent = false;
+//        agentGridCurrent = false;
 
         selectedAgent = null;
         currentTick = 0;
@@ -676,13 +684,13 @@ public class Environment extends Canvas {
                 }
                 mobileEntities.addAll(pendingMobileEntities);
                 pendingMobileEntities.clear();
-                agentGridCurrent = false;
+//                agentGridCurrent = false;
             }
 
             if (!mobileEntitiesToRemove.isEmpty()) {
                 mobileEntities.removeAll(mobileEntitiesToRemove);
                 mobileEntitiesToRemove.clear();
-                agentGridCurrent = false;
+//                agentGridCurrent = false;
             }
 
 //            // Positions only change in the move pass, and the grid is rebuilt right after it,
@@ -1030,17 +1038,21 @@ public class Environment extends Canvas {
         agentGrid.collectCollisions(entity, collisionRequirement, out, onAgentCollision);
     }
 
-    public TerrainType getTerrainType(@NotNull Vector position) {
-        int terrainX = (int) (position.x() / TERRAIN_RESOLUTION_RATIO);
-        int terrainY = (int) (position.y() / TERRAIN_RESOLUTION_RATIO);
+    public TerrainType getTerrainType(double worldX, double worldY) {
+        int terrainX = (int) (worldX / TERRAIN_RESOLUTION_RATIO);
+        int terrainY = (int) (worldY / TERRAIN_RESOLUTION_RATIO);
 
-        if (terrainX >= 0 && terrainX < terrainData.length && terrainY >= 0 && terrainY < terrainData[0].length) {
-            return terrainData[terrainX][terrainY];
+        if (terrainX >= 0 && terrainX < terrainWidthInTiles && terrainY >= 0 && terrainY < terrainHeightInTiles) {
+            return TERRAIN_TYPES[terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY]];
         }
         return TerrainType.STANDARD; // Or return a default out-of-bounds terrain type
     }
 
-    public TerrainType getStandingTerrainType(@NotNull Entity entity) {
+    public TerrainType getTerrainType(@NotNull Vector position) {
+        return getTerrainType(position.x(), position.y());
+    }
+
+    public TerrainType getTerrainType(@NotNull Entity entity) {
         return getTerrainType(entity.getPosition());
     }
 
@@ -1179,7 +1191,7 @@ public class Environment extends Canvas {
                 staticGrid.rebuild(stationaryEntities);
             }
             agentGrid.rebuild(mobileEntities);
-            agentGridCurrent = true;
+//            agentGridCurrent = true;
         }
     }
 

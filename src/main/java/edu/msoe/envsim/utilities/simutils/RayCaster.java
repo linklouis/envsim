@@ -23,7 +23,7 @@ public class RayCaster {
     private final double @NotNull [] relativeSines;
     private final double maxDistance;
     private final double maxDistanceSq;
-    private final @NotNull Function<Vector, TerrainType> terrainTypeResolver;
+    private final @NotNull TerrainResolver terrainTypeResolver;
     private final @NotNull Function<Agent, Boolean> speciesResolver;
     private @NotNull Vector origin;
     private final @NotNull MutableVector @NotNull [] directions;
@@ -33,8 +33,13 @@ public class RayCaster {
     private final SpatialGrid.Visitor stationaryVisitor;
     private final SpatialGrid.Visitor mobileVisitor;
 
+    @FunctionalInterface
+    public interface TerrainResolver {
+        TerrainType terrainAt(double worldX, double worldY);
+    }
+
     public RayCaster(@NotNull Vector origin, double fieldOfView, int numRays, double maxDistance, double direction,
-                     @NotNull Function<Vector, TerrainType> terrainTypeResolver,
+                     @NotNull TerrainResolver terrainTypeResolver,
                      @NotNull Function<Agent, Boolean> speciesResolver, Vector worldSize) {
         if (maxDistance < 0) throw new IllegalArgumentException("maxDistance is negative");
 
@@ -126,7 +131,8 @@ public class RayCaster {
         for (int i = 0; i < numRays; i++) {
             Entity closestEntity = closestEntities[i];
             TerrainType terrainType = closestEntity == null
-                    ? terrainTypeResolver.apply(origin.addScaled(directions[i], maxDistance))
+                    ? terrainTypeResolver.terrainAt(origin.x() + directions[i].x() * maxDistance,
+                    origin.y() + directions[i].y() * maxDistance)
                     : closestEntity.getTerrainType();
             data[i] = new RayData(closestIntersections[i], closestEntity, terrainType);
 
@@ -140,6 +146,8 @@ public class RayCaster {
 
     public void reset(Vector position, Vector facing) {
         origin = position;
+        boolean isFarFromEveryWall = origin.x() > maxDistance && origin.y() > maxDistance
+                && worldSize.x() - origin.x() > maxDistance && worldSize.y() - origin.y() > maxDistance;
 
         for (int i = 0; i < numRays; i++) {
             closestEntities[i] = null;
@@ -148,12 +156,10 @@ public class RayCaster {
                     facing.x() * relativeCosines[i] - facing.y() * relativeSines[i],
                     facing.x() * relativeSines[i] + facing.y() * relativeCosines[i]);
 
-            double dx = directions[i].x();
-            double dy = directions[i].y();
-
-            double outDist = getOutDist(dx, dy);
-
-            closestIntersections[i] = Math.min(outDist, maxDistance);
+            // A ray can't reach a wall that is farther away than the agent can see, so only agents near a wall need the division
+            closestIntersections[i] = isFarFromEveryWall
+                    ? maxDistance
+                    : Math.min(getOutDist(directions[i].x(), directions[i].y()), maxDistance);
         }
     }
 

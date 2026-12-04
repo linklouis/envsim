@@ -299,7 +299,7 @@ public class Agent extends MobileEntity {
 
         this.id = NEXT_ID.getAndIncrement();
 
-        cachedTerrain = env.getStandingTerrainType(this);
+        cachedTerrain = env.getTerrainType(this);
 
         environment = env;
         energy = agentData.energy();
@@ -876,7 +876,7 @@ public class Agent extends MobileEntity {
 
     protected void setPosition(Vector position) {
         super.setPosition(position);
-        cachedTerrain = environment.getStandingTerrainType(this);
+        cachedTerrain = environment.getTerrainType(this);
     }
 
 //    /**

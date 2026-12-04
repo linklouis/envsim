@@ -200,7 +200,10 @@ public record Vector(double x, double y) implements VectorBlueprint {
 
     @Contract("_ -> new")
     public @NotNull Vector turn(double degrees) {
-        return fromAngle(angle() + Math.toRadians(degrees));
+        double radians = Math.toRadians(degrees);
+        double cosine = Math.cos(radians);
+        double sine = Math.sin(radians);
+        return new Vector(x * cosine - y * sine, x * sine + y * cosine);
     }
 
     public double angleTo(@NotNull Vector other) {

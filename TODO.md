@@ -10,7 +10,7 @@
 - [X] Add current turn speed
 - [X] Have the food preferences have the colors they refer to
 - [X] Add commas in big numbers
-- [ ] Have the "Follow" button actually follow
+- [ ] **Have the "Follow" button actually follow**
 - [X] Make it more clear when the agent you have selected dies
   - Could use some work
 - [ ] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
@@ -43,7 +43,7 @@
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic
 - [X] No way to get rid of the agent summary?
-- [ ] Hotkeys fire when you type in the Environment Manager's name field
+- [ ] Hotkeys fire when you type in the Environment Manager's name field?
 
 ### Terrain Editing
 - [X] **Painting under food should reset the food's cached terrain**
@@ -53,6 +53,10 @@
 ### Debug Panel
 - [X] Have the num predations counter be per frame rather than per tick?
 - [X] Completely redo it
+
+### !!! New Terrain Creation Screen
+- [ ] Add a screen where you can set the size, select a preset, etc. for a new terrain.
+- [ ] Allow the user to draw/edit terrains without being in an active sim
 
 ### MISC.
 - [ ] Change the max zoom factor based on the world size
@@ -82,6 +86,7 @@
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
 - [ ] Freezing stats for a run or just species?
+- [ ] Set max fps
 
 ## Stats
 - [X] Add stats screen
@@ -119,6 +124,7 @@
 - [ ] Does starting a new game restart training if it finished in the previous one? Or do you have to restart the app?
 - [ ] !!!! **Seems to always do the opposite of what it should with the size difficulty**
 - [ ] Add species stuff to teacher?
+- [ ] Add all the new stats recordings to the controller? (Vision radius, food preferences, etc.)
 
 ## Bugs
 - [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
