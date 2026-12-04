@@ -1,6 +1,5 @@
 package edu.msoe.envsim.utilities.other;
 
-import edu.msoe.envsim.entities.Agent;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.Serializable;
@@ -8,9 +7,15 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Source: Google Gemini
+ * Source: Google Gemini & Claude
  */
 public class NeuralNetwork implements Serializable {
+    private static final int HIDDEN_NEURON_COUNT = 16;
+
+    /** The hidden layer's biases, in neuron order. Null unless the network is inputs -> 16 -> outputs. */
+    private final float[] hiddenBiases;
+    /** The hidden layer's weights, input-major: {@code hiddenWeightsByInput[inputIndex * 16 + neuronIndex]}. Null like hiddenBiases. */
+    private final float[] hiddenWeightsByInput;
     private final int numInputs;
     private final int[] layerSizes; // e.g., [numInputs, hiddenSize1, hiddenSize2, outputSize]
     private final float[] weights;  // All biases and weights stored contiguously
@@ -44,6 +49,21 @@ public class NeuralNetwork implements Serializable {
         this.layerBuffers = new float[layerSizes.length][];
         for (int i = 0; i < layerSizes.length; i++) {
             layerBuffers[i] = new float[layerSizes[i]];
+        }
+
+        if (layerSizes.length == 3 && layerSizes[1] == HIDDEN_NEURON_COUNT) {
+            hiddenBiases = new float[HIDDEN_NEURON_COUNT];
+            hiddenWeightsByInput = new float[numInputs * HIDDEN_NEURON_COUNT];
+            int weightIndex = 0;
+            for (int neuronIndex = 0; neuronIndex < HIDDEN_NEURON_COUNT; neuronIndex++) {
+                hiddenBiases[neuronIndex] = weights[weightIndex++];
+                for (int inputIndex = 0; inputIndex < numInputs; inputIndex++) {
+                    hiddenWeightsByInput[inputIndex * HIDDEN_NEURON_COUNT + neuronIndex] = weights[weightIndex++];
+                }
+            }
+        } else {
+            hiddenBiases = null;
+            hiddenWeightsByInput = null;
         }
     }
 
@@ -91,29 +111,22 @@ public class NeuralNetwork implements Serializable {
         float[] h = layerBuffers[1];   // size 16 hidden layer
         float[] out = layerBuffers[2]; // size 4 output layer
 
-        int wIdx = 0;
-
-        // --- Hidden Layer (16 neurons, Agent.NUM_INPUTS inputs + bias) ---
-        for (int j = 0; j < 16; j++) {
-            float partialSum0 = w[wIdx++]; // Bias
-            float partialSum1 = 0f;
-            float partialSum2 = 0f;
-            float partialSum3 = 0f;
-            int k = 0;
-            for (; k <= Agent.NUM_INPUTS - 4; k += 4) {
-                partialSum0 += w[wIdx] * in[k];
-                partialSum1 += w[wIdx + 1] * in[k + 1];
-                partialSum2 += w[wIdx + 2] * in[k + 2];
-                partialSum3 += w[wIdx + 3] * in[k + 3];
-                wIdx += 4;
+        // --- Hidden Layer (16 neurons, numInputs inputs + bias) ---
+        System.arraycopy(hiddenBiases, 0, h, 0, HIDDEN_NEURON_COUNT);
+        for (int inputIndex = 0; inputIndex < numInputs; inputIndex++) {
+            float inputValue = in[inputIndex];
+            if (inputValue == 0f) continue; // Most rays see nothing, so most inputs are 0
+            int firstWeightIndex = inputIndex * HIDDEN_NEURON_COUNT;
+            for (int neuronIndex = 0; neuronIndex < HIDDEN_NEURON_COUNT; neuronIndex++) {
+                h[neuronIndex] += inputValue * hiddenWeightsByInput[firstWeightIndex + neuronIndex];
             }
-            for (; k < Agent.NUM_INPUTS; k++) {
-                partialSum0 += w[wIdx++] * in[k];
-            }
-            h[j] = Math.max((partialSum0 + partialSum1) + (partialSum2 + partialSum3), 0f); // ReLU activation
+        }
+        for (int neuronIndex = 0; neuronIndex < HIDDEN_NEURON_COUNT; neuronIndex++) {
+            h[neuronIndex] = Math.max(h[neuronIndex], 0f); // ReLU activation
         }
 
         // --- Output Layer (4 neurons, 16 hidden inputs + bias = 17 weights each) ---
+        int wIdx = HIDDEN_NEURON_COUNT * (numInputs + 1);
         for (int j = 0; j < 4; j++) {
             float sum = w[wIdx++]; // Bias
             for (int k = 0; k < 16; k++) {
