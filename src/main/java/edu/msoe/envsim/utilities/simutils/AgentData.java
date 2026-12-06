@@ -20,6 +20,7 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     public static final double MUTATION_CHANCE = 0.1;
     public static final double NEURON_MUTATION_SIZE = 0.05;
     public static final double ATTRIBUTE_MUTATION_SIZE = 0.1;
+    public static final double MAX_FOV = 2 * Math.PI;
 
     private double mutateAttribute(double attribute) {
         return attribute + (attribute * (ThreadLocalRandom.current().nextDouble() - 0.5) * ATTRIBUTE_MUTATION_SIZE);
@@ -41,12 +42,12 @@ public record AgentData(Vector position, Color color, double energy, double maxA
                 mutateAttribute(maxAcceleration),
                 mutateAttribute(turnSpeed),
                 Math.max(mutateAttribute(size), Agent.MIN_SIZE),
-                mutateAttribute(visionRadius),
+                Math.max(mutateAttribute(visionRadius), size),
                 mutateAttribute(healthRegenSpeed),
                 Math.clamp(mutateAttribute(swimSkill), 0, 1),
                 mutateAttribute(attack),
                 mutateAttribute(defense),
-                mutateAttribute(fieldOfView),
+                Math.clamp(mutateAttribute(fieldOfView), 0, MAX_FOV),
                 foodPreference.mutate(ATTRIBUTE_MUTATION_SIZE),
                 this.brain.child(MUTATION_CHANCE, NEURON_MUTATION_SIZE),
                 generation + 1

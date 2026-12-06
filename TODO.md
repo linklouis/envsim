@@ -15,6 +15,7 @@
   - Could use some work
 - [ ] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
 - [X] You can follow a dead agent (this is actually fine)
+- [ ] "Go to most recent descendant" button for dead agents
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
@@ -82,6 +83,7 @@
   - [ ] This works, but when you hit "back" from the save menu, it takes you to the main menu, which is counterintuitive. It should just take you straight back to the game.
   - [ ] Gives no success confirmation
 - [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
+- [X] !! *Make it so that vision radius can't go below the size of the agent*
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
