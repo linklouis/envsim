@@ -269,7 +269,7 @@ public class Agent extends MobileEntity {
                 color,
                 calculateCloneThreshold(radius) - 1,
                 Math.random() * 2.5 + 0.6,
-                Math.random() * 180 + 50,
+                Math.random() * (180 - 50) + 50,
                 radius,
                 Math.random() * 1000 + 400,
                 Math.random(),
@@ -554,7 +554,7 @@ public class Agent extends MobileEntity {
     }
 
     private void eat(@NotNull Food food) {
-        if (desiresPredation() || food == lastEatenFood) return;
+        if (/*desiresPredation() || */food == lastEatenFood) return;
         double desiredFraction = (getRadius() * MAX_BITE_SIZE) / food.getRadius();
         double actualFraction = Math.min(1.0, desiredFraction);
 

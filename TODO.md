@@ -40,6 +40,7 @@
 - [X] Double-clicking a save should launch it, you shouldn't have to hit the start button. Also, clicking one then hitting enter should work.
 - [X] Typing in a save name, then hitting enter should save it.
 - [ ] The background could be the default terrain
+- [ ] Want to be able to have special characters in the save names
 
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic
@@ -128,6 +129,7 @@
 - [ ] !!!! **Seems to always do the opposite of what it should with the size difficulty**
 - [ ] Add species stuff to teacher?
 - [ ] Add all the new stats recordings to the controller? (Vision radius, food preferences, etc.)
+- [ ] The number of species has a LOT of noise at higher populations, could it be impacting training?
 
 ## Bugs
 - [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)

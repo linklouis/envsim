@@ -11,7 +11,7 @@ public final class DifficultyGoals {
     /**
      * The population the annealing aims for.
      */
-    public static final double POPULATION_TARGET = 3000;
+    public static final double POPULATION_TARGET = 2500;
     /**
      * Below this the population is in trouble. Reward starts to drop, and the energy loss is never pushed further up.
      */
@@ -19,7 +19,7 @@ public final class DifficultyGoals {
     /**
      * Above this the energy loss is too low for the world to hold, and the simulation gets slow.
      */
-    public static final double POPULATION_OVERFLOW = 5000;
+    public static final double POPULATION_OVERFLOW = 4500;
     /**
      * At or below this the population counts as collapsed, which is as bad as the reward can get for a living world.
      */
