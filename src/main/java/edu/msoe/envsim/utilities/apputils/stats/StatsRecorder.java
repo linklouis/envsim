@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.LongAdder;
  * and predations happened since the last sample.
  * <p>
  * A run can last for tens of millions of ticks, so the history can't keep every sample. Once there are
- * {@link #MAX_SAMPLES} of them, neighbouring samples are merged into one and samples are taken half as often.
+ * {@link #MAX_SAMPLES} of them, neighboring samples are merged into one and samples are taken half as often.
  * That keeps the whole run on the charts, at a resolution that gets coarser the longer the run goes on.
  * </p>
  * <p>

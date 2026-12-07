@@ -193,8 +193,9 @@ public class RayCaster {
      * TODO: ALSO CONSIDER THE WORLD BOUNDS
      * @param origin
      * @param direction MUST BE A UNIT VECTOR
-     * @param center
-     * @param radius
+     * @param centerX
+     * @param centerY
+     * @param radiusSq
      * @return
      */
     private double getCircleCollisionDistance(@NotNull Vector origin, @NotNull MutableVector direction, double centerX, double centerY, double radiusSq) {

@@ -134,6 +134,7 @@ public record Vector(double x, double y) implements VectorBlueprint {
         double dx = x - o.x, dy = y - o.y;
         return dx*dx + dy*dy;
     }
+
     public double distance(Vector o) {
         return Math.sqrt(distanceSquared(o));
     }
