@@ -47,7 +47,13 @@ public final class DifficultyTeacher {
         double populationLevel = observation[DifficultyObserver.indexOf(Feature.POPULATION_LEVEL)];
         double population = DifficultyGoals.POPULATION_TARGET * Math.exp(populationLevel * Math.log(4));
         // A trend of -1 is the population shrinking by 2% per interval
+        double shortTrend = observation[DifficultyObserver.indexOf(Feature.POPULATION_TREND_SHORT)];
         double mediumTrend = observation[DifficultyObserver.indexOf(Feature.POPULATION_TREND_MEDIUM)];
+        double longTrend = observation[DifficultyObserver.indexOf(Feature.POPULATION_TREND_LONG)];
+        double phase =  observation[DifficultyObserver.indexOf(Feature.PHASE)];
+
+        if (phase < 0) return 0.0; // Fuck it just don't do anything before the population settles
+
 
         double action;
         if (population < DifficultyGoals.POPULATION_HEALTHY_MINIMUM) {
@@ -58,8 +64,18 @@ public final class DifficultyTeacher {
             // Raise it at a steady pace, more cautiously the closer the population is to its minimum, and not while it shrinks
             double comfort = Math.log(population / DifficultyGoals.POPULATION_HEALTHY_MINIMUM)
                     / Math.log(DifficultyGoals.POPULATION_TARGET / DifficultyGoals.POPULATION_HEALTHY_MINIMUM);
-            action = (0.6 * Math.clamp(comfort, 0.0, 1.0) + Math.min(mediumTrend, 0.0)) / 20;
-            if (population > DifficultyGoals.POPULATION_OVERFLOW) {
+            if (mediumTrend > 0.0) {
+                if (shortTrend > 0.0) {
+                    action = (0.0 * Math.log(Math.clamp(comfort, 0.0, 1.0)) + shortTrend + mediumTrend + longTrend) * Math.clamp((phase + 1) / 1.5, 0.0, 1);
+                    action /= longTrend > 0.0 ? 15 : 25;
+                } else {
+                    action = (0.0 * Math.log(Math.clamp(comfort, 0.0, 1.0)) + shortTrend + mediumTrend) * Math.clamp((phase + 1) / 1.5, 0.0, 1) / 80;
+                }
+            } else {
+                action = 0.0;
+            }
+
+            if (population > DifficultyGoals.POPULATION_OVERFLOW && mediumTrend >= 0 && shortTrend >= 0 && phase > -0.15) {
                 action = Math.max(action, 0.8);
             }
         }
@@ -67,9 +83,33 @@ public final class DifficultyTeacher {
     }
 
     private static double suggestSizeDifficultyAction(double @NotNull [] observation) {
-        // Too big: make being big more expensive. Too small: make it cheaper.
+        double populationLevel = observation[DifficultyObserver.indexOf(Feature.POPULATION_LEVEL)];
+        double population = DifficultyGoals.POPULATION_TARGET * Math.exp(populationLevel * Math.log(4));
+        // A trend of -1 is the population shrinking by 2% per interval
+        double mediumTrend = observation[DifficultyObserver.indexOf(Feature.POPULATION_TREND_MEDIUM)];
+        double longTrend = observation[DifficultyObserver.indexOf(Feature.POPULATION_TREND_LONG)];
+        double sizeTrend = observation[DifficultyObserver.indexOf(Feature.SIZE_TREND)];
+        double phase =  observation[DifficultyObserver.indexOf(Feature.PHASE)];
         double sizeLevel = observation[DifficultyObserver.indexOf(Feature.SIZE_LEVEL)];
-        return Math.clamp(1.5 * sizeLevel / 20, -1.0, 1.0);
+
+        double action;
+        if (population < DifficultyGoals.POPULATION_HEALTHY_MINIMUM) {
+            double shortfall = Math.log(DifficultyGoals.POPULATION_HEALTHY_MINIMUM / population) / Math.log(2);
+            action = -0.5 - 0.5 * Math.clamp(shortfall, 0.0, 1.0);
+        } else {
+            if ((sizeLevel > 0.0 && sizeTrend < 0.0) || (sizeLevel < 0.0 && sizeTrend > 0.0)) {
+                action = 0;
+            } else {
+                action = 1.5 * sizeLevel * Math.clamp((phase + 1) / 1.5, 0.0, 1) / 30;
+            }
+            if (action > 0) {
+                if (longTrend < -0.2 || mediumTrend < -0.2) {
+                    action = 0.0;
+                }
+            }
+        }
+
+        return Math.clamp(action, -1.0, 1.0);
     }
 
 

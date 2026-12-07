@@ -72,8 +72,8 @@ public final class DifficultyObserver {
             Feature.values().length + DifficultyKnob.values().length * KnobFeature.values().length;
 
     private static final int SHORT_TREND_INTERVALS = 4;
-    private static final int MEDIUM_TREND_INTERVALS = 12;
-    private static final int LONG_TREND_INTERVALS = 32;
+    private static final int MEDIUM_TREND_INTERVALS = 20;
+    private static final int LONG_TREND_INTERVALS = 64;
     private static final int MINIMUM_INTERVALS_FOR_TREND = 4;
 
     /** The population changing by this much (as a fraction) per interval counts as +-1 in the short trend. */

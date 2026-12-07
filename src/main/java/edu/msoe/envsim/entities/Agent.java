@@ -91,7 +91,7 @@ public class Agent extends MobileEntity {
     /**
      * The amount of energy lost each tick per unit of max turn speed the Agent is capable of.
      */
-    public static final double PASSIVE_TURN_SPEED_COST = 0.00001;
+    public static final double PASSIVE_TURN_SPEED_COST = 0.000003;
     /**
      * The cost per tick of having a 100% preference for a single food type.
      */
@@ -112,11 +112,11 @@ public class Agent extends MobileEntity {
     /**
      * The factor the Agents' turn choice is raised to when calculating the energy cost.
      */
-    private static final double TURN_COST = 0.1;
+    private static final double TURN_COST = 0.04;
     /**
      * The number of energy points it costs an Agent to attack per attack point
      */
-    private static final double ATTACK_COST = 0.25;
+    private static final double ATTACK_COST = 0.22;
 
 
     // DIFFICULTY PARAMETERS

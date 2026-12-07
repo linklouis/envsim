@@ -29,7 +29,7 @@ public enum DifficultyKnob {
      */
     ENERGY_LOSS_FACTOR(Agent.INITIAL_GELF, Agent.FINAL_GLOBAL_ENERGY_LOSS_FACTOR,
             Agent.INITIAL_GELF, Agent.FINAL_GLOBAL_ENERGY_LOSS_FACTOR,
-            8e-4, false,
+            8e-5, false,
             Agent::getGlobalEnergyLossFactor, Agent::setGlobalEnergyLossFactor),
     /**
      * How expensive it is to be big. A tool for steering the average size while the main difficulty anneals.

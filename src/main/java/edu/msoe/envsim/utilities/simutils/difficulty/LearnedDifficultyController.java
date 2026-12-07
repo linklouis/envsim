@@ -101,6 +101,8 @@ public final class LearnedDifficultyController {
     /** How quickly the quality shown in the telemetry follows the newest quality. */
     private static final double QUALITY_AVERAGING = 0.02;
 
+    private int intervalsUnder100 = 0;
+
     private enum Phase {
         /** Not controlling anything: nothing is running, or it finished, or every agent died. */
         IDLE,
@@ -266,6 +268,17 @@ public final class LearnedDifficultyController {
      */
 
     private void decideAndApply(double @NotNull [] observation, @NotNull WorldSummary summary) {
+        if (summary.population() < 80) {
+            if (intervalsUnder100 > 300) {
+                System.out.println("Under 100 agents for too long. Stopping sim to avoid bad updates");
+                System.exit(1);
+            } else {
+                intervalsUnder100++;
+            }
+        } else {
+            intervalsUnder100 = 0;
+        }
+
         ActorCriticPolicy.Decision decision = policy.decide(observation, mode.isTraining(), random);
         double[] appliedActions = limitActions(decision.rawActions(), summary);
 
@@ -327,26 +340,28 @@ public final class LearnedDifficultyController {
         double shortfallBelowTarget = Math.log(DifficultyGoals.POPULATION_TARGET / Math.max(summary.population(), 1))
                 / Math.log(DifficultyGoals.POPULATION_TARGET / DifficultyGoals.POPULATION_COLLAPSE);
         double lowPopulationPenalty = LOW_POPULATION_PENALTY_WEIGHT * Math.pow(Math.clamp(shortfallBelowTarget, 0.0, 1.0), 2);
-        double quality = progress * populationHealth - lowPopulationPenalty;
+        double populationQuality = progress * populationHealth - lowPopulationPenalty;
 
         if (summary.population() > DifficultyGoals.POPULATION_OVERFLOW) {
             double overflow = Math.log(summary.population() / DifficultyGoals.POPULATION_OVERFLOW) / Math.log(2);
-            quality -= OVERPOPULATION_PENALTY_WEIGHT * Math.min(overflow, 1.0);
+            populationQuality -= OVERPOPULATION_PENALTY_WEIGHT * Math.min(overflow, 1.0);
         }
 
         // TODO: This probably isn't the best way to do this
+        double speciesQuality = 0;
         if (!Double.isNaN(smoothedSpeciesCount) && !Double.isNaN(smoothedSpeciesShare)) {
             double speciesCountScore = Math.log(Math.max(smoothedSpeciesCount, 1.0)) / Math.log(DifficultyGoals.TARGET_SPECIES_COUNT);
             double speciesShareScore = Math.log(Math.max(smoothedSpeciesShare, 1e-3)) / Math.log(DifficultyGoals.TARGET_LARGEST_SPECIES_SHARE);
             double speciesScore = (speciesCountScore + speciesShareScore) / 2;
-            quality += SPECIES_WEIGHT * Math.min(speciesScore, SPECIES_SCORE_CAP);
+            speciesQuality = SPECIES_WEIGHT * Math.min(speciesScore, SPECIES_SCORE_CAP);
         }
-
+        
         // 1 is an average radius a factor of 1.5 away from the target
         double sizeError = Math.log(Math.max(summary.averageRadius(), 1e-3) / DifficultyGoals.TARGET_AVERAGE_RADIUS) / Math.log(1.5);
         double sizeRelevance = 1.0 - Agent.getDifficulty();
-        quality -= SIZE_PENALTY_WEIGHT * sizeRelevance * Math.min(sizeError * sizeError, MAXIMUM_SIZE_ERROR_SQUARED);
-        return quality;
+        double sizeQuality = SIZE_PENALTY_WEIGHT * sizeRelevance * Math.min(sizeError * sizeError, MAXIMUM_SIZE_ERROR_SQUARED);
+
+        return populationQuality + speciesQuality + sizeQuality;
     }
 
     /**
