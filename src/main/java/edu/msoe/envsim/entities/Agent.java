@@ -1197,7 +1197,7 @@ public class Agent extends MobileEntity {
     }
 
     public double getFoodPrefConcentration() {
-        return foodPreference.calculateNormalizedConcentration();
+        return foodPreference.calculatePreferenceConcentration();
     }
 
     public double getAttack() {

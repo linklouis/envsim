@@ -56,8 +56,9 @@
 - [X] Completely redo it
 
 ### !!! New Terrain Creation Screen
-- [ ] Add a screen where you can set the size, select a preset, etc. for a new terrain.
-- [ ] Allow the user to draw/edit terrains without being in an active sim
+- [X] Add a screen where you can set the size, select a preset, etc. for a new terrain.
+- [X] Allow the user to draw/edit terrains without being in an active sim
+- [ ] Add undo
 
 ### MISC.
 - [ ] Change the max zoom factor based on the world size

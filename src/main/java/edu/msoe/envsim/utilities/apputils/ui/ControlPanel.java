@@ -395,7 +395,7 @@ public class ControlPanel extends VBox {
         return button;
     }
 
-    private static @NotNull String displayNameOf(@NotNull TerrainType terrainType) {
+    static @NotNull String displayNameOf(@NotNull TerrainType terrainType) {
         return switch (terrainType) {
             case DESERT -> "Desert";
             case STANDARD -> "Grass";

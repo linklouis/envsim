@@ -6,6 +6,7 @@ import edu.msoe.envsim.utilities.apputils.ui.AgentInspectorPane;
 import edu.msoe.envsim.utilities.apputils.ui.ControlPanel;
 import edu.msoe.envsim.utilities.apputils.ui.MainMenuPane;
 import edu.msoe.envsim.utilities.apputils.ui.StatsPane;
+import edu.msoe.envsim.utilities.apputils.ui.TerrainEditorPane;
 import edu.msoe.envsim.utilities.apputils.ui.TelemetryPanel;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -29,6 +30,7 @@ import javafx.scene.paint.Color;
 import javafx.stage.Screen;
 import javafx.stage.Stage;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
@@ -58,6 +60,11 @@ public class App extends Application {
     private ControlPanel controlPanel;
 
     private StatsPane statsPane;
+
+    private TerrainEditorPane terrainEditorPane;
+
+    /** The area of the world the app starts with, which the initial agent and food counts are meant for. */
+    private double defaultWorldArea;
 
     @Override
     public void start(@NotNull Stage stage) {
@@ -97,11 +104,17 @@ public class App extends Application {
             }
 
             @Override
+            public void openTerrainEditor(@Nullable File terrainFile) {
+                terrainEditorPane.open(terrainFile);
+            }
+
+            @Override
             public void quit() {
                 App.this.quit();
             }
         });
         statsPane = new StatsPane(gamePane, environment.getStatsRecorder(), this::goToAgentFromStats);
+        terrainEditorPane = new TerrainEditorPane(gamePane, environment, mainMenuPane::onTerrainEditorClosed);
         mainMenuPane.open(false);
 
         setupDebugPane();
@@ -126,12 +139,18 @@ public class App extends Application {
     private void startNewGame(@NotNull File terrainFile) {
         try {
             environment.startNewWorld(terrainFile, () -> {
-                for (int agentIndex = 0; agentIndex < INITIAL_AGENT_COUNT; agentIndex++) {
+                // The starting counts are for the default world, so a bigger or smaller world gets proportionally more or fewer
+                Vector worldSize = environment.getSize();
+                double worldAreaRatio = worldSize.x() * worldSize.y() / defaultWorldArea;
+                int initialAgentCount = Math.max(1, (int) Math.round(INITIAL_AGENT_COUNT * worldAreaRatio));
+                int initialFoodCount = Math.max(1, (int) Math.round(INITIAL_FOOD_COUNT * worldAreaRatio));
+
+                for (int agentIndex = 0; agentIndex < initialAgentCount; agentIndex++) {
                     Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
                     new Agent(Math.random() * 30 + 3, randomColor, environment);
                 }
 
-                for (int foodIndex = 0; foodIndex < INITIAL_FOOD_COUNT; foodIndex++) {
+                for (int foodIndex = 0; foodIndex < initialFoodCount; foodIndex++) {
                     Vector position = Vector.random(Vector.ZERO, environment.getSize());
                     new Food(position, Math.pow(Math.random(), 4) * 40 + 5, environment);
                 }
@@ -274,7 +293,9 @@ public class App extends Application {
     private void setupKeyboardInputs(@NotNull Scene scene, Environment environment) {
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
             if (event.getCode() == KeyCode.ESCAPE) {
-                if (statsPane.isShowing()) {
+                if (terrainEditorPane.isShowing()) {
+                    terrainEditorPane.onEscapePressed();
+                } else if (statsPane.isShowing()) {
                     statsPane.close();
                 } else if (mainMenuPane.isShowing()) {
                     mainMenuPane.onEscapePressed();
@@ -284,6 +305,12 @@ public class App extends Application {
                 event.consume();
                 return;
             }
+            // The terrain editor covers the menu, so it gets the keys instead of the menu or the world
+            if (terrainEditorPane.isShowing()) {
+                terrainEditorPane.onKeyPressed(event);
+                return;
+            }
+
             // The game's hotkeys shouldn't fire on the world hiding behind the menu
             if (mainMenuPane.isShowing()) {
                 if (event.getCode() == KeyCode.ENTER) {
@@ -370,6 +397,7 @@ public class App extends Application {
         int worldWidth = (int) (7000 * 9.0);
         int worldHeight = (int) (worldWidth * aspectRatio);
         double zoom = screenBounds.getWidth() / worldWidth;
+        defaultWorldArea = (double) worldWidth * worldHeight;
 
         Environment.createDefaultEnvironments(worldWidth, worldHeight);
 

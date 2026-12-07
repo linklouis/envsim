@@ -5,6 +5,7 @@ import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
+import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -62,6 +63,12 @@ public class MainMenuPane extends StackPane {
     public interface Actions {
         /** Replaces the world with a fresh one on {@code terrainFile} and starts it. */
         void startNewGame(@NotNull File terrainFile);
+
+        /**
+         * Opens the terrain editor on top of the menu. It edits {@code terrainFile}, or starts on its
+         * New Terrain page if that is {@code null}.
+         */
+        void openTerrainEditor(@Nullable File terrainFile);
 
         /**
          * Writes the current game to {@code saveFile}. The returned future completes when the file is written,
@@ -130,6 +137,7 @@ public class MainMenuPane extends StackPane {
     private final List<TerrainCard> terrainCards = new ArrayList<>();
     private final Button startGameButton;
     private final Button setDefaultTerrainButton;
+    private final Button editTerrainButton;
 
     private final TextField saveNameField = new TextField();
     private final SaveList saveList = new SaveList(this::onSavePageCardClicked, _ -> { });
@@ -175,11 +183,12 @@ public class MainMenuPane extends StackPane {
         Button newGameButton = createMenuButton("New Game", this::showNewGamePage);
         saveGameButton = createMenuButton("Save Game", this::showSavePage);
         Button loadGameButton = createMenuButton("Load Game", this::showLoadPage);
+        Button terrainEditorButton = createMenuButton("Terrain Editor", () -> actions.openTerrainEditor(null));
         Button quitButton = createMenuButton("Quit", actions::quit);
         quitButton.getStyleClass().remove("sim-button");
         quitButton.getStyleClass().add("danger-button");
 
-        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, quitButton);
+        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
         homePage.setPadding(new Insets(40, 60, 40, 60));
         homePage.getStyleClass().add("panel");
@@ -199,12 +208,14 @@ public class MainMenuPane extends StackPane {
         ScrollPane terrainScrollPane = createScrollPane(terrainTilePane);
 
         Button newGameBackButton = createSmallButton("Back", this::showHomePage);
+        Button newTerrainButton = createSmallButton("New Terrain", () -> actions.openTerrainEditor(null));
+        editTerrainButton = createSmallButton("Edit Terrain", this::editSelectedTerrain);
         setDefaultTerrainButton = createSmallButton("Set as Default", this::saveSelectedTerrainAsDefault);
         startGameButton = createSmallButton("Start", this::startSelectedTerrain);
         markAsPrimary(startGameButton);
 
         newGamePage = createDialogPage(newGameTitleLabel, terrainPromptLabel, terrainScrollPane,
-                createButtonRow(newGameBackButton, setDefaultTerrainButton, startGameButton));
+                createButtonRow(newGameBackButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, startGameButton));
 
         // ---- Save Game page ----
         Label saveTitleLabel = createPageTitle("Save Game");
@@ -359,6 +370,26 @@ public class MainMenuPane extends StackPane {
         }
     }
 
+    private void editSelectedTerrain() {
+        if (selectedTerrainFile != null) {
+            actions.openTerrainEditor(selectedTerrainFile);
+        }
+    }
+
+    /**
+     * Call when the terrain editor closes, so the New Game page shows what was made or changed there.
+     *
+     * @param savedTerrainFile The terrain that was last saved in the editor, or {@code null} if none was
+     */
+    public void onTerrainEditorClosed(@Nullable File savedTerrainFile) {
+        if (!newGamePage.isVisible()) return;
+
+        if (savedTerrainFile != null) {
+            selectedTerrainFile = savedTerrainFile;
+        }
+        refreshTerrainCards();
+    }
+
     private void saveSelectedTerrainAsDefault() {
         if (selectedTerrainFile == null) return;
 
@@ -476,20 +507,19 @@ public class MainMenuPane extends StackPane {
         boolean nothingSelected = (selectedTerrainFile == null);
         startGameButton.setDisable(nothingSelected);
         setDefaultTerrainButton.setDisable(nothingSelected);
+        editTerrainButton.setDisable(nothingSelected);
     }
 
     /**
-     * @return {@code null} if the terrain file fits the current world, otherwise a message saying why it doesn't.
+     * @return {@code null} if the terrain file can be used for a new game, otherwise a message saying why it can't.
+     * Any size is fine, since the world is resized to fit the terrain.
      */
     private @Nullable String describeTerrainIncompatibility(@NotNull File terrainFile) {
         try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(terrainFile)))) {
             int fileWidth = input.readInt();
             int fileHeight = input.readInt();
-            int requiredWidth = environment.getTerrainWidth();
-            int requiredHeight = environment.getTerrainHeight();
-            if (fileWidth != requiredWidth || fileHeight != requiredHeight) {
-                return "Dimension mismatch: file is " + fileWidth + "x" + fileHeight
-                        + ", but the world requires " + requiredWidth + "x" + requiredHeight + ".";
+            if (fileWidth <= 0 || fileHeight <= 0 || (long) fileWidth * fileHeight > TerrainGrid.MAX_TILE_COUNT) {
+                return "Unusable terrain size: " + fileWidth + "x" + fileHeight + ".";
             }
             return null;
         } catch (IOException exception) {
@@ -633,15 +663,10 @@ public class MainMenuPane extends StackPane {
     }
 
     /**
-     * @return {@code null} if the save fits the running world and build, otherwise a message saying why it doesn't.
+     * @return {@code null} if the save fits the running build, otherwise a message saying why it doesn't.
+     * The world's size doesn't matter, since the world is resized to fit the save.
      */
     private @Nullable String describeSaveProblem(@NotNull Header header) {
-        int worldWidth = (int) environment.getSize().x();
-        int worldHeight = (int) environment.getSize().y();
-        if (header.worldWidth() != worldWidth || header.worldHeight() != worldHeight) {
-            return "World size mismatch: this save is " + header.worldWidth() + "x" + header.worldHeight()
-                    + ", but the current world is " + worldWidth + "x" + worldHeight + ".";
-        }
         if (header.brainInputCount() != Agent.getExpectedBrainInputCount()) {
             return "This save was made with a different agent brain size.";
         }

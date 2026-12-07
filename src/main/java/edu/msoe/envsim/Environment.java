@@ -8,6 +8,7 @@ import edu.msoe.envsim.utilities.apputils.Clock;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
+import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
@@ -45,22 +46,23 @@ public class Environment extends Canvas {
     /**
      * Food and any other entity that never moves. Rebuilt only when something is added.
      * Entities here must never grow beyond the radius they were registered with.
+     * Like the other fields that depend on the world's size, this isn't final, since {@link #resizeWorld} replaces it.
      */
-    private final SpatialGrid staticGrid;
+    private SpatialGrid staticGrid;
     /** All mobile entities. Rebuilt in bulk whenever positions or membership change. */
-    private final SpatialGrid agentGrid;
+    private SpatialGrid agentGrid;
     private volatile boolean staticGridDirty = true;
-//    /** Only touched by the simulation thread. */
+    //    /** Only touched by the simulation thread. */
 //    private boolean agentGridCurrent = false;
-    private final TerrainType[][] terrainData;
-    private final WritableImage terrainCacheImage;
-    private final PixelWriter terrainPixelWriter;
+    private TerrainType[][] terrainData;
+    private WritableImage terrainCacheImage;
+    private PixelWriter terrainPixelWriter;
     private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
 
-    private final int terrainWidthInTiles;
-    private final int terrainHeightInTiles;
+    private int terrainWidthInTiles;
+    private int terrainHeightInTiles;
     /** One byte per tile, {@code terrainOrdinalGrid[x * terrainHeightInTiles + y]}. A compact copy of terrainData for the hot lookups. */
-    private final byte[] terrainOrdinalGrid;
+    private byte[] terrainOrdinalGrid;
 
     private final List<MobileEntity> mobileEntities = new CopyOnWriteArrayList<>();
     private final Queue<MobileEntity> pendingMobileEntities = new ConcurrentLinkedQueue<>();
@@ -119,8 +121,9 @@ public class Environment extends Canvas {
     private int brushSize = 5;
     private boolean roundBrush = false;
 
-    private final int worldWidth;
-    private final int worldHeight;
+    /** Not final, because a new game or a loaded save can have a different size. See {@link #resizeWorld}. */
+    private int worldWidth;
+    private int worldHeight;
     private double scale;
     private double translateX = 0.0;
     private double translateY = 0.0;
@@ -159,23 +162,11 @@ public class Environment extends Canvas {
     public Environment(int viewWidth, int viewHeight, int worldWidth, int worldHeight, double zoom, boolean debugMode,
                        Runnable onSimModeStart, Runnable onEditModeStart, Runnable onVisualUpdate, Consumer<Agent> onAgentSelected) {
         super(viewWidth, viewHeight);
-        this.worldWidth = worldWidth;
-        this.worldHeight = worldHeight;
-        Vector cellSize = new Vector((double) worldWidth / (NUM_CELLS - 1), (double) worldHeight / (NUM_CELLS - 1));
-        this.staticGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), true);
-        this.agentGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), false);
         gc = getGraphicsContext2D();
         scale = zoom;
         this.onVisualUpdate = onVisualUpdate;
 
-        int terrainWidth = worldWidth / TERRAIN_RESOLUTION_RATIO;
-        int terrainHeight = worldHeight / TERRAIN_RESOLUTION_RATIO;
-        terrainData = new TerrainType[terrainWidth][terrainHeight];
-        terrainWidthInTiles = terrainWidth;
-        terrainHeightInTiles = terrainHeight;
-        terrainOrdinalGrid = new byte[terrainWidth * terrainHeight];
-        terrainCacheImage = new WritableImage(terrainWidth, terrainHeight);
-        terrainPixelWriter = terrainCacheImage.getPixelWriter();
+        allocateWorld(worldWidth, worldHeight);
         // The terrain is chosen on the main menu's New Game page, so start with a placeholder
         fillTerrain();
 
@@ -327,6 +318,50 @@ public class Environment extends Canvas {
         }
     }
 
+    /**
+     * Sets the world's size and creates everything that depends on it: the spatial grids and the terrain.
+     * The terrain starts out empty, so every tile has to be set afterwards (see {@link #fillTerrain()}).
+     */
+    private void allocateWorld(int newWorldWidth, int newWorldHeight) {
+        worldWidth = newWorldWidth;
+        worldHeight = newWorldHeight;
+        Vector cellSize = new Vector((double) worldWidth / (NUM_CELLS - 1), (double) worldHeight / (NUM_CELLS - 1));
+        staticGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), true);
+        agentGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), false);
+
+        terrainWidthInTiles = worldWidth / TERRAIN_RESOLUTION_RATIO;
+        terrainHeightInTiles = worldHeight / TERRAIN_RESOLUTION_RATIO;
+        terrainData = new TerrainType[terrainWidthInTiles][terrainHeightInTiles];
+        terrainOrdinalGrid = new byte[terrainWidthInTiles * terrainHeightInTiles];
+        terrainCacheImage = new WritableImage(terrainWidthInTiles, terrainHeightInTiles);
+        terrainPixelWriter = terrainCacheImage.getPixelWriter();
+    }
+
+    /**
+     * Gives the world a new size, which replaces the terrain with a placeholder and the spatial grids with empty ones.
+     * Every entity that exists was made for the old size, so callers must follow this with {@link #clearWorld()}.
+     * Callers must hold {@link #pauseLock}, and must be on the JavaFX thread, since the terrain image is drawn from there.
+     */
+    private void resizeWorld(int newWorldWidth, int newWorldHeight) {
+        allocateWorld(newWorldWidth, newWorldHeight);
+        fillTerrain();
+    }
+
+    /**
+     * Makes the world's terrain {@code terrain}, resizing the world first if the terrain is a different size.
+     * Callers must hold {@link #pauseLock}, and must follow this with {@link #clearWorld()} (see {@link #resizeWorld}).
+     */
+    private void applyTerrain(@NotNull TerrainGrid terrain) {
+        if (terrain.getWidth() != getTerrainWidth() || terrain.getHeight() != getTerrainHeight()) {
+            resizeWorld(terrain.getWidth() * TERRAIN_RESOLUTION_RATIO, terrain.getHeight() * TERRAIN_RESOLUTION_RATIO);
+        }
+        for (int x = 0; x < terrain.getWidth(); x++) {
+            for (int y = 0; y < terrain.getHeight(); y++) {
+                setTerrainTile(x, y, terrain.get(x, y));
+            }
+        }
+    }
+
     private void fillTerrain() {
         for (int x = 0; x < terrainData.length; x++) {
             for (int y = 0; y < terrainData[0].length; y++) {
@@ -401,14 +436,16 @@ public class Environment extends Canvas {
      * The terrain is loaded before anything is cleared, so a bad file leaves the current game untouched.
      * </p>
      *
-     * @param terrainFile   The terrain to load. Must match the current world dimensions.
+     * @param terrainFile   The terrain to load. The world is resized to fit it if it is a different size.
      * @param populateWorld Creates the starting agents and food. Runs while the lock is held.
      * @throws IOException if the terrain file can't be read
      */
     public void startNewWorld(@NotNull File terrainFile, @NotNull Runnable populateWorld) throws IOException {
+        // Read in full before anything changes, so a bad file leaves the current game untouched
+        TerrainGrid terrain = TerrainGrid.load(terrainFile);
         pauseStateless();
         synchronized (pauseLock) {
-            loadTerrain(terrainFile);
+            applyTerrain(terrain);
             clearWorld();
             populateWorld.run();
             flushPendingMobileEntities();
@@ -493,21 +530,26 @@ public class Environment extends Canvas {
      * afterwards. Must be called on the JavaFX thread, since it redraws the terrain.
      * <p>
      * Everything that can be checked is checked before the current game is touched,
-     * so a snapshot from a different-sized world is rejected and leaves the current game alone.
+     * so a snapshot whose terrain doesn't fit its own world size is rejected and leaves the current game alone.
+     * The world is resized to fit the snapshot if it is a different size.
      * </p>
      *
-     * @throws IllegalArgumentException if the snapshot is from a world of a different size
+     * @throws IllegalArgumentException if the snapshot's terrain doesn't fit its world size
      */
     public void loadSnapshot(@NotNull GameSnapshot snapshot) {
         GameSnapshot.Header header = snapshot.header();
-        if (header.worldWidth() != worldWidth || header.worldHeight() != worldHeight
-                || header.terrainWidth() != getTerrainWidth() || header.terrainHeight() != getTerrainHeight()) {
-            throw new IllegalArgumentException("This save is for a " + header.worldWidth() + "x" + header.worldHeight()
-                    + " world, but the current world is " + worldWidth + "x" + worldHeight + ".");
+        if (header.terrainWidth() != header.worldWidth() / TERRAIN_RESOLUTION_RATIO
+                || header.terrainHeight() != header.worldHeight() / TERRAIN_RESOLUTION_RATIO) {
+            throw new IllegalArgumentException("This save's terrain is " + header.terrainWidth() + "x" + header.terrainHeight()
+                    + " tiles, which doesn't fit its " + header.worldWidth() + "x" + header.worldHeight() + " world.");
         }
 
         pauseStateless();
         synchronized (pauseLock) {
+            if (header.worldWidth() != worldWidth || header.worldHeight() != worldHeight) {
+                resizeWorld(header.worldWidth(), header.worldHeight());
+            }
+
             TerrainType[] terrainTypes = TerrainType.values();
             byte[] terrainOrdinals = snapshot.terrainOrdinals();
             int tileIndex = 0;
