@@ -42,7 +42,7 @@ public class Food extends StationaryEntity {
 
     public record FoodPreference(double type1Preference, double type2Preference, double type3Preference, double balancedScore) {
         // TODO: Could update a few of these functions to be general for any number of food types using arrays, but would technically be slower
-        private static final double POLARIZATION_THRESHOLD = 0.5;
+        private static final double POLARIZATION_THRESHOLD = 0.6;
         private static final double POLARIZATION_EXPONENT = 5.0 / 9.0;
 
         // Precomputed constant term: (a / (1 - a))^(1/b)
@@ -52,8 +52,15 @@ public class Food extends StationaryEntity {
         );
         private static final double DENOMINATOR = 1.0 + OFFSET_TERM;
 
+        /**
+         * Sensitivity of balanced score to imbalance (0.0 to ~0.707).
+         */
+        private static final double INEQUALITY_PENALTY_WEIGHT = 0.65;
+
+        private static final double MIN_PREFERENCE_CONCENTRATION = 0.6;
+
         public FoodPreference(final double type1Preference, final double type2Preference, final double type3Preference) {
-            double balanceScore = calculateBalancedScore(type1Preference, type2Preference, type3Preference, 0.65);
+            double balanceScore = calculateBalancedScore(type1Preference, type2Preference, type3Preference);
             this(type1Preference, type2Preference, type3Preference, balanceScore);
         }
 
@@ -68,6 +75,16 @@ public class Food extends StationaryEntity {
             double normalized = (n - POLARIZATION_THRESHOLD) / (1.0 - POLARIZATION_THRESHOLD);
             double curved = Math.signum(normalized) * Math.pow(Math.abs(normalized), POLARIZATION_EXPONENT);
             return (curved + OFFSET_TERM) / DENOMINATOR;
+        }
+
+        private static double polarize(double n, double polarizationThreshold) {
+            double normalized = (n - polarizationThreshold) / (1.0 - polarizationThreshold);
+            double curved = Math.signum(normalized) * Math.pow(Math.abs(normalized), POLARIZATION_EXPONENT);
+            double offsetTerm = Math.pow(
+                    polarizationThreshold / (1.0 - polarizationThreshold),
+                    POLARIZATION_EXPONENT
+            );
+            return (curved + offsetTerm) / (1.0 + offsetTerm);
         }
 
         @Contract(" -> new")
@@ -86,11 +103,20 @@ public class Food extends StationaryEntity {
 
         @Contract("_ -> new")
         public @NotNull FoodPreference mutate(double mutationSize) {
-            return new FoodPreference(
-                    mutateOne(type1Preference, mutationSize),
-                    mutateOne(type2Preference, mutationSize),
-                    mutateOne(type3Preference, mutationSize)
-            );
+            double p1 = mutateOne(type1Preference, mutationSize);
+            double p2 = mutateOne(type2Preference, mutationSize);
+            double p3 = mutateOne(type3Preference, mutationSize);
+
+            // TODO: Eventually replace with making it more likely for more concentrated setups to happen, but generalists still possible
+            double threshold = POLARIZATION_THRESHOLD;
+            int iterations = 0;
+            while (calculatePreferenceConcentration(p1, p2, p3) < MIN_PREFERENCE_CONCENTRATION && iterations++ < 25) {
+                p1 = polarize(p1 * 0.99, threshold);
+                p2 = polarize(p2 * 0.99, threshold);
+                p3 = polarize(p3 * 0.99, threshold);
+                threshold += (1.0 - threshold) / 2.0;
+            }
+            return new FoodPreference(p1, p2, p3, calculateBalancedScore(p1, p2, p3));
         }
 
         private static double calculateCompatibilityNoNegative(double preference) {
@@ -125,11 +151,10 @@ public class Food extends StationaryEntity {
         /**
          * Calculates a balanced score for a 3-element array of values in range [0, 1].
          *
-         * @param inequalityPenaltyWeight Sensitivity to imbalance (0.0 to ~0.707).
          * @return Score between 0.0 and 1.0.
          */
         public static double calculateBalancedScore(double type1Preference, double type2Preference,
-                                                    double type3Preference, double inequalityPenaltyWeight) {
+                                                    double type3Preference) {
             double mean = (type1Preference + type2Preference + type3Preference) / 3.0;
 
             double sumSquaredDifferences = Math.pow(type1Preference - mean, 2)
@@ -139,7 +164,7 @@ public class Food extends StationaryEntity {
             double variance = sumSquaredDifferences / 3.0;
             double standardDeviation = Math.sqrt(variance);
 
-            double rawScore = mean - (inequalityPenaltyWeight * standardDeviation);
+            double rawScore = mean - (INEQUALITY_PENALTY_WEIGHT * standardDeviation);
 
             // Clamp output to guarantee strict [0.0, 1.0] range against precision errors
             return rawScore; //Math.clamp(rawScore, 0.0, 1.0);
@@ -153,7 +178,8 @@ public class Food extends StationaryEntity {
          * Source: Google Gemini
          * @return
          */
-        public double calculateNormalizedConcentration() {
+        private static double calculatePreferenceConcentration(double type1Preference, double type2Preference,
+                                                               double type3Preference) {
             double sum = type1Preference + type2Preference + type3Preference;
             if (sum <= 0.0) {
                 return 0.0;
@@ -170,6 +196,10 @@ public class Food extends StationaryEntity {
 //            // Maps [1/3, 1.0] -> [0.0, 1.0]; clamp just in case of floating-point rounding
 //            double normalized = (3.0 * topShare - 1.0) / 2.0;
 //            return Math.max(0.0, Math.min(1.0, normalized));
+        }
+
+        public double calculatePreferenceConcentration() {
+            return calculatePreferenceConcentration(type1Preference, type2Preference, type3Preference);
         }
     }
 
