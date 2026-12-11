@@ -1,7 +1,6 @@
 package edu.msoe.envsim;
 
 import edu.msoe.envsim.entities.Agent;
-import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.ui.AgentInspectorPane;
 import edu.msoe.envsim.utilities.apputils.ui.ControlPanel;
 import edu.msoe.envsim.utilities.apputils.ui.MainMenuPane;
@@ -158,8 +157,7 @@ public class App extends Application {
                 }
 
                 for (int foodIndex = 0; foodIndex < initialFoodCount; foodIndex++) {
-                    Vector position = Vector.random(Vector.ZERO, environment.getSize());
-                    new Food(position, Math.pow(Math.random(), 4) * 40 + 5, environment);
+                    if (!environment.plantFoodWhereItGrows()) break;   // Nothing can grow anywhere, such as an all-desert map with no desert food
                 }
             });
         } catch (Exception exception) {

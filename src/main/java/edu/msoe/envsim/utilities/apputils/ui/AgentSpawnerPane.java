@@ -367,9 +367,7 @@ public class AgentSpawnerPane extends VBox {
 
         foodRadarChart.setVisible(true);
         foodRadarChart.setManaged(true);
-        foodRadarChart.draw(data.foodPreference().type1Preference(),
-                data.foodPreference().type2Preference(),
-                data.foodPreference().type3Preference());
+        foodRadarChart.draw(data.foodPreference().preferences());
     }
 
     private void addStat(int row, @NotNull String label, @NotNull String value) {

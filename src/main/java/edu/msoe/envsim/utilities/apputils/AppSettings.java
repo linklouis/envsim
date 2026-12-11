@@ -80,7 +80,7 @@ public final class AppSettings {
             return DifficultyControlMode.valueOf(savedName.trim());
         } catch (IllegalArgumentException exception) {
             // An unknown value in the file just means we use the default
-            return DifficultyControlMode.LEARNING;
+            return DifficultyControlMode.LEARNED;
         }
     }
 

@@ -21,6 +21,7 @@ import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -38,8 +39,11 @@ public class AgentInspectorPane extends VBox {
     @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel;
     @FXML private Label actionLabel, jitterLabel, speedLabel, turnRateLabel, effortLabel, accelerationLabel;
     @FXML private Label maxSpeedLabel, turnSpeedLabel, visionLabel, regenLabel, swimSkillLabel;
-    @FXML private Label attackLabel, defenseLabel, fovLabel, food1Label, food2Label, food3Label;
+    @FXML private Label attackLabel, defenseLabel, fovLabel;
     @FXML private FoodRadarChart foodRadarChart;
+    @FXML private FlowPane foodLegendPane;
+    /** One label per food type, in the order of the food types. Made in {@link #setupFoodLegend}. */
+    private final Label[] foodLabels = new Label[Food.getFoodTypeCount()];
 
     // Collapsible sections
     @FXML private HBox vitalsHeader, dynamicsHeader, attributesHeader, foodHeader;
@@ -107,17 +111,23 @@ public class AgentInspectorPane extends VBox {
     }
 
     /**
-     * Puts a swatch in each food type's own color next to its preference, so it's clear which is which.
-     * The swatches never change, so this only has to happen once.
+     * Makes a label for each food type with a swatch in the food's own color next to it, so it's clear which is which.
+     * The swatches never change, so this only has to happen once. The labels wrap onto more lines if they don't fit.
      */
     private void setupFoodLegend() {
-        Label[] foodLabels = {food1Label, food2Label, food3Label};
         for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
+            Label foodLabel = new Label();
+            foodLabel.getStyleClass().add("value-label");
+            foodLabel.setStyle("-fx-font-size: 10px;");
+
             Circle swatch = new Circle(5, Food.getTypeColor(foodTypeIndex));
             swatch.setStroke(Color.web("#cccccc"));
             swatch.setStrokeWidth(0.75);
-            foodLabels[foodTypeIndex].setGraphic(swatch);
-            foodLabels[foodTypeIndex].setGraphicTextGap(4);
+            foodLabel.setGraphic(swatch);
+            foodLabel.setGraphicTextGap(4);
+
+            foodLabels[foodTypeIndex] = foodLabel;
+            foodLegendPane.getChildren().add(foodLabel);
         }
     }
 
@@ -192,15 +202,12 @@ public class AgentInspectorPane extends VBox {
         defenseLabel.setText(UnitSystem.formatNumber(data.defense()));
 
         // Food preferences
-        double type1Preference = data.foodPreference().type1Preference();
-        double type2Preference = data.foodPreference().type2Preference();
-        double type3Preference = data.foodPreference().type3Preference();
+        double[] foodPreferences = data.foodPreference().preferences();
+        for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
+            foodLabels[foodTypeIndex].setText(Food.getTypeName(foodTypeIndex) + ": " + UnitSystem.formatNumber(foodPreferences[foodTypeIndex]));
+        }
 
-        food1Label.setText("F1: " + UnitSystem.formatNumber(type1Preference));
-        food2Label.setText("F2: " + UnitSystem.formatNumber(type2Preference));
-        food3Label.setText("F3: " + UnitSystem.formatNumber(type3Preference));
-
-        foodRadarChart.draw(type1Preference, type2Preference, type3Preference);
+        foodRadarChart.draw(foodPreferences);
 
         setVisible(true);
     }

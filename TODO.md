@@ -40,7 +40,7 @@
 - [X] Double-clicking a save should launch it, you shouldn't have to hit the start button. Also, clicking one then hitting enter should work.
 - [X] Typing in a save name, then hitting enter should save it.
 - [ ] The background could be the default terrain
-- [ ] Want to be able to have special characters in the save names
+- [X] Want to be able to have special characters in the save names
 - [ ] save deletion
 
 ### Hamburger Menu
@@ -61,6 +61,9 @@
 - [X] Add a screen where you can set the size, select a preset, etc. for a new terrain.
 - [X] Allow the user to draw/edit terrains without being in an active sim
 - [ ] Add undo
+
+### Debug
+- [ ] Add food stuff
 
 ### MISC.
 - [ ] Change the max zoom factor based on the world size
@@ -88,11 +91,16 @@
   - [ ] Gives no success confirmation
 - [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 - [X] !! *Make it so that vision radius can't go below the size of the agent*
+- [ ] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
+
+
+- [ ] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
 - [ ] Freezing stats for a run or just species?
 - [X] Set max fps
+- [ ] Give players control over food types?
 
 ## Stats
 - [X] Add stats screen

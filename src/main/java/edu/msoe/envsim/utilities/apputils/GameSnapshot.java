@@ -7,6 +7,7 @@ import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.apputils.stats.StatsHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Everything needed to bring a game back exactly as it was: the terrain, every food and living agent
@@ -39,6 +41,7 @@ import java.util.Map;
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
  *     <li>Stats: the {@link StatsHistory} the stats screen draws (version 2 and later)</li>
  *     <li>Difficulty knobs: how many, then each knob's name and value (version 3 and later)</li>
+ *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
  * </ol>
  * <p>
  * Bump {@link #FORMAT_VERSION} whenever the layout changes. Versions from {@link #MIN_SUPPORTED_FORMAT_VERSION} up can still
@@ -51,16 +54,23 @@ import java.util.Map;
  * @param agents          Every living agent
  * @param stats           The history behind the stats screen's charts
  * @param difficultyKnobValues The value of every {@link DifficultyKnob}, by the knob's name
+ * @param fertility       The ground's seed and how used up the soil is. Kept out of the {@link Header} because it is big,
+ *                        and the header is read on its own to list saves.
  */
 public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdinals,
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
-                           @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues) {
-    public static final int FORMAT_VERSION = 3;
+                           @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
+                           @NotNull FertilityState fertility) {
+    public static final int FORMAT_VERSION = 5;
     /** Version 1 saves have no birth ticks and no stats history, so they load with agents at age 0 and fresh charts. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 1;
     private static final int FIRST_FORMAT_VERSION_WITH_STATS = 2;
     /** Older saves don't have the knob values, so the knobs they don't have are left as the new game had them. */
     private static final int FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS = 3;
+    /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
+    private static final int FIRST_FORMAT_VERSION_WITH_FERTILITY = 4;
+    /** Older saves wrote their agents' food preferences without a count; {@link AgentData#readFrom(DataInputStream, int)} reads those. */
+    private static final int FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES = 5;
 
     /** Spells "ENVS". Lets us reject files that aren't saves at all. */
     private static final int MAGIC_NUMBER = 0x454E5653;
@@ -110,6 +120,14 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                              @NotNull Vector velocity, double speed, double wanderOffset, int birthTick) {
     }
 
+    /**
+     * @param seed          Decides the naturally rich and poor areas of the ground, so it has to be saved to get the same ground back
+     * @param soilFertility How fertile every tile is right now, one value per terrain tile in the same order as the terrain,
+     *                      or {@code null} to start with soil that hasn't been used up yet
+     */
+    public record FertilityState(long seed, float @Nullable [] soilFertility) {
+    }
+
 
     /*
      * Writing:
@@ -126,6 +144,10 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
         }
         if (header.terrainWidth() * header.terrainHeight() != snapshot.terrainOrdinals().length) {
             throw new IllegalArgumentException("Snapshot terrain size doesn't match its header.");
+        }
+        float[] soilFertility = snapshot.fertility().soilFertility();
+        if (soilFertility != null && soilFertility.length != snapshot.terrainOrdinals().length) {
+            throw new IllegalArgumentException("Snapshot soil size doesn't match its terrain.");
         }
 
         File directory = file.getAbsoluteFile().getParentFile();
@@ -167,6 +189,14 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                 for (Map.Entry<String, Double> knobValue : snapshot.difficultyKnobValues().entrySet()) {
                     out.writeUTF(knobValue.getKey());
                     out.writeDouble(knobValue.getValue());
+                }
+
+                out.writeLong(snapshot.fertility().seed());
+                out.writeInt(soilFertility == null ? -1 : soilFertility.length);
+                if (soilFertility != null) {
+                    for (float tileSoilFertility : soilFertility) {
+                        out.writeFloat(tileSoilFertility);
+                    }
                 }
             }
             Files.move(temporaryPath, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
@@ -242,8 +272,9 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             }
 
             List<AgentState> agents = new ArrayList<>(Math.min(header.agentCount(), MAX_INITIAL_LIST_CAPACITY));
+            int agentFormatVersion = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES) ? AgentData.FORMAT_VERSION : 1;
             for (int agentIndex = 0; agentIndex < header.agentCount(); agentIndex++) {
-                AgentData data = AgentData.readFrom(in);
+                AgentData data = AgentData.readFrom(in, agentFormatVersion);
                 double health = in.readDouble();
                 Vector direction = new Vector(in.readDouble(), in.readDouble());
                 Vector velocity = new Vector(in.readDouble(), in.readDouble());
@@ -261,7 +292,10 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             Map<String, Double> difficultyKnobValues = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS)
                     ? readDifficultyKnobValues(in) : Map.of();
 
-            return new GameSnapshot(header, terrainOrdinals, foods, agents, stats, difficultyKnobValues);
+            FertilityState fertility = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FERTILITY)
+                    ? readFertilityState(in, header) : new FertilityState(ThreadLocalRandom.current().nextLong(), null);
+
+            return new GameSnapshot(header, terrainOrdinals, foods, agents, stats, difficultyKnobValues, fertility);
         }
     }
 
@@ -281,6 +315,27 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             difficultyKnobValues.put(knobName, knobValue);
         }
         return difficultyKnobValues;
+    }
+
+    private static @NotNull FertilityState readFertilityState(@NotNull DataInputStream in, @NotNull Header header) throws IOException {
+        long seed = in.readLong();
+        int tileCount = in.readInt();
+        if (tileCount == -1) {
+            return new FertilityState(seed, null);
+        }
+        if (tileCount != header.terrainWidth() * header.terrainHeight()) {
+            throw new IOException("Corrupt save file: the soil doesn't match the terrain size.");
+        }
+
+        float[] soilFertility = new float[tileCount];
+        for (int tileIndex = 0; tileIndex < tileCount; tileIndex++) {
+            float tileSoilFertility = in.readFloat();
+            if (!Float.isFinite(tileSoilFertility) || tileSoilFertility < 0) {
+                throw new IOException("Corrupt save file: bad soil fertility " + tileSoilFertility + ".");
+            }
+            soilFertility[tileIndex] = tileSoilFertility;
+        }
+        return new FertilityState(seed, soilFertility);
     }
 
     private static @NotNull Header readHeader(@NotNull DataInputStream in) throws IOException {

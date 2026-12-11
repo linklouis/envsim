@@ -9,8 +9,8 @@ import javafx.scene.text.Text;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * A three-axis radar chart of an agent's food preferences. Each axis is drawn in the color of the food type
- * it stands for, so it is clear which preference is which.
+ * A radar chart of an agent's food preferences, with one axis for each type of food. Each axis is drawn in the color
+ * of the food type it stands for, so it is clear which preference is which.
  */
 public class FoodRadarChart extends Canvas {
     private static final double CHART_RADIUS = 40.0;
@@ -18,9 +18,20 @@ public class FoodRadarChart extends Canvas {
     private static final Color OUTLINE_COLOR = Color.web("#88c0d0");
     private static final Color GRID_COLOR = Color.web("#444444");
 
-    /** Straight up, then clockwise: bottom right, bottom left. */
-    private static final double[] AXIS_ANGLES = {-Math.PI / 2.0, Math.PI / 6.0, 5.0 * Math.PI / 6.0};
-    private static final String[] AXIS_NAMES = {"Food 1", "Food 2", "Food 3"};
+    private static final int AXIS_COUNT = Food.getFoodTypeCount();
+    /** Evenly spaced, starting straight up and going clockwise. */
+    private static final double[] AXIS_ANGLES = calculateAxisAngles();
+    /** Labels this close to straight up or down are centered on their axis, and the rest are pushed out to the side. */
+    private static final double CENTERED_LABEL_COSINE_LIMIT = 0.3;
+    private static final double LABEL_ABOVE_SINE_LIMIT = -0.3;
+
+    private static double @NotNull [] calculateAxisAngles() {
+        double[] axisAngles = new double[AXIS_COUNT];
+        for (int axis = 0; axis < AXIS_COUNT; axis++) {
+            axisAngles[axis] = -Math.PI / 2.0 + 2.0 * Math.PI * axis / AXIS_COUNT;
+        }
+        return axisAngles;
+    }
 
     /**
      * Needed so the chart can be created from FXML.
@@ -35,8 +46,14 @@ public class FoodRadarChart extends Canvas {
 
     /**
      * Redraws the chart. Each preference is expected to be between 0 and 1.
+     *
+     * @param preferences One preference for each food type, in the order of the food types
      */
-    public void draw(double type1Preference, double type2Preference, double type3Preference) {
+    public void draw(double @NotNull [] preferences) {
+        if (preferences.length != AXIS_COUNT) {
+            throw new IllegalArgumentException("Expected " + AXIS_COUNT + " food preferences, got " + preferences.length + ".");
+        }
+
         GraphicsContext gc = getGraphicsContext2D();
         double width = getWidth();
         double height = getHeight();
@@ -47,23 +64,22 @@ public class FoodRadarChart extends Canvas {
 
         drawGrid(gc, centerX, centerY);
 
-        double[] preferences = {type1Preference, type2Preference, type3Preference};
-        double[] vertexX = new double[3];
-        double[] vertexY = new double[3];
-        for (int axis = 0; axis < 3; axis++) {
+        double[] vertexX = new double[AXIS_COUNT];
+        double[] vertexY = new double[AXIS_COUNT];
+        for (int axis = 0; axis < AXIS_COUNT; axis++) {
             double normalized = Math.clamp(preferences[axis], MIN_NORMALIZED_VALUE, 1.0);
             vertexX[axis] = centerX + CHART_RADIUS * normalized * Math.cos(AXIS_ANGLES[axis]);
             vertexY[axis] = centerY + CHART_RADIUS * normalized * Math.sin(AXIS_ANGLES[axis]);
         }
 
         gc.setFill(Color.web("#88c0d0", 0.35));
-        gc.fillPolygon(vertexX, vertexY, 3);
+        gc.fillPolygon(vertexX, vertexY, AXIS_COUNT);
         gc.setStroke(OUTLINE_COLOR);
         gc.setLineWidth(2.0);
-        gc.strokePolygon(vertexX, vertexY, 3);
+        gc.strokePolygon(vertexX, vertexY, AXIS_COUNT);
 
         gc.setFont(Font.font(9));
-        for (int axis = 0; axis < 3; axis++) {
+        for (int axis = 0; axis < AXIS_COUNT; axis++) {
             Color foodColor = Food.getTypeColor(axis);
 
             gc.setFill(foodColor);
@@ -81,8 +97,8 @@ public class FoodRadarChart extends Canvas {
         gc.setLineWidth(1.0);
         for (double scale : new double[]{0.25, 0.5, 0.75, 1.0}) {
             double ringRadius = CHART_RADIUS * scale;
-            for (int axis = 0; axis < 3; axis++) {
-                int nextAxis = (axis + 1) % 3;
+            for (int axis = 0; axis < AXIS_COUNT; axis++) {
+                int nextAxis = (axis + 1) % AXIS_COUNT;
                 gc.strokeLine(
                         centerX + ringRadius * Math.cos(AXIS_ANGLES[axis]),
                         centerY + ringRadius * Math.sin(AXIS_ANGLES[axis]),
@@ -91,7 +107,7 @@ public class FoodRadarChart extends Canvas {
             }
         }
 
-        for (int axis = 0; axis < 3; axis++) {
+        for (int axis = 0; axis < AXIS_COUNT; axis++) {
             gc.strokeLine(centerX, centerY,
                     centerX + CHART_RADIUS * Math.cos(AXIS_ANGLES[axis]),
                     centerY + CHART_RADIUS * Math.sin(AXIS_ANGLES[axis]));
@@ -102,18 +118,25 @@ public class FoodRadarChart extends Canvas {
         double labelX = centerX + (CHART_RADIUS + 15) * Math.cos(AXIS_ANGLES[axis]);
         double labelY = centerY + (CHART_RADIUS + 12) * Math.sin(AXIS_ANGLES[axis]);
 
-        Text measuringText = new Text(AXIS_NAMES[axis]);
+        String axisName = Food.getTypeName(axis);
+        Text measuringText = new Text(axisName);
         measuringText.setFont(gc.getFont());
         double textWidth = measuringText.getLayoutBounds().getWidth();
 
-        gc.setFill(labelColor);
-        if (axis == 0) {
-            gc.fillText(AXIS_NAMES[axis], labelX - textWidth / 2.0, labelY - 2);
-        } else if (axis == 1) {
-            gc.fillText(AXIS_NAMES[axis], labelX - 2, labelY + 3);
+        // Labels at the top or bottom are centered, on the right they start at the axis, and on the left they end at it
+        double cosine = Math.cos(AXIS_ANGLES[axis]);
+        double textX;
+        if (Math.abs(cosine) < CENTERED_LABEL_COSINE_LIMIT) {
+            textX = labelX - textWidth / 2.0;
+        } else if (cosine > 0) {
+            textX = labelX - 2;
         } else {
-            gc.fillText(AXIS_NAMES[axis], labelX - textWidth + 2, labelY + 3);
+            textX = labelX - textWidth + 2;
         }
+        double textY = (Math.sin(AXIS_ANGLES[axis]) < LABEL_ABOVE_SINE_LIMIT) ? labelY - 2 : labelY + 3;
+
+        gc.setFill(labelColor);
+        gc.fillText(axisName, textX, textY);
     }
 
     /**

@@ -13,6 +13,8 @@ import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
+import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
+import edu.msoe.envsim.utilities.simutils.fertility.TerrainLookup;
 import javafx.animation.AnimationTimer;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
@@ -26,6 +28,7 @@ import java.io.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -68,6 +71,10 @@ public class Environment extends Canvas {
     private WritableImage terrainCacheImage;
     private PixelWriter terrainPixelWriter;
     private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
+
+    private final FertilityMap fertilityMap = new FertilityMap(TERRAIN_RESOLUTION_RATIO, Food.getHabitatsByType());
+    private final TerrainLookup terrainLookup = (tileX, tileY) -> terrainData[tileX][tileY];
+    private boolean terrainEditedSinceFertilityUpdate = false;
 
     private int terrainWidthInTiles;
     private int terrainHeightInTiles;
@@ -357,6 +364,7 @@ public class Environment extends Canvas {
             terrainData[terrainX][terrainY] = brushType;
             terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY] = (byte) brushType.ordinal();
             terrainPixelWriter.setColor(terrainX, terrainY, brushType.getColor());
+            terrainEditedSinceFertilityUpdate = true;
         }
     }
 
@@ -489,6 +497,8 @@ public class Environment extends Canvas {
         synchronized (pauseLock) {
             applyTerrain(terrain);
             clearWorld();
+            fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
+            terrainEditedSinceFertilityUpdate = false;
             populateWorld.run();
             flushPendingMobileEntities();
             statsRecorder.startNewHistory(currentTick, mobileEntities);
@@ -554,7 +564,8 @@ public class Environment extends Canvas {
                     scale, translateX, translateY,
                     agentStates.size(), foodStates.size());
             return new GameSnapshot(header, terrainOrdinals, foodStates, agentStates, statsRecorder.captureHistory(),
-                    DifficultyKnob.captureValues());
+                    DifficultyKnob.captureValues(),
+                    new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()));
         }
     }
 
@@ -609,6 +620,11 @@ public class Environment extends Canvas {
             translateX = header.cameraTranslateX();
             translateY = header.cameraTranslateY();
 
+            GameSnapshot.FertilityState fertility = snapshot.fertility();
+            fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
+            if (fertility.soilFertility() != null) fertilityMap.restoreSoilFertility(fertility.soilFertility());
+            terrainEditedSinceFertilityUpdate = false;   // The fertility map was just built from this terrain
+
             // Food looks up the terrain it sits on when it is created, so the terrain has to be restored first
             for (GameSnapshot.FoodState food : snapshot.foods()) {
                 new Food(new Vector(food.x(), food.y()), food.maxSize(), food.radius(),
@@ -627,6 +643,15 @@ public class Environment extends Canvas {
 
     public void simMode() {
         mode = Mode.SIMULATION;
+
+        // Before the simulation thread is started again, and under its lock, since the fertility map isn't thread safe
+        synchronized (pauseLock) {
+            if (terrainEditedSinceFertilityUpdate) {
+                fertilityMap.updateTerrain(terrainLookup);
+                terrainEditedSinceFertilityUpdate = false;
+            }
+        }
+
         if (simPaused) {
             pauseStateless();
         } else {
@@ -807,10 +832,12 @@ public class Environment extends Canvas {
 
             averageSize /= mobileEntities.size();
 
-            long t3 = System.nanoTime();
+            long t3 = System.nanoTime(); // TODO: Can probably get rid of the timing stuff
             listMs = listMs * 0.99 + (t1 - t0) / 1e6 * 0.01;   // moving averages
             decideMs   = decideMs   * 0.99 + (t2 - t1) / 1e6 * 0.01;
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
+
+            fertilityMap.update(currentTick);
 
             // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
             difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
@@ -1096,6 +1123,20 @@ public class Environment extends Canvas {
         }
     }
 
+    /**
+     * Plants one piece of food wherever the fertility map says something would grow.
+     * @return false if nothing can grow anywhere
+     */
+    public boolean plantFoodWhereItGrows() {
+        int foodTypeIndex = fertilityMap.pickFoodTypeToGrow();
+        if (foodTypeIndex < 0) return false;
+        Vector position = fertilityMap.pickGrowthPosition(foodTypeIndex);
+        if (position == null) return false;
+        Food newFood = new Food(position, Food.FoodType.values()[foodTypeIndex], this);
+        fertilityMap.useUpFertilityFor(position, newFood.getMaxSize());   // The food is already counted, because every Food registers itself when it is added
+        return true;
+    }
+
     public void resetCamera(double windowWidth) {
         scale = windowWidth / worldWidth;
         translateX = 0;
@@ -1129,6 +1170,7 @@ public class Environment extends Canvas {
         } else if (entity instanceof StationaryEntity sEntity) {
             stationaryEntities.add(sEntity);
             entity.onRegistered();
+            if (sEntity instanceof Food) fertilityMap.registerExistingFood(sEntity.getPosition());
             staticGridDirty = true;
         }
     }

@@ -6,6 +6,7 @@
 <?import javafx.scene.control.Label?>
 <?import javafx.scene.control.ScrollPane?>
 <?import javafx.scene.control.Separator?>
+<?import javafx.scene.layout.FlowPane?>
 <?import javafx.scene.layout.GridPane?>
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
@@ -144,11 +145,8 @@
                 </HBox>
                 <VBox fx:id="foodContent" alignment="CENTER" spacing="4" style="-fx-padding: 0 10 10 10;">
                     <FoodRadarChart fx:id="foodRadarChart" width="200" height="150"/>
-                    <HBox spacing="15" alignment="CENTER">
-                        <Label fx:id="food1Label" styleClass="value-label" style="-fx-font-size: 10px;"/>
-                        <Label fx:id="food2Label" styleClass="value-label" style="-fx-font-size: 10px;"/>
-                        <Label fx:id="food3Label" styleClass="value-label" style="-fx-font-size: 10px;"/>
-                    </HBox>
+                    <!-- Filled in with one label per food type by AgentInspectorPane -->
+                    <FlowPane fx:id="foodLegendPane" hgap="12" vgap="2" alignment="CENTER"/>
                 </VBox>
             </VBox>
 

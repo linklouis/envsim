@@ -22,6 +22,18 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     public static final double ATTRIBUTE_MUTATION_SIZE = 0.1;
     public static final double MAX_FOV = 2 * Math.PI;
 
+    /**
+     * The layout of an agent in a file. Version 1 had no header in agent files and wrote exactly three food preferences
+     * with no count. Version 2 writes a count first, so adding a food type doesn't break saved agents.
+     * Raise this when {@link #writeTo} changes, and keep reading the older layouts in {@link #readFrom(DataInputStream, int)}.
+     */
+    public static final int FORMAT_VERSION = 2;
+    public static final int FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES = 2;
+    /** How many food preferences version 1 files hold. */
+    private static final int VERSION_1_FOOD_PREFERENCE_COUNT = 3;
+    /** Spells "ENVA". Starts every agent file written since the format got a version, which tells them from version 1 files. */
+    private static final int AGENT_FILE_MAGIC_NUMBER = 0x454E5641;
+
     private double mutateAttribute(double attribute) {
         return attribute + (attribute * (ThreadLocalRandom.current().nextDouble() - 0.5) * ATTRIBUTE_MUTATION_SIZE);
     }
@@ -66,9 +78,9 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         traits.add((float) attack);
         traits.add((float) defense);
         traits.add((float) fieldOfView);
-        traits.add((float) foodPreference.type1Preference());
-        traits.add((float) foodPreference.type2Preference());
-        traits.add((float) foodPreference.type3Preference());
+        for (double preference : foodPreference.preferences()) {
+            traits.add((float) preference);
+        }
 
         traits.addAll(brain.getWeights());
 
@@ -88,13 +100,16 @@ public record AgentData(Vector position, Color color, double energy, double maxA
      */
     public void saveToFile(@NotNull File file) throws IOException {
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
+            out.writeInt(AGENT_FILE_MAGIC_NUMBER);
+            out.writeInt(FORMAT_VERSION);
             writeTo(out);
         }
     }
 
     /**
-     * Writes this agent's genes, brain, energy and position to {@code out}. Used by {@link #saveToFile(File)}
-     * and by full game saves, which write many agents into one stream.
+     * Writes this agent's genes, brain, energy and position to {@code out} in the layout of {@link #FORMAT_VERSION}.
+     * Used by {@link #saveToFile(File)} and by full game saves, which write many agents into one stream and
+     * record the layout's version once in their own header.
      */
     public void writeTo(@NotNull DataOutputStream out) throws IOException {
         out.writeDouble(position.x());
@@ -130,14 +145,40 @@ public record AgentData(Vector position, Color color, double energy, double maxA
      */
     public static @NotNull AgentData loadFromFile(@NotNull File file) throws IOException {
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-            return readFrom(in);
+            in.mark(Integer.BYTES);
+            if (in.readInt() != AGENT_FILE_MAGIC_NUMBER) {
+                // A version 1 file has no header: what was just read is the first half of the agent's x position
+                in.reset();
+                return readFrom(in, 1);
+            }
+
+            int fileVersion = in.readInt();
+            if (fileVersion < 1) {
+                throw new IOException("Corrupt agent file: bad format version " + fileVersion + ".");
+            }
+            if (fileVersion > FORMAT_VERSION) {
+                throw new IOException("This agent was saved by a newer version of the game (agent format "
+                        + fileVersion + ", but this build reads up to " + FORMAT_VERSION + ").");
+            }
+            return readFrom(in, fileVersion);
+        } catch (EOFException exception) {
+            throw new IOException("This agent file is incomplete.", exception);
         }
     }
 
     /**
-     * Reads one agent written by {@link #writeTo(DataOutputStream)}.
+     * Reads one agent written by {@link #writeTo(DataOutputStream)} in the current layout.
      */
     public static @NotNull AgentData readFrom(@NotNull DataInputStream in) throws IOException {
+        return readFrom(in, FORMAT_VERSION);
+    }
+
+    /**
+     * Reads one agent written by {@link #writeTo(DataOutputStream)}.
+     *
+     * @param formatVersion The layout the agent was written in. Older layouts are converted as they are read.
+     */
+    public static @NotNull AgentData readFrom(@NotNull DataInputStream in, int formatVersion) throws IOException {
         double px = in.readDouble();
         double py = in.readDouble();
 
@@ -153,7 +194,9 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         double attack = in.readDouble();
         double defense = in.readDouble();
         double fieldOfView = in.readDouble();
-        Food.FoodPreference foodPreference = new Food.FoodPreference(in.readDouble(), in.readDouble(), in.readDouble());
+        // Version 1 didn't write how many preferences there were. Food types added since get a neutral preference.
+        Food.FoodPreference foodPreference = (formatVersion >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES)
+                ? Food.FoodPreference.readValues(in) : Food.FoodPreference.readValues(in, VERSION_1_FOOD_PREFERENCE_COUNT);
         int generation = in.readInt();
 
         NeuralNetwork brain = NeuralNetwork.load(in);
