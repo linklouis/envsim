@@ -157,7 +157,7 @@
 
     <!-- Footer Actions -->
     <HBox spacing="8" style="-fx-padding: 4 0 0 0;">
-        <Button text="Follow" styleClass="sim-button" focusTraversable="false" onAction="#goToAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+        <Button fx:id="followButton" text="Follow" styleClass="sim-button" focusTraversable="false" onAction="#toggleFollowing" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
         <Button text="Save" styleClass="sim-button" focusTraversable="false" onAction="#saveCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
         <Button text="Close" styleClass="sim-button" focusTraversable="false" onAction="#hide" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
     </HBox>

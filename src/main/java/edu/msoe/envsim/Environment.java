@@ -20,6 +20,7 @@ import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
 import java.util.*;
@@ -41,6 +42,15 @@ public class Environment extends Canvas {
     private static final double MAX_ZOOM = 8.0;
     /** Going to an agent zooms in at least this far, so the agent is actually visible when you arrive. */
     private static final double GO_TO_AGENT_MIN_SCALE = 0.1;
+    private static final long NANOS_PER_SECOND = 1_000_000_000L;
+    /**
+     * A frame is allowed to come this much sooner than the frame rate limit asks for, since frames don't arrive at
+     * perfectly even intervals, and skipping one that is a hair early would halve the frame rate.
+     */
+    private static final long FRAME_TIME_TOLERANCE_NANOS = 2_000_000L;
+    /** The tiles next to a tile, for the fill tool: right, left, down and up. */
+    private static final int[] NEIGHBOUR_X_OFFSETS = {1, -1, 0, 0};
+    private static final int[] NEIGHBOUR_Y_OFFSETS = {0, 0, 1, -1};
     private static double averageSize = 0;
 
     /**
@@ -97,9 +107,15 @@ public class Environment extends Canvas {
     private final AnimationTimer graphicsTimer = new AnimationTimer() {
         @Override
         public void handle(long now) {
+            // The timer goes off for every frame JavaFX can draw, so a lower frame rate is made by skipping some of them
+            if (now - lastFrameNanos < minimumNanosPerFrame - FRAME_TIME_TOLERANCE_NANOS) return;
+
+            lastFrameNanos = now;
             visualStep();
         }
     };
+    private long minimumNanosPerFrame;
+    private long lastFrameNanos = 0;
 
     /**
      * Synchronization anchor for the simulation thread.
@@ -119,7 +135,7 @@ public class Environment extends Canvas {
     private Mode mode = Mode.EDIT;
     private TerrainType currentBrush = TerrainType.STANDARD;
     private int brushSize = 5;
-    private boolean roundBrush = false;
+    private BrushTool brushTool = BrushTool.SQUARE;
 
     /** Not final, because a new game or a loaded save can have a different size. See {@link #resizeWorld}. */
     private int worldWidth;
@@ -132,6 +148,7 @@ public class Environment extends Canvas {
 
     private final Consumer<Agent> onAgentSelected;
     private volatile Agent selectedAgent;
+    private boolean followingSelected = false;
 
     private final Runnable onSimModeStart;
     private final Runnable onEditModeStart;
@@ -158,6 +175,16 @@ public class Environment extends Canvas {
         EDIT
     }
 
+    /**
+     * What the mouse does to the terrain in edit mode.
+     */
+    public enum BrushTool {
+        SQUARE,
+        ROUND,
+        /** Replaces the whole connected area of the clicked terrain. */
+        FILL
+    }
+
 
     public Environment(int viewWidth, int viewHeight, int worldWidth, int worldHeight, double zoom, boolean debugMode,
                        Runnable onSimModeStart, Runnable onEditModeStart, Runnable onVisualUpdate, Consumer<Agent> onAgentSelected) {
@@ -178,7 +205,16 @@ public class Environment extends Canvas {
         simClock = new Clock();
         graphicsClock = new Clock();
 
-        this.onAgentSelected = onAgentSelected;
+        applyMaxFramesPerSecond(AppSettings.getMaxFramesPerSecond());
+        AppSettings.maxFramesPerSecondProperty().addListener((_, _, newMaxFramesPerSecond) ->
+                applyMaxFramesPerSecond(newMaxFramesPerSecond.intValue()));
+
+        this.onAgentSelected = (agent) -> {
+            onAgentSelected.accept(agent);
+            if (followingSelected) {
+                centerCameraOn(agent);
+            }
+        };
 
         setupMouseEvents();
         resetCanvas();
@@ -206,9 +242,13 @@ public class Environment extends Canvas {
             mouseInside = true;
 
             if (mode == Mode.EDIT && e.isPrimaryButtonDown()) {
-                isPainting = true;
-                lastTerrainX = -1; // Reset so the first click starts fresh
-                handleTerrainPaint(e.getX(), e.getY(), currentBrush);
+                if (brushTool == BrushTool.FILL) {
+                    handleTerrainFill(e.getX(), e.getY(), currentBrush);
+                } else {
+                    isPainting = true;
+                    lastTerrainX = -1; // Reset so the first click starts fresh
+                    handleTerrainPaint(e.getX(), e.getY(), currentBrush);
+                }
             } else if (mode == Mode.SIMULATION && e.isPrimaryButtonDown()) {
                 double worldX = (e.getX() - translateX) / scale;
                 double worldY = (e.getY() - translateY) / scale;
@@ -217,7 +257,7 @@ public class Environment extends Canvas {
                 for (Entity entity : mobileEntities) {
                     if (entity instanceof Agent agent) {
                         if (agent.getPosition().distanceSquared(clickPosition) <= agent.getRadius() * agent.getRadius()) {
-                            selectedAgent = agent;
+                            selectAgent(agent);
                         }
                     }
                 }
@@ -228,13 +268,16 @@ public class Environment extends Canvas {
             currentMouseX = e.getX();
             currentMouseY = e.getY();
             if (mode == Mode.EDIT && e.isPrimaryButtonDown()) {
+                if (brushTool == BrushTool.FILL) return; // A fill only happens once, when the mouse is pressed
+
                 if (!isPainting) {
                     isPainting = true;
                     lastTerrainX = -1;
                 }
                 handleTerrainPaint(e.getX(), e.getY(), currentBrush);
             } else {
-                // Normal panning
+                // Normal panning. Moving the camera by hand stops it following an agent
+                followingSelected = false;
                 translateX += e.getX() - lastMouseX;
                 translateY += e.getY() - lastMouseY;
                 lastMouseX = e.getX();
@@ -297,9 +340,8 @@ public class Environment extends Canvas {
      * @param data The {@link AgentData} holding the info on what kind of {@link Agent} to spawn
      */
     public void spawnSelectedAgent(@NotNull AgentData data, @NotNull Vector position) {
-        // TODO: MAKE SURE WE ONLY SHOW VALID AGENTS IN THE SPAWNING SCREEN, OR SHOW INVALID ONES AS RED?
         AgentData spawnedData = new AgentData(data, position);
-        selectedAgent = new Agent(spawnedData, this);
+        selectAgent(new Agent(spawnedData, this));
         flushPendingMobileEntities();
         resetCanvas();
     }
@@ -466,7 +508,7 @@ public class Environment extends Canvas {
         staticGridDirty = true;
 //        agentGridCurrent = false;
 
-        selectedAgent = null;
+        selectAgent(null);
         currentTick = 0;
         numPredations = 0;
         numPredationsCounter = 0;
@@ -648,7 +690,7 @@ public class Environment extends Canvas {
         gc.strokeRect(0, 0, worldWidth, worldHeight);
 
         // --- DRAW BRUSH OUTLINE IN EDIT MODE ---
-        if (mode == Mode.EDIT && mouseInside) {
+        if (mode == Mode.EDIT && mouseInside && brushTool != BrushTool.FILL) {
             double worldX = (currentMouseX - translateX) / scale;
             double worldY = (currentMouseY - translateY) / scale;
 
@@ -664,7 +706,7 @@ public class Environment extends Canvas {
             // Divide by scale so the outline stays 1 pixel wide regardless of zoom level
             gc.setLineWidth(1.0 / scale);
 
-            if (roundBrush) {
+            if (brushTool == BrushTool.ROUND) {
                 gc.strokeOval(brushWorldX, brushWorldY, brushWorldSize, brushWorldSize);
             } else {
                 gc.strokeRect(brushWorldX, brushWorldY, brushWorldSize, brushWorldSize);
@@ -851,11 +893,65 @@ public class Environment extends Canvas {
     private void paintBrushAt(int centerTerrainX, int centerTerrainY, TerrainType brushType) {
         for (int x = centerTerrainX - brushSize; x <= centerTerrainX + brushSize; x++) {
             for (int y = centerTerrainY - brushSize; y <= centerTerrainY + brushSize; y++) {
-                if (!roundBrush || Math.hypot(x - centerTerrainX, y - centerTerrainY) <= brushSize + 0.5) {
+                if (brushTool != BrushTool.ROUND || Math.hypot(x - centerTerrainX, y - centerTerrainY) <= brushSize + 0.5) {
                     setTerrainTile(x, y, brushType);
                 }
             }
         }
+    }
+
+    /**
+     * @param screenX The x position on the screen to fill from
+     * @param screenY The y position on the screen to fill from
+     * @param fillType The {@link TerrainType} to fill the area with
+     */
+    private void handleTerrainFill(double screenX, double screenY, TerrainType fillType) {
+        if (mode != Mode.EDIT) return;
+
+        double worldX = (screenX - translateX) / scale;
+        double worldY = (screenY - translateY) / scale;
+        floodFillTerrain((int) Math.floor(worldX / TERRAIN_RESOLUTION_RATIO),
+                (int) Math.floor(worldY / TERRAIN_RESOLUTION_RATIO), fillType);
+
+        resetCanvas();
+    }
+
+    /**
+     * Replaces the area of connected tiles that have the same terrain as the starting tile with {@code fillType}.
+     * A tile is changed as soon as it is queued, so no tile is ever queued twice.
+     */
+    private void floodFillTerrain(int startTerrainX, int startTerrainY, TerrainType fillType) {
+        if (!isInsideTerrain(startTerrainX, startTerrainY)) return;
+
+        TerrainType replacedType = terrainData[startTerrainX][startTerrainY];
+        if (replacedType == fillType) return;
+
+        int[] pendingTiles = new int[1024];   // Each is x * height + y
+        int pendingCount = 0;
+
+        setTerrainTile(startTerrainX, startTerrainY, fillType);
+        pendingTiles[pendingCount++] = startTerrainX * terrainHeightInTiles + startTerrainY;
+        while (pendingCount > 0) {
+            int tileIndex = pendingTiles[--pendingCount];
+            int tileX = tileIndex / terrainHeightInTiles;
+            int tileY = tileIndex % terrainHeightInTiles;
+
+            for (int neighbourIndex = 0; neighbourIndex < NEIGHBOUR_X_OFFSETS.length; neighbourIndex++) {
+                int neighbourX = tileX + NEIGHBOUR_X_OFFSETS[neighbourIndex];
+                int neighbourY = tileY + NEIGHBOUR_Y_OFFSETS[neighbourIndex];
+                if (!isInsideTerrain(neighbourX, neighbourY) || terrainData[neighbourX][neighbourY] != replacedType) continue;
+
+                setTerrainTile(neighbourX, neighbourY, fillType);
+                if (pendingCount == pendingTiles.length) {
+                    pendingTiles = Arrays.copyOf(pendingTiles, pendingTiles.length * 2);
+                }
+                pendingTiles[pendingCount++] = neighbourX * terrainHeightInTiles + neighbourY;
+            }
+        }
+    }
+
+    private boolean isInsideTerrain(int terrainX, int terrainY) {
+        return terrainX >= 0 && terrainX < terrainWidthInTiles && terrainY >= 0 && terrainY < terrainHeightInTiles;
     }
 
     /**
@@ -1004,6 +1100,7 @@ public class Environment extends Canvas {
         scale = windowWidth / worldWidth;
         translateX = 0;
         translateY = 0;
+        followingSelected = false;
     }
 
     private void updateStationaryEntityStates() {
@@ -1014,14 +1111,15 @@ public class Environment extends Canvas {
 
 
     public void clearSelectedAgent() {
-        selectedAgent = null;
+        selectAgent(null);
     }
 
     /**
      * Selects {@code agent}, so the inspector shows it.
      */
-    public void selectAgent(@NotNull Agent agent) {
+    public void selectAgent(@Nullable Agent agent) {
         selectedAgent = agent;
+        followingSelected = false;
     }
 
     public void addEntity(Entity entity) {
@@ -1145,8 +1243,8 @@ public class Environment extends Canvas {
         this.brushSize = Math.max(0, brushRadius); // Prevent negative radius
     }
 
-    public void setBrushRound(boolean roundBrush) {
-        this.roundBrush = roundBrush;
+    public void setBrushTool(@NotNull BrushTool brushTool) {
+        this.brushTool = brushTool;
     }
 
     public boolean isEditMode() {
@@ -1162,11 +1260,28 @@ public class Environment extends Canvas {
 
     /**
      * Moves the camera so that {@code agent} is in the middle of the window, zooming in if the view is too far out to see it.
+     * The camera then keeps following the agent until {@link #stopFollowing()} is called or the camera is moved by hand.
      */
     public void goToAgent(@NotNull Agent agent) {
         scale = Math.clamp(Math.max(scale, GO_TO_AGENT_MIN_SCALE), MIN_ZOOM, MAX_ZOOM);
+        centerCameraOn(agent);
+        followingSelected = true;
+    }
+
+    /**
+     * Moves the camera so that {@code agent} is in the middle of the window, without changing the zoom.
+     */
+    private void centerCameraOn(@NotNull Agent agent) {
         translateX = getWidth() / 2.0 - agent.x() * scale;
         translateY = getHeight() / 2.0 - agent.y() * scale;
+    }
+
+    public boolean isFollowingSelected() {
+        return followingSelected;
+    }
+
+    public void stopFollowing() {
+        followingSelected = false;
     }
 
     public void setBrush(TerrainType newBrush) {
@@ -1175,6 +1290,10 @@ public class Environment extends Canvas {
 
     public void setMaxSimUpdateRate(double maxSimUpdateRate) {
         simClock.setMaxRate(maxSimUpdateRate);
+    }
+
+    private void applyMaxFramesPerSecond(int maxFramesPerSecond) {
+        minimumNanosPerFrame = NANOS_PER_SECOND / maxFramesPerSecond;
     }
 
     public double getListMs() {

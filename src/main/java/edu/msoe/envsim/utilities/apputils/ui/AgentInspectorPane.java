@@ -1,6 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.entities.Agent;
+import edu.msoe.envsim.entities.CauseOfDeath;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
@@ -33,7 +34,7 @@ import java.util.function.Consumer;
 
 public class AgentInspectorPane extends VBox {
     @FXML private Label generationHeaderLabel, deadBannerLabel;
-    @FXML private Button unitsButton;
+    @FXML private Button unitsButton, followButton;
     @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel;
     @FXML private Label actionLabel, jitterLabel, speedLabel, turnRateLabel, effortLabel, accelerationLabel;
     @FXML private Label maxSpeedLabel, turnSpeedLabel, visionLabel, regenLabel, swimSkillLabel;
@@ -47,17 +48,23 @@ public class AgentInspectorPane extends VBox {
 
     private final Runnable onCloseCallback;
     private final Consumer<Agent> onGoToAgentCallback;
+    private final Runnable onStopFollowingCallback;
     private Agent currentAgent;
+    /** Whether the camera is following the inspected agent, as of the last time {@link #showAgent} was called. */
+    private boolean following = false;
 
     private final DoubleProperty maximumHeightLimit = new SimpleDoubleProperty(Double.MAX_VALUE);
 
     /**
      * @param onCloseCallback     Called when the inspector is closed
-     * @param onGoToAgentCallback Called with the inspected agent when "Go To Agent" is pressed
+     * @param onGoToAgentCallback Called with the inspected agent when "Follow" is pressed
+     * @param onStopFollowingCallback Called when "Stop Following" is pressed
      */
-    public AgentInspectorPane(@Nullable Runnable onCloseCallback, @Nullable Consumer<Agent> onGoToAgentCallback) {
+    public AgentInspectorPane(@Nullable Runnable onCloseCallback, @Nullable Consumer<Agent> onGoToAgentCallback,
+                              @Nullable Runnable onStopFollowingCallback) {
         this.onCloseCallback = onCloseCallback;
         this.onGoToAgentCallback = onGoToAgentCallback;
+        this.onStopFollowingCallback = onStopFollowingCallback;
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/edu/msoe/envsim/AgentInspector.fxml"));
         loader.setRoot(this);
@@ -129,14 +136,23 @@ public class AgentInspectorPane extends VBox {
     }
 
     @FXML
-    private void goToAgent() {
-        if (currentAgent != null && onGoToAgentCallback != null) {
+    private void toggleFollowing() {
+        if (currentAgent == null) return;
+
+        if (following) {
+            if (onStopFollowingCallback != null) onStopFollowingCallback.run();
+        } else if (onGoToAgentCallback != null) {
             onGoToAgentCallback.accept(currentAgent);
         }
     }
 
-    public void showAgent(@NotNull Agent agent) {
+    /**
+     * @param following Whether the camera is following {@code agent}, which decides if the button follows or stops following
+     */
+    public void showAgent(@NotNull Agent agent, boolean following) {
         this.currentAgent = agent;
+        this.following = following;
+        followButton.setText(following ? "Stop Following" : "Follow");
         AgentData data = agent.getAgentData();
         UnitSystem units = AppSettings.getUnitSystem();
 
@@ -145,6 +161,10 @@ public class AgentInspectorPane extends VBox {
         boolean agentIsDead = !agent.isAlive();
         deadBannerLabel.setVisible(agentIsDead);
         deadBannerLabel.setManaged(agentIsDead);
+        if (agentIsDead) {
+            CauseOfDeath causeOfDeath = agent.getCauseOfDeath();
+            deadBannerLabel.setText(causeOfDeath != null ? "This agent " + causeOfDeath.getDescription() : "This agent has died");
+        }
 
         // Vitals
         energyLabel.setText(UnitSystem.formatNumber(data.energy()) + " / " + UnitSystem.formatNumber(agent.calculateCloneThreshold()));

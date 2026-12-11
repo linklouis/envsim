@@ -8,6 +8,7 @@ import edu.msoe.envsim.utilities.apputils.ui.MainMenuPane;
 import edu.msoe.envsim.utilities.apputils.ui.StatsPane;
 import edu.msoe.envsim.utilities.apputils.ui.TerrainEditorPane;
 import edu.msoe.envsim.utilities.apputils.ui.TelemetryPanel;
+import edu.msoe.envsim.utilities.apputils.ui.ToastLabel;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.other.Vector;
@@ -20,6 +21,7 @@ import javafx.scene.Node;
 import javafx.scene.Scene;
 import javafx.scene.control.Alert;
 import javafx.scene.control.Label;
+import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
 import javafx.scene.input.KeyCombination;
@@ -63,6 +65,9 @@ public class App extends Application {
 
     private TerrainEditorPane terrainEditorPane;
 
+    /** Confirms things that have no window of their own, such as a quick save. */
+    private ToastLabel toastLabel;
+
     /** The area of the world the app starts with, which the initial agent and food counts are meant for. */
     private double defaultWorldArea;
 
@@ -71,7 +76,8 @@ public class App extends Application {
         int viewWidth = 1080;
         int viewHeight = 720;
 
-        AgentInspectorPane inspectorPane = new AgentInspectorPane(() -> environment.clearSelectedAgent(), agent -> environment.goToAgent(agent));
+        AgentInspectorPane inspectorPane = new AgentInspectorPane(() -> environment.clearSelectedAgent(), agent -> environment.goToAgent(agent),
+                () -> environment.stopFollowing());
         StackPane.setAlignment(inspectorPane, Pos.TOP_RIGHT);
         StackPane.setMargin(inspectorPane, new Insets(15));
         inspectorPane.maximumHeightLimitProperty().bind(stage.heightProperty().subtract(80));
@@ -84,7 +90,8 @@ public class App extends Application {
         controlPanel = new ControlPanel(stage, gamePane, environment, this::showMainMenu, this::showStats);
 
         StackPane.setAlignment(environment, Pos.TOP_LEFT);
-        gamePane.getChildren().addAll(environment, controlPanel, inspectorPane);
+        toastLabel = new ToastLabel();
+        gamePane.getChildren().addAll(environment, controlPanel, inspectorPane, toastLabel);
 
         // The world is only populated once the player starts a new game. Until then the menu covers everything.
         mainMenuPane = new MainMenuPane(gamePane, environment, new MainMenuPane.Actions() {
@@ -201,8 +208,11 @@ public class App extends Application {
             return;
         }
 
-        saveGame(currentSaveFile).whenCompleteAsync((_, error) -> {
-            if (error != null) {
+        File saveFile = currentSaveFile;
+        saveGame(saveFile).whenCompleteAsync((_, error) -> {
+            if (error == null) {
+                toastLabel.show("Saved '" + MainMenuPane.displayNameOf(saveFile) + "'");
+            } else {
                 showErrorPopup("Save Failed", "Could not save the game.", MainMenuPane.describeError(error));
             }
         }, Platform::runLater);
@@ -338,6 +348,9 @@ public class App extends Application {
                 return;
             }
 
+            // Typing in a text field shouldn't also trigger the hotkeys
+            if (scene.getFocusOwner() instanceof TextInputControl) return;
+
             switch (event.getCode()) {
                 case KeyCode.HOME -> {
                     toggleDebugMode();
@@ -418,7 +431,7 @@ public class App extends Application {
                 },
                 agent -> {
                     if (agent != null) {
-                        inspectorPane.showAgent(agent);
+                        inspectorPane.showAgent(agent, environment.isFollowingSelected());
                     } else {
                         inspectorPane.hide(); // Clicked empty space
                     }

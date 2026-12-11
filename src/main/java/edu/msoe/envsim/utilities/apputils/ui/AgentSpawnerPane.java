@@ -204,6 +204,12 @@ public class AgentSpawnerPane extends VBox {
         String problem = null;
         try {
             data = AgentData.loadFromFile(agentFile);
+            int brainInputCount = data.brain().getNumInputs();
+            if (brainInputCount != Agent.getExpectedBrainInputCount()) {
+                problem = "This agent was made with a different version of the game: its brain takes " + brainInputCount
+                        + " inputs, but agents now take " + Agent.getExpectedBrainInputCount() + ".";
+                data = null;
+            }
         } catch (IOException | RuntimeException exception) {
             problem = "Could not read this agent: " + exception.getMessage();
         }

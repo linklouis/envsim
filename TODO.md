@@ -10,7 +10,7 @@
 - [X] Add current turn speed
 - [X] Have the food preferences have the colors they refer to
 - [X] Add commas in big numbers
-- [ ] **Have the "Follow" button actually follow**
+- [X] **Have the "Follow" button actually follow**
 - [X] Make it more clear when the agent you have selected dies
   - Could use some work
 - [ ] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
@@ -41,6 +41,7 @@
 - [X] Typing in a save name, then hitting enter should save it.
 - [ ] The background could be the default terrain
 - [ ] Want to be able to have special characters in the save names
+- [ ] save deletion
 
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic
@@ -50,7 +51,7 @@
 ### Terrain Editing
 - [X] **Painting under food should reset the food's cached terrain**
 - [X] Add circular brushes
-- [ ] Add filling?
+- [X] Add filling?
 
 ### Debug Panel
 - [X] Have the num predations counter be per frame rather than per tick?
@@ -64,10 +65,11 @@
 ### MISC.
 - [ ] Change the max zoom factor based on the world size
 - [ ] Make the agents more visually distinct from food
+- [ ] Improve general UI appearance, especially settings
 
 ## MISC.
 - [ ] Add pixel to meter scale to size energy cost calculation?
-- [ ] Different foods more likely depending on location
+- [ ] !!! **Different foods more likely depending on location**
   - Could just do certain foods only grow in certain terrain
   - Could do different food more likely to spawn in certain terrain (makes updating food based on terrain changes harder)
   - Could have food actually go away, and spawn new food
@@ -76,7 +78,7 @@
 - [X] Have poison food actually take health?
 - [ ] Maximizing the window should reset the camera
 - [ ] Should probably add better error handling in some spots
-- [ ] !! **Only allow agents to eat or attack when facing the other**
+- [ ] !! **Only allow agents to eat or attack when facing the other?**
 - [X] Keyboard shortcut for resetting the camera?
 - [ ] Are the ui files named well/consistently?
 - [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
@@ -90,7 +92,7 @@
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
 - [ ] Freezing stats for a run or just species?
-- [ ] Set max fps
+- [X] Set max fps
 
 ## Stats
 - [X] Add stats screen
@@ -120,7 +122,8 @@
 - [ ] Collapsing one chart should allow the other one on its row to expand
 - [ ] Add min/max lines to the average charts?
 - [ ] Maybe the difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
-- [ ] Make stats card fill the available horizontal space?
+- [ ] Make stats cards fill the available horizontal space?
+- [ ] Custom chart creation?
 
 
 ### Difficulty
@@ -130,6 +133,7 @@
 - [ ] Add species stuff to teacher?
 - [ ] Add all the new stats recordings to the controller? (Vision radius, food preferences, etc.)
 - [ ] The number of species has a LOT of noise at higher populations, could it be impacting training?
+- [ ] Reward for faster completion (Only after hitting 100% once?)
 
 ## Bugs
 - [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)

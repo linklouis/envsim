@@ -9,6 +9,7 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
@@ -129,9 +130,7 @@ public class Agent extends MobileEntity {
     public final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.009;//0.013;
     private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 100000;
     private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
-    private final static int TARGET_NUM_AGENTS_WHILE_ANNEALING = 3000;
     private final static int MIN_NUM_AGENTS_WHILE_ANNEALING = 800;
-    private final static int TARGET_MEAN_RADIUS_WHILE_ANNEALING = 15;
 
 
     // AGENT STATE PARAMETERS
@@ -159,7 +158,6 @@ public class Agent extends MobileEntity {
     private static final double SPECIES_SIMILARITY_EXPONENTIAL_DECAY_FACTOR = 2;
     private static final double SPECIES_SIMILARITY_THRESHOLD = 0.999;
     private static final double SPECIES_MAX_DIFFERENCE = Math.sqrt(-Math.log(SPECIES_SIMILARITY_THRESHOLD) / SPECIES_SIMILARITY_EXPONENTIAL_DECAY_FACTOR);
-    private static final int MAX_AGENT_INTERACTIONS_PER_TICK = 20;
 
 
     // MISC VALUES
@@ -228,6 +226,7 @@ public class Agent extends MobileEntity {
     private double energy;
     private Food lastEatenFood; // TODO: Probably don't need this anymore with raycasts
     private boolean alive = true;
+    private @Nullable CauseOfDeath causeOfDeath = null;
 
     private record AgentDecision(double speed, double turn, boolean desiresPredation) {}
     private AgentDecision decision = new AgentDecision(0, 0, false);
@@ -472,8 +471,8 @@ public class Agent extends MobileEntity {
                 if (!alive) return;
             } else if (entity instanceof Agent agent) {
 //                if (agentInteractionsThisTick < MAX_AGENT_INTERACTIONS_PER_TICK) {
-                    interact(agent);
-                    agentInteractionsThisTick++;
+                interact(agent);
+                agentInteractionsThisTick++;
 //                }
             }
         }
@@ -599,7 +598,7 @@ public class Agent extends MobileEntity {
                 // If the other wants to eat me, and the energy cost of attempting predation kills me,
                 // the other gets the food without spending energy, since I'm already dead.
                 prey.succeedPredation(this);
-                die();
+                die(CauseOfDeath.EATEN);
                 return;
             }
             double preyCost = prey.getPredationCost(this);
@@ -607,7 +606,7 @@ public class Agent extends MobileEntity {
                 // If the energy cost of fighting back killed the prey,
                 // I get the food for free, since the prey is already dead.
                 this.succeedPredation(prey);
-                prey.die();
+                prey.die(CauseOfDeath.EATEN);
                 return;
             }
             prey.changeEnergy(preyCost);
@@ -620,16 +619,18 @@ public class Agent extends MobileEntity {
         double otherHealth = prey.getRadius() - selfAttack;
 
         if (selfHealth <= 0 && otherHealth <= 0) {
-            die();
-            prey.die();
+            die(CauseOfDeath.KILLED_IN_FIGHT);
+            prey.die(CauseOfDeath.KILLED_IN_FIGHT);
         } else if (selfHealth <= 0) {
             if (otherHealth > 0 && prey.desiresPredation()) {
                 prey.succeedPredation(this);
+                die(CauseOfDeath.EATEN);
+            } else {
+                die(CauseOfDeath.KILLED_IN_FIGHT);
             }
-            die();
         } else if (otherHealth <= 0) {
             succeedPredation(prey);
-            prey.die();
+            prey.die(CauseOfDeath.EATEN);
         } else {
             this.setRadius(selfHealth);
             prey.setRadius(otherHealth);
@@ -780,8 +781,9 @@ public class Agent extends MobileEntity {
         setColor(Color.hsb(baseHue, baseSaturation, brightness));
     }
 
-    protected void die() {
+    protected void die(@NotNull CauseOfDeath cause) {
         if (!alive) return;
+        causeOfDeath = cause;
         environment.removeEntity(this);
         alive = false;
     }
@@ -799,7 +801,8 @@ public class Agent extends MobileEntity {
     @Override
     public void setRadius(double radius) {
         super.setRadius(radius);
-        if (getRadius() <= 0) die(); // TODO: Could this cause issues with parallel stuff?
+        // Outside of a fight, the only way to lose all of its health is to eat poison
+        if (getRadius() <= 0) die(CauseOfDeath.POISONED); // TODO: Could this cause issues with parallel stuff?
     }
 
     private Vector getBounds() {
@@ -846,7 +849,7 @@ public class Agent extends MobileEntity {
 
     private void changeEnergy(double change) {
         energy += calculateEffectiveEnergyCost(change);
-        if (energy <= 0) die(); // TODO: Could this cause issues with parallel stuff?
+        if (energy <= 0) die(CauseOfDeath.STARVED); // TODO: Could this cause issues with parallel stuff?
     }
 
     private static double calculateCloneThreshold(double radius) {
@@ -879,7 +882,7 @@ public class Agent extends MobileEntity {
         cachedTerrain = environment.getTerrainType(this);
     }
 
-//    /**
+    //    /**
 //     * TODO: Make constants / hyperparameters
 //     * @param numAgents
 //     * @param step
@@ -1140,6 +1143,13 @@ public class Agent extends MobileEntity {
 
     public boolean isAlive() {
         return alive;
+    }
+
+    /**
+     * @return How the agent died, or {@code null} if it is still alive
+     */
+    public @Nullable CauseOfDeath getCauseOfDeath() {
+        return causeOfDeath;
     }
 
     public int getGeneration() {

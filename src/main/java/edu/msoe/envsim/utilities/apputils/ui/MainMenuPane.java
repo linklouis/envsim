@@ -47,6 +47,8 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * The main menu. It is an overlay that gets added on top of the game pane (like {@link EnvironmentManagerDialog}),
@@ -94,6 +96,9 @@ public class MainMenuPane extends StackPane {
     private static final int THUMBNAIL_HEIGHT = 120;
     private static final int MAX_SAVE_NAME_LENGTH = 80;
     private static final int DOUBLE_CLICK_COUNT = 2;
+    /** Windows doesn't allow most of these in file names. The % is here because it is what the others are written as. */
+    private static final String CHARACTERS_TO_ESCAPE_IN_FILE_NAMES = "\\/:*?\"<>|%";
+    private static final Pattern ESCAPED_CHARACTER = Pattern.compile("%([0-9A-F]{2})");
 
     private static final String CARD_SHAPE = "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 12;";
     private static final String CARD_COLORS_NORMAL = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555;";
@@ -129,6 +134,7 @@ public class MainMenuPane extends StackPane {
     private final VBox newGamePage;
     private final VBox savePage;
     private final VBox loadPage;
+    private final VBox settingsPage;
 
     private final Button resumeButton;
     private final Button saveGameButton;
@@ -153,6 +159,9 @@ public class MainMenuPane extends StackPane {
     private boolean gameInProgress = false;
     private boolean simulationWasRunning = false;
     private boolean busy = false;
+    /** Whether the menu was opened straight onto the Save Game page, so Back returns to the game instead of the home page. */
+    private boolean savePageOpenedDirectly = false;
+    private final List<Button> frameRateButtons = new ArrayList<>();
     private File selectedTerrainFile = null;
 
     /**
@@ -184,11 +193,12 @@ public class MainMenuPane extends StackPane {
         saveGameButton = createMenuButton("Save Game", this::showSavePage);
         Button loadGameButton = createMenuButton("Load Game", this::showLoadPage);
         Button terrainEditorButton = createMenuButton("Terrain Editor", () -> actions.openTerrainEditor(null));
+        Button settingsButton = createMenuButton("Settings", this::showSettingsPage);
         Button quitButton = createMenuButton("Quit", actions::quit);
         quitButton.getStyleClass().remove("sim-button");
         quitButton.getStyleClass().add("danger-button");
 
-        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, quitButton);
+        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, settingsButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
         homePage.setPadding(new Insets(40, 60, 40, 60));
         homePage.getStyleClass().add("panel");
@@ -226,7 +236,7 @@ public class MainMenuPane extends StackPane {
         saveNameField.setFocusTraversable(false);
         saveNameField.setOnAction(_ -> saveGame());
 
-        saveBackButton = createSmallButton("Back", this::showHomePage);
+        saveBackButton = createSmallButton("Back", this::goBackFromSavePage);
         confirmSaveButton = createSmallButton("Save", this::saveGame);
         markAsPrimary(confirmSaveButton);
 
@@ -244,7 +254,33 @@ public class MainMenuPane extends StackPane {
         loadPage = createDialogPage(loadTitleLabel, loadPromptLabel, createScrollPane(loadList.container),
                 loadStatusLabel, createButtonRow(loadBackButton, confirmLoadButton));
 
-        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage));
+        // ---- Settings page ----
+        Label settingsTitleLabel = createPageTitle("Settings");
+        Label frameRatePromptLabel = createCaption("Maximum frame rate (frames per second)");
+
+        HBox frameRateRow = new HBox(8);
+        frameRateRow.setAlignment(Pos.CENTER);
+        for (int maxFramesPerSecond : AppSettings.MAX_FRAMES_PER_SECOND_CHOICES) {
+            Button frameRateButton = createSmallButton(String.valueOf(maxFramesPerSecond),
+                    () -> AppSettings.setMaxFramesPerSecond(maxFramesPerSecond));
+            frameRateButtons.add(frameRateButton);
+            frameRateRow.getChildren().add(frameRateButton);
+        }
+        AppSettings.maxFramesPerSecondProperty().addListener((_, _, _) -> updateFrameRateButtons());
+        updateFrameRateButtons();
+
+        Label frameRateHintLabel = createCaption("The world can't be drawn more than 60 times a second, so these are the limits "
+                + "that divide evenly into 60. A lower limit leaves more of the computer to the simulation.");
+        frameRateHintLabel.setWrapText(true);
+
+        VBox settingsSpacer = new VBox();
+        VBox.setVgrow(settingsSpacer, Priority.ALWAYS);
+        Button settingsBackButton = createSmallButton("Back", this::showHomePage);
+
+        settingsPage = createDialogPage(settingsTitleLabel, frameRatePromptLabel, frameRateRow, frameRateHintLabel,
+                settingsSpacer, createButtonRow(settingsBackButton));
+
+        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage));
         getChildren().addAll(pages);
         showHomePage();
     }
@@ -258,6 +294,7 @@ public class MainMenuPane extends StackPane {
         if (isShowing()) return;
 
         this.gameInProgress = gameInProgress;
+        savePageOpenedDirectly = false;
         simulationWasRunning = environment.isSimulationRunning();
         if (simulationWasRunning) {
             environment.pauseSimulation();
@@ -279,6 +316,7 @@ public class MainMenuPane extends StackPane {
      */
     public void openSavePage() {
         open(true);
+        savePageOpenedDirectly = true;
         showSavePage();
     }
 
@@ -298,6 +336,8 @@ public class MainMenuPane extends StackPane {
 
         if (homePage.isVisible()) {
             if (gameInProgress) resume();
+        } else if (savePage.isVisible()) {
+            goBackFromSavePage();
         } else {
             showHomePage();
         }
@@ -350,6 +390,10 @@ public class MainMenuPane extends StackPane {
             saveNameField.setText("save " + LocalDateTime.now().format(DEFAULT_SAVE_NAME_FORMAT));
         }
         saveList.refresh();
+    }
+
+    private void showSettingsPage() {
+        showPage(settingsPage);
     }
 
     private void showLoadPage() {
@@ -541,16 +585,27 @@ public class MainMenuPane extends StackPane {
         saveList.select(card.file());
     }
 
+    /**
+     * Back goes to the game when the menu was opened straight onto this page, and to the home page otherwise.
+     */
+    private void goBackFromSavePage() {
+        if (savePageOpenedDirectly) {
+            resume();
+        } else {
+            showHomePage();
+        }
+    }
+
     private void saveGame() {
         if (busy) return;
 
-        String saveName = sanitizeSaveName(saveNameField.getText());
+        String saveName = limitSaveName(saveNameField.getText());
         if (saveName.isEmpty()) {
             showStatus(saveStatusLabel, "Enter a name for the save.", true);
             return;
         }
 
-        File saveFile = new File(SAVE_DIRECTORY, saveName + SAVE_EXTENSION);
+        File saveFile = new File(SAVE_DIRECTORY, toFileName(saveName) + SAVE_EXTENSION);
         if (saveFile.exists() && !confirmOverwrite(saveName)) return;
 
         CompletableFuture<Void> saveOperation;
@@ -582,13 +637,38 @@ public class MainMenuPane extends StackPane {
         return result.isPresent() && result.get() == ButtonType.OK;
     }
 
-    private static @NotNull String sanitizeSaveName(@NotNull String rawName) {
-        String name = rawName.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (name.length() > MAX_SAVE_NAME_LENGTH) {
-            name = name.substring(0, MAX_SAVE_NAME_LENGTH);
+    private static @NotNull String limitSaveName(@NotNull String rawName) {
+        String name = rawName.trim();
+        return (name.length() > MAX_SAVE_NAME_LENGTH) ? name.substring(0, MAX_SAVE_NAME_LENGTH).trim() : name;
+    }
+
+    /**
+     * Saves can be named with any characters, but Windows doesn't allow some of them in file names. So the file name
+     * writes those as a % and the character's two hex digits (like a web address does), and {@link #displayNameOf}
+     * turns them back. The % itself is written that way too, so a name always reads back exactly as it was typed.
+     */
+    private static @NotNull String toFileName(@NotNull String saveName) {
+        StringBuilder fileName = new StringBuilder();
+        for (int characterIndex = 0; characterIndex < saveName.length(); characterIndex++) {
+            char character = saveName.charAt(characterIndex);
+            // Windows doesn't allow names that end in a dot or space
+            boolean endsTheName = (characterIndex == saveName.length() - 1) && (character == '.' || character == ' ');
+            boolean needsEscaping = CHARACTERS_TO_ESCAPE_IN_FILE_NAMES.indexOf(character) >= 0 || character < ' ' || endsTheName;
+            if (needsEscaping) {
+                fileName.append(String.format(Locale.US, "%%%02X", (int) character));
+            } else {
+                fileName.append(character);
+            }
         }
-        // Windows doesn't allow names that end in a dot or space
-        return name.replaceAll("[. ]+$", "");
+        return fileName.toString();
+    }
+
+    /**
+     * @return The name a save was given, which is its file name with the characters {@link #toFileName} escaped put back
+     */
+    public static @NotNull String displayNameOf(@NotNull File saveFile) {
+        return ESCAPED_CHARACTER.matcher(stripExtension(saveFile, SAVE_EXTENSION))
+                .replaceAll(escape -> Matcher.quoteReplacement(String.valueOf((char) Integer.parseInt(escape.group(1), 16))));
     }
 
 
@@ -627,7 +707,7 @@ public class MainMenuPane extends StackPane {
      */
 
     private @NotNull SaveCard buildSaveCard(@NotNull File saveFile) {
-        String saveName = stripExtension(saveFile, SAVE_EXTENSION);
+        String saveName = displayNameOf(saveFile);
 
         Header header = null;
         String problem;
@@ -856,6 +936,18 @@ public class MainMenuPane extends StackPane {
     private static void markAsPrimary(@NotNull Button button) {
         button.getStyleClass().remove("sim-button");
         button.getStyleClass().add("selected-button");
+    }
+
+    private static void setSelectedStyle(@NotNull Button button, boolean selected) {
+        button.getStyleClass().removeAll("sim-button", "selected-button");
+        button.getStyleClass().add(selected ? "selected-button" : "sim-button");
+    }
+
+    private void updateFrameRateButtons() {
+        for (int buttonIndex = 0; buttonIndex < frameRateButtons.size(); buttonIndex++) {
+            boolean isSelected = (AppSettings.MAX_FRAMES_PER_SECOND_CHOICES.get(buttonIndex) == AppSettings.getMaxFramesPerSecond());
+            setSelectedStyle(frameRateButtons.get(buttonIndex), isSelected);
+        }
     }
 
     private static @NotNull Button createMenuButton(@NotNull String text, @NotNull Runnable action) {

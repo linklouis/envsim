@@ -1,6 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.Environment;
+import edu.msoe.envsim.Environment.BrushTool;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -72,6 +73,7 @@ public class ControlPanel extends VBox {
     private final Map<TerrainType, Button> paletteButtons = new EnumMap<>(TerrainType.class);
     private final Button squareBrushButton;
     private final Button roundBrushButton;
+    private final Button fillBrushButton;
     private final Slider brushSizeSlider = new Slider(MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, DEFAULT_BRUSH_SIZE);
     private final Label brushSizeLabel = new Label();
 
@@ -128,9 +130,10 @@ public class ControlPanel extends VBox {
         editToggleButton = createButton("", environment::toggleEditMode);
         stretch(editToggleButton);
 
-        squareBrushButton = createButton("Square", () -> selectBrushShape(false));
-        roundBrushButton = createButton("Round", () -> selectBrushShape(true));
-        stretch(squareBrushButton, roundBrushButton);
+        squareBrushButton = createButton("Square", () -> selectBrushTool(BrushTool.SQUARE));
+        roundBrushButton = createButton("Round", () -> selectBrushTool(BrushTool.ROUND));
+        fillBrushButton = createButton("Fill", () -> selectBrushTool(BrushTool.FILL));
+        stretch(squareBrushButton, roundBrushButton, fillBrushButton);
 
         brushSizeLabel.getStyleClass().add("caption-label");
         configureBrushSizeSlider();
@@ -138,8 +141,8 @@ public class ControlPanel extends VBox {
         editorTools.getChildren().addAll(
                 createCaption("Terrain brush"),
                 buildPalette(),
-                createCaption("Brush shape"),
-                new HBox(8, squareBrushButton, roundBrushButton),
+                createCaption("Brush tool"),
+                new HBox(8, squareBrushButton, roundBrushButton, fillBrushButton),
                 brushSizeLabel,
                 brushSizeSlider
         );
@@ -190,7 +193,7 @@ public class ControlPanel extends VBox {
 
         // ---- Initial state ----
         selectTerrain(TerrainType.STANDARD);
-        selectBrushShape(false);
+        selectBrushTool(BrushTool.SQUARE);
         updateBrushSizeLabel();
         updateUnitsButton();
         onModeChanged(false);
@@ -414,10 +417,13 @@ public class ControlPanel extends VBox {
         }
     }
 
-    private void selectBrushShape(boolean round) {
-        environment.setBrushRound(round);
-        setSelectedStyle(squareBrushButton, !round);
-        setSelectedStyle(roundBrushButton, round);
+    private void selectBrushTool(@NotNull BrushTool brushTool) {
+        environment.setBrushTool(brushTool);
+        setSelectedStyle(squareBrushButton, brushTool == BrushTool.SQUARE);
+        setSelectedStyle(roundBrushButton, brushTool == BrushTool.ROUND);
+        setSelectedStyle(fillBrushButton, brushTool == BrushTool.FILL);
+        // The fill tool fills a whole area, so the brush size means nothing to it
+        brushSizeSlider.setDisable(brushTool == BrushTool.FILL);
     }
 
     private void configureBrushSizeSlider() {

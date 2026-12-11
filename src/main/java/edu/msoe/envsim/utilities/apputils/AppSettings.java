@@ -1,7 +1,9 @@
 package edu.msoe.envsim.utilities.apputils;
 
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
+import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
+import javafx.beans.property.SimpleIntegerProperty;
 import javafx.beans.property.SimpleObjectProperty;
 import org.jetbrains.annotations.NotNull;
 
@@ -11,6 +13,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.List;
 import java.util.Properties;
 
 /**
@@ -23,12 +26,26 @@ public final class AppSettings {
     private static final String DEFAULT_TERRAIN_KEY = "defaultTerrain";
     private static final String UNIT_SYSTEM_KEY = "unitSystem";
     private static final String DIFFICULTY_CONTROL_MODE_KEY = "difficultyControlMode";
+    private static final String MAX_FRAMES_PER_SECOND_KEY = "maxFramesPerSecond";
+
+    /**
+     * The frame rate limits the settings offer. JavaFX only draws 60 frames per second, and a limiter can only skip
+     * whole frames, so these are the rates that divide evenly into 60.
+     */
+    public static final List<Integer> MAX_FRAMES_PER_SECOND_CHOICES = List.of(10, 15, 20, 30, 60);
+    private static final int DEFAULT_MAX_FRAMES_PER_SECOND = 60;
 
     /**
      * The unit system the UI shows physical quantities in. Changing it saves it, so it is remembered for next time.
      * Panels listen to this property so they all update when any one of them changes it.
      */
     private static final ObjectProperty<UnitSystem> UNIT_SYSTEM = createUnitSystemProperty();
+
+    /**
+     * The most frames per second the world is drawn at. Changing it saves it, and the environment listens to this
+     * property to apply it straight away.
+     */
+    private static final IntegerProperty MAX_FRAMES_PER_SECOND = createMaxFramesPerSecondProperty();
 
     /**
      * What the game used before the default became selectable, so nothing changes until the user picks one.
@@ -84,6 +101,43 @@ public final class AppSettings {
 
     public static void setUnitSystem(@NotNull UnitSystem unitSystem) {
         UNIT_SYSTEM.set(unitSystem);
+    }
+
+    public static @NotNull IntegerProperty maxFramesPerSecondProperty() {
+        return MAX_FRAMES_PER_SECOND;
+    }
+
+    public static int getMaxFramesPerSecond() {
+        return MAX_FRAMES_PER_SECOND.get();
+    }
+
+    public static void setMaxFramesPerSecond(int maxFramesPerSecond) {
+        MAX_FRAMES_PER_SECOND.set(maxFramesPerSecond);
+    }
+
+    private static @NotNull IntegerProperty createMaxFramesPerSecondProperty() {
+        int savedMaxFramesPerSecond = DEFAULT_MAX_FRAMES_PER_SECOND;
+        try {
+            int fileMaxFramesPerSecond = Integer.parseInt(loadProperties().getProperty(MAX_FRAMES_PER_SECOND_KEY,
+                    String.valueOf(DEFAULT_MAX_FRAMES_PER_SECOND)).trim());
+            if (MAX_FRAMES_PER_SECOND_CHOICES.contains(fileMaxFramesPerSecond)) {
+                savedMaxFramesPerSecond = fileMaxFramesPerSecond;
+            }
+        } catch (NumberFormatException exception) {
+            // An unreadable value in the file just means we use the default
+        }
+
+        IntegerProperty property = new SimpleIntegerProperty(savedMaxFramesPerSecond);
+        property.addListener((_, _, newMaxFramesPerSecond) -> {
+            try {
+                Properties properties = loadProperties();
+                properties.setProperty(MAX_FRAMES_PER_SECOND_KEY, String.valueOf(newMaxFramesPerSecond.intValue()));
+                storeProperties(properties);
+            } catch (IOException exception) {
+                exception.printStackTrace();
+            }
+        });
+        return property;
     }
 
     private static @NotNull ObjectProperty<UnitSystem> createUnitSystemProperty() {
