@@ -229,7 +229,6 @@ public class Agent extends MobileEntity {
      * Can be replenished by eating.
      */
     private double energy;
-    private Food lastEatenFood; // TODO: Probably don't need this anymore with raycasts
     private boolean alive = true;
     private @Nullable CauseOfDeath causeOfDeath = null;
 
@@ -468,6 +467,8 @@ public class Agent extends MobileEntity {
     public void step() {
         if (!alive) return;
 
+        if (biteCooldown > 0) biteCooldown--;
+
         // in step()
         int agentInteractionsThisTick = 0;
         for (Entity entity : collisions) {
@@ -478,8 +479,6 @@ public class Agent extends MobileEntity {
                     eat(food);
                     if (!alive) return;
                     biteCooldown = BITE_COOLDOWN;
-                } else {
-                    biteCooldown--;
                 }
             } else if (entity instanceof Agent agent) {
 //                if (agentInteractionsThisTick < MAX_AGENT_INTERACTIONS_PER_TICK) {
@@ -565,7 +564,6 @@ public class Agent extends MobileEntity {
     }
 
     private void eat(@NotNull Food food) {
-//        if (/*desiresPredation() || */food == lastEatenFood) return;
         double desiredFraction = (getRadius() * MAX_BITE_SIZE) / food.getRadius();
         double actualFraction = Math.min(1.0, desiredFraction);
 
@@ -578,7 +576,6 @@ public class Agent extends MobileEntity {
             System.out.println(getRadius());
             throw e;
         }
-        lastEatenFood = food;
 
         if (energyGained > 0) {
             energy += energyGained;

@@ -82,7 +82,7 @@
 - [X] Have poison food actually take health?
 - [ ] Maximizing the window should reset the camera
 - [ ] Should probably add better error handling in some spots
-- [ ] !! **Only allow agents to eat or attack when facing the other?**
+- [X] !! **Only allow agents to eat or attack when facing the other?**
 - [X] Keyboard shortcut for resetting the camera?
 - [ ] Are the ui files named well/consistently?
 - [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
@@ -96,7 +96,8 @@
 
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
-- [ ] They can see their last eaten food, should they not be able to?
+- [X] They can see their last eaten food, should they not be able to?
+- [ ] !!!! Still can't get many species at once
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
