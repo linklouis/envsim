@@ -143,6 +143,10 @@ public class Agent extends MobileEntity {
      */
     private static final double RANDOM_WANDER_CHANGE_SPEED = 0.17;
     private static final double MAX_WANDER_ANGLE = 0.8;
+    /**
+     * How far off to the side of an agent's heading the nearest edge of something can be for the agent to eat or attack it.
+     */
+    private static final double MOUTH_HALF_ANGLE = Math.toRadians(70);
 
 
     // ARCHITECTURE PARAMETERS
@@ -152,6 +156,7 @@ public class Agent extends MobileEntity {
      * The smallest value the NN can output that's still considered true for a boolean output
      */
     private static final double BOOLEAN_DECISION_THRESHOLD = 0.32;
+    private static final int BITE_COOLDOWN = 20;
 
 
     // SIM PARAMETERS
@@ -233,6 +238,7 @@ public class Agent extends MobileEntity {
     private String priority = "WANDER";
     private double jitterRequested = 0;
     private double currentWanderOffset = 0;
+    private int biteCooldown = 0;
 
     // COLLISION HANDLING
     private final List<Entity> collisions = new ArrayList<>();
@@ -466,9 +472,15 @@ public class Agent extends MobileEntity {
         int agentInteractionsThisTick = 0;
         for (Entity entity : collisions) {
             if (entity.getRadius() <= 0) continue;
+            if (!isFacing(entity)) continue;   // Agents can only eat or attack what's in front of them
             if (entity instanceof Food food) {
-                eat(food);
-                if (!alive) return;
+                if (biteCooldown <= 0) {
+                    eat(food);
+                    if (!alive) return;
+                    biteCooldown = BITE_COOLDOWN;
+                } else {
+                    biteCooldown--;
+                }
             } else if (entity instanceof Agent agent) {
 //                if (agentInteractionsThisTick < MAX_AGENT_INTERACTIONS_PER_TICK) {
                 interact(agent);
@@ -553,18 +565,13 @@ public class Agent extends MobileEntity {
     }
 
     private void eat(@NotNull Food food) {
-        if (/*desiresPredation() || */food == lastEatenFood) return;
+//        if (/*desiresPredation() || */food == lastEatenFood) return;
         double desiredFraction = (getRadius() * MAX_BITE_SIZE) / food.getRadius();
         double actualFraction = Math.min(1.0, desiredFraction);
 
+        // The value has to be found before the bite shrinks the food. The bite is the same size whatever the agent's
+        // preference is. The preference only changes how much the agent gets out of it.
         double energyGained = actualFraction * food.getValue(foodPreference);
-        if (energyGained > 0) {
-            energy += energyGained;
-        } else {
-            setRadius(getRadius() + getRadius() * energyGained * 0.75); // TODO:Constant/hyperparameter
-            if (!alive) return;
-        }
-
         try {
             food.getEaten(desiredFraction);
         } catch (Exception e) {
@@ -572,6 +579,12 @@ public class Agent extends MobileEntity {
             throw e;
         }
         lastEatenFood = food;
+
+        if (energyGained > 0) {
+            energy += energyGained;
+        } else {
+            setRadius(getRadius() + getRadius() * energyGained * 0.75); // TODO:Constant/hyperparameter
+        }
     }
 
     private void interact(Agent other) {
@@ -593,7 +606,7 @@ public class Agent extends MobileEntity {
         double selfAttack = this.attack / prey.defense * Math.pow(this.getRadius() / prey.getRadius(), 0.5);
 
         double otherAttack = 0;
-        if (prey.desiresPredation()) {
+        if (prey.desiresPredation() && prey.isFacing(this)) {
             if (wouldThisEnergyCostKillMe(selfCost)) {
                 // If the other wants to eat me, and the energy cost of attempting predation kills me,
                 // the other gets the food without spending energy, since I'm already dead.
@@ -850,6 +863,20 @@ public class Agent extends MobileEntity {
     private void changeEnergy(double change) {
         energy += calculateEffectiveEnergyCost(change);
         if (energy <= 0) die(CauseOfDeath.STARVED); // TODO: Could this cause issues with parallel stuff?
+    }
+
+    /**
+     * @return Whether some part of {@code entity} is within {@link #MOUTH_HALF_ANGLE} of the way this agent is heading.
+     * Something the agent's center is inside of always counts, since it isn't on any one side.
+     */
+    private boolean isFacing(@NotNull Entity entity) {
+        Vector towardEntity = entity.getPosition().subtract(getPosition());
+        double distanceToCenter = towardEntity.magnitude();
+        if (distanceToCenter <= entity.getRadius()) return true;
+
+        double angleToCenter = Math.acos(Math.clamp(direction.dot(towardEntity) / distanceToCenter, -1.0, 1.0));
+        double angleTakenUpByEntity = Math.asin(entity.getRadius() / distanceToCenter);
+        return angleToCenter - angleTakenUpByEntity <= MOUTH_HALF_ANGLE;
     }
 
     private static double calculateCloneThreshold(double radius) {

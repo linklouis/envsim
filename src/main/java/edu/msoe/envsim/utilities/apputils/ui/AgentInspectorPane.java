@@ -118,7 +118,7 @@ public class AgentInspectorPane extends VBox {
         for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
             Label foodLabel = new Label();
             foodLabel.getStyleClass().add("value-label");
-            foodLabel.setStyle("-fx-font-size: 10px;");
+            foodLabel.setStyle("-fx-font-size: 11px;");
 
             Circle swatch = new Circle(5, Food.getTypeColor(foodTypeIndex));
             swatch.setStroke(Color.web("#cccccc"));

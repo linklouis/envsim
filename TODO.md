@@ -16,6 +16,7 @@
 - [ ] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
 - [X] You can follow a dead agent (this is actually fine)
 - [ ] "Go to most recent descendant" button for dead agents
+- [X] Add bite cooldown
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
@@ -23,7 +24,7 @@
 - [X] A way to delete agents
 - [X] Show agents at full energy in the thumbnail?
 - [ ] Opening the library & spawning agents can cause the game to freeze up for a bit.
-- [ ] Spawning an agent can sometimes cause a crash
+- [ ] Spawning an agent can sometimes cause a crash (fixed?)
 
 ### Agent Saving
 - [X] Make the window match the style of everything else
@@ -94,7 +95,8 @@
 - [ ] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
 
 
-- [ ] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
+- [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
+- [ ] They can see their last eaten food, should they not be able to?
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
