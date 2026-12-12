@@ -7,6 +7,7 @@ import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.other.Vector;
 import javafx.application.Application;
 import javafx.application.Platform;
+import javafx.beans.binding.Bindings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
@@ -51,6 +52,8 @@ public class App extends Application {
     private File currentSaveFile = null;
     /** Whether a save is still being written, so double-tapping or holding the quick save shortcut can't start overlapping writes to one file. */
     private boolean saveInProgress = false;
+    /** The newest save. Each save waits for the one before it to finish, so two saves can never write the same file at once. */
+    private CompletableFuture<Void> latestSave = CompletableFuture.completedFuture(null);
 
     private ControlPanel controlPanel;
 
@@ -79,7 +82,7 @@ public class App extends Application {
         inspectorPane.maximumHeightLimitProperty().bind(stage.heightProperty().subtract(80));
 
         // Environment must exist before the menu is built, since the sim speed slider pushes its value into it
-        setupEnvironment(stage, viewWidth, viewHeight, inspectorPane);
+        setupEnvironment(viewWidth, viewHeight, inspectorPane);
 
         // Layer Controls over Canvas using StackPane
         StackPane gamePane = new StackPane();
@@ -140,6 +143,11 @@ public class App extends Application {
         Scene scene = new Scene(root, viewWidth, viewHeight);
         scene.getStylesheets().add(Objects.requireNonNull(getClass().getResource("style.css")).toExternalForm());
         stage.setScene(scene);
+        // The world fills the window's content, under the debug bar while it's showing. The window's own size includes
+        // its title bar and borders, which left the bottom of the world hanging off the screen.
+        environment.widthProperty().bind(scene.widthProperty());
+        environment.heightProperty().bind(scene.heightProperty().subtract(
+                Bindings.when(telemetryPanel.managedProperty()).then(telemetryPanel.heightProperty()).otherwise(0)));
         stage.setTitle("EnvSim");
         stage.setOnCloseRequest(_ -> quit());
         stage.show();
@@ -150,7 +158,7 @@ public class App extends Application {
         // The view was fit to the old window size, so fit it to the new one, unless the camera is following an agent.
         // Run later, so the window has its new size by the time the camera is fit to it.
         stage.maximizedProperty().addListener((_, _, _) -> Platform.runLater(() -> {
-            if (!environment.isFollowingSelected()) environment.resetCamera(stage.getWidth());
+            if (!environment.isFollowingSelected()) environment.resetCamera(environment.getWidth());
         }));
     }
 
@@ -206,19 +214,23 @@ public class App extends Application {
 
     /**
      * Captures the game right now, which is quick and has to happen here, and writes it to disk in the background.
-     * The game isn't affected while the file is being written.
+     * The game isn't affected while the file is being written. A save made while another is still being written waits for it.
      */
     private @NotNull CompletableFuture<Void> saveGame(@NotNull File saveFile) {
         GameSnapshot snapshot = environment.captureSnapshot();
         saveInProgress = true;
-        return CompletableFuture.runAsync(() -> {
-            try {
-                GameSnapshot.write(snapshot, saveFile);
-            } catch (IOException exception) {
-                throw new UncheckedIOException(exception);
-            }
-        }).whenCompleteAsync((_, error) -> {
-            saveInProgress = false;
+        CompletableFuture<Void> thisSave = latestSave
+                .exceptionally(_ -> null)   // A save that failed shouldn't stop the next one
+                .thenRunAsync(() -> {
+                    try {
+                        GameSnapshot.write(snapshot, saveFile);
+                    } catch (IOException exception) {
+                        throw new UncheckedIOException(exception);
+                    }
+                });
+        latestSave = thisSave;
+        return thisSave.whenCompleteAsync((_, error) -> {
+            if (latestSave == thisSave) saveInProgress = false;
             if (error == null) currentSaveFile = saveFile;
         }, Platform::runLater);
     }
@@ -448,7 +460,7 @@ public class App extends Application {
         event.consume();
     }
 
-    private void setupEnvironment(@NotNull Stage stage, int viewWidth, int viewHeight, AgentInspectorPane inspectorPane) {
+    private void setupEnvironment(int viewWidth, int viewHeight, AgentInspectorPane inspectorPane) {
         Rectangle2D screenBounds = Screen.getPrimary().getVisualBounds();
         double aspectRatio = screenBounds.getHeight() / screenBounds.getWidth();
         int worldWidth = (int) (7000 * 9.0);
@@ -481,9 +493,6 @@ public class App extends Application {
                     }
                 }
         );
-
-        environment.widthProperty().bind(stage.widthProperty());
-        environment.heightProperty().bind(stage.heightProperty());
     }
 
     private void showErrorPopup(String titleText, String headerText, String contentText) {

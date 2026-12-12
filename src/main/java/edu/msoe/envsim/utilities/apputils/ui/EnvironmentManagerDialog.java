@@ -5,7 +5,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.image.ImageView;
-import javafx.scene.image.WritableImage;
 import javafx.scene.layout.*;
 import org.jetbrains.annotations.NotNull;
 
@@ -99,8 +98,8 @@ public class EnvironmentManagerDialog extends StackPane {
                             invalidReason = "Could not read terrain file: " + e.getMessage();
                         }
 
-                        WritableImage thumb = Environment.loadTerrainThumbnail(file, 200, 120);
-                        ImageView imageView = new ImageView(thumb);
+                        ImageView imageView = new ImageView();
+                        MainMenuPane.showTerrainThumbnailWhenLoaded(file, imageView, 200, 120);
                         imageView.setFitWidth(200);
                         imageView.setFitHeight(120);
                         imageView.setPreserveRatio(true);

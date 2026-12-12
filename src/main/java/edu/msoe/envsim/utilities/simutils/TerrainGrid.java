@@ -1,16 +1,16 @@
 package edu.msoe.envsim.utilities.simutils;
 
+import javafx.scene.paint.Color;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
-import java.io.BufferedInputStream;
-import java.io.BufferedOutputStream;
-import java.io.DataInputStream;
-import java.io.DataOutputStream;
-import java.io.File;
-import java.io.IOException;
+import java.io.*;
+import java.nio.ByteBuffer;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.Arrays;
 
 /**
@@ -30,6 +30,8 @@ public final class TerrainGrid {
 
     private static final int WRITE_BUFFER_BYTES = 1 << 16;
     private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
+    /** Each terrain type's color as an ARGB number, by ordinal, for thumbnails. */
+    private static final int[] TERRAIN_COLORS_ARGB = createTerrainColors();
 
     private final int width;
     private final int height;
@@ -143,5 +145,71 @@ public final class TerrainGrid {
             }
             return terrainGrid;
         }
+    }
+
+    /**
+     * Reads just enough of a terrain file to draw a small picture of it. Only the columns of tiles the picture needs are
+     * read, so on a big terrain this is far faster than {@link #load}, and it never holds the whole terrain in memory.
+     * Safe to call on a background thread.
+     *
+     * @return One ARGB color per pixel, row by row, or {@code null} if the file can't be read or is corrupt
+     */
+    public static int @Nullable [] loadThumbnailPixels(@NotNull File file, int thumbnailWidth, int thumbnailHeight) {
+        try (FileChannel channel = FileChannel.open(file.toPath(), StandardOpenOption.READ)) {
+            // Byte buffers read big-endian, the same as DataOutputStream writes
+            ByteBuffer sizeBuffer = ByteBuffer.allocate(2 * Integer.BYTES);
+            readFully(channel, sizeBuffer, 0);
+            int width = sizeBuffer.getInt(0);
+            int height = sizeBuffer.getInt(Integer.BYTES);
+            if (width <= 0 || height <= 0 || (long) width * height > MAX_TILE_COUNT) return null;
+
+            int[] pixels = new int[thumbnailWidth * thumbnailHeight];
+            ByteBuffer columnBuffer = ByteBuffer.allocate(height * Integer.BYTES);
+            int columnInBuffer = -1;
+            for (int thumbnailX = 0; thumbnailX < thumbnailWidth; thumbnailX++) {
+                int tileX = Math.min((int) ((double) thumbnailX / thumbnailWidth * width), width - 1);
+                if (tileX != columnInBuffer) {
+                    // The file holds all of column 0, then all of column 1, and so on, after the two sizes
+                    long columnStart = 2L * Integer.BYTES + (long) tileX * height * Integer.BYTES;
+                    readFully(channel, columnBuffer.clear(), columnStart);
+                    columnInBuffer = tileX;
+                }
+                for (int thumbnailY = 0; thumbnailY < thumbnailHeight; thumbnailY++) {
+                    int tileY = Math.min((int) ((double) thumbnailY / thumbnailHeight * height), height - 1);
+                    int ordinal = columnBuffer.getInt(tileY * Integer.BYTES);
+                    if (ordinal < 0 || ordinal >= TERRAIN_TYPES.length) return null;
+                    pixels[thumbnailY * thumbnailWidth + thumbnailX] = TERRAIN_COLORS_ARGB[ordinal];
+                }
+            }
+            return pixels;
+        } catch (IOException exception) {
+            return null;
+        }
+    }
+
+    /**
+     * Fills {@code buffer} from the file, starting {@code position} bytes in.
+     *
+     * @throws EOFException if the file ends first
+     */
+    private static void readFully(@NotNull FileChannel channel, @NotNull ByteBuffer buffer, long position) throws IOException {
+        long nextPosition = position;
+        while (buffer.hasRemaining()) {
+            int bytesRead = channel.read(buffer, nextPosition);
+            if (bytesRead < 0) throw new EOFException("The terrain file is shorter than its size says.");
+            nextPosition += bytesRead;
+        }
+    }
+
+    private static int @NotNull [] createTerrainColors() {
+        int[] colors = new int[TERRAIN_TYPES.length];
+        for (int index = 0; index < TERRAIN_TYPES.length; index++) {
+            Color color = TERRAIN_TYPES[index].getColor();
+            colors[index] = 0xFF000000
+                    | ((int) Math.round(color.getRed() * 255) << 16)
+                    | ((int) Math.round(color.getGreen() * 255) << 8)
+                    | (int) Math.round(color.getBlue() * 255);
+        }
+        return colors;
     }
 }

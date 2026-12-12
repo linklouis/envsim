@@ -33,6 +33,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -67,6 +68,11 @@ public class Environment extends Canvas {
     private static final int MAX_PLANTING_ATTEMPTS = 10;
     /** The biggest any plant can grow. New plants start at nothing, so the static grid has to expect this from the start. */
     private static final double LARGEST_POSSIBLE_FOOD_SIZE = calculateLargestPossibleFoodSize();
+    /**
+     * Removing the dead checks every mobile entity against the ones that died. Checking against the queue they are in is
+     * fastest for a few deaths, but from about this many on, copying them into a set first is faster, and much faster in a die-off.
+     */
+    private static final int SMALLEST_REMOVAL_WORTH_HASHING = 16;
 
     /* Fertility overlay, drawn over the terrain in debug mode */
     /** The overlay is worked out again every this many ticks. It looks at every tile, so not every tick. */
@@ -250,7 +256,8 @@ public class Environment extends Canvas {
     private double listMs;
     private double decideMs;
     private double stepMs;
-    private int numPredations = 0;
+    /** Added to by the simulation thread, and read and emptied by the telemetry on the JavaFX thread, so it has to be atomic. */
+    private final AtomicInteger numPredations = new AtomicInteger();
     private int numPredationsCounter = 0;
 
     private enum Mode {
@@ -645,6 +652,8 @@ public class Environment extends Canvas {
      */
     private void clearWorld() {
         mobileEntities.clear();
+        // Agents born in the last step before the lock was taken are still waiting to be added, and belong to the old world
+        pendingMobileEntities.clear();
         pendingAgentSpawns.clear();
         numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
         mobileEntitiesToRemove.clear();
@@ -659,7 +668,7 @@ public class Environment extends Canvas {
 
         selectAgent(null);
         currentTick = 0;
-        numPredations = 0;
+        numPredations.set(0);
         numPredationsCounter = 0;
         Agent.resetDifficulty();
     }
@@ -787,11 +796,7 @@ public class Environment extends Canvas {
 
         // Before the simulation thread is started again, and under its lock, since the fertility map isn't thread safe
         synchronized (pauseLock) {
-            if (terrainEditedSinceFertilityUpdate) {
-                fertilityMap.updateTerrain(terrainLookup);
-                updateFoodLimits();
-                terrainEditedSinceFertilityUpdate = false;
-            }
+            refreshFertilityAfterTerrainEdits();
         }
 
         if (simPaused) {
@@ -802,6 +807,20 @@ public class Environment extends Canvas {
         onSimModeStart.run();
 
         updateStationaryEntityStates();
+    }
+
+    /**
+     * Tells the soil and the food limits about any terrain edits since they were last worked out.
+     * Callers must hold {@link #pauseLock}, since the fertility map isn't thread safe.
+     */
+    private void refreshFertilityAfterTerrainEdits() {
+        if (!terrainEditedSinceFertilityUpdate) return;
+        // Before the first game there is no soil yet, and starting a game makes it from the terrain it has then
+        if (fertilityMap.getWidthInTiles() > 0) {
+            fertilityMap.updateTerrain(terrainLookup);
+            updateFoodLimits();
+        }
+        terrainEditedSinceFertilityUpdate = false;
     }
 
     public void editMode() {
@@ -848,11 +867,12 @@ public class Environment extends Canvas {
         if (debugMode) {
             gc.setStroke(Color.web("#333333"));
             gc.setLineWidth(1.0 / scale);
-            for (int x = 0; x <= worldWidth; x += worldWidth / NUM_CELLS) {
-                gc.strokeLine(x, 0, x, worldHeight);
-            }
-            for (int y = 0; y <= worldHeight; y += worldHeight / NUM_CELLS) {
-                gc.strokeLine(0, y, worldWidth, y);
+            // The same cell size the spatial grids use (see allocateWorld), so the lines show where the cells really are
+            double cellWidth = (double) worldWidth / (NUM_CELLS - 1);
+            double cellHeight = (double) worldHeight / (NUM_CELLS - 1);
+            for (int cellIndex = 0; cellIndex < NUM_CELLS; cellIndex++) {
+                gc.strokeLine(cellIndex * cellWidth, 0, cellIndex * cellWidth, worldHeight);
+                gc.strokeLine(0, cellIndex * cellHeight, worldWidth, cellIndex * cellHeight);
             }
         }
 
@@ -949,7 +969,10 @@ public class Environment extends Canvas {
             }
 
             if (!mobileEntitiesToRemove.isEmpty()) {
-                mobileEntities.removeAll(mobileEntitiesToRemove);
+                Collection<MobileEntity> deadEntities = (mobileEntitiesToRemove.size() >= SMALLEST_REMOVAL_WORTH_HASHING)
+                        ? new HashSet<>(mobileEntitiesToRemove)
+                        : mobileEntitiesToRemove;
+                mobileEntities.removeAll(deadEntities);
                 mobileEntitiesToRemove.clear();
 //                agentGridCurrent = false;
             }
@@ -980,7 +1003,7 @@ public class Environment extends Canvas {
                 e.step();
                 totalRadius += e.getRadius(); // TODO: SHOULD PROBABLY REPLACE WITH THE STAT TRACKING'S AVERAGE SIZE CALCULATION
             }
-            numPredations += numPredationsCounter;
+            numPredations.addAndGet(numPredationsCounter);
 
             // An empty world keeps the last average, since dividing by zero would leave the size difficulty NaN for good
             if (!mobileEntities.isEmpty()) {
@@ -1161,28 +1184,36 @@ public class Environment extends Canvas {
 
     /**
      * Loads terrain grid data from a file, updates the cache image, and refreshes the canvas.
+     * <p>
+     * This can happen while the simulation runs (from the Environment Manager), so the soil and the food are brought up
+     * to date with the new terrain straight away. Otherwise they would keep following the old terrain until edit mode was left.
+     * </p>
      * Source: Google Gemini
      */
     public void loadTerrain(File file) throws IOException {
-        TerrainType[] values = TerrainType.values();
+        // Read in full before anything changes, so a bad file leaves the current terrain untouched
+        TerrainGrid terrain = TerrainGrid.load(file);
+        if (terrain.getWidth() != getTerrainWidth() || terrain.getHeight() != getTerrainHeight()) {
+            throw new IllegalArgumentException("Terrain dimensions do not match the current world configuration!");
+        }
 
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-            int width = in.readInt();
-            int height = in.readInt();
-
-            if (width != terrainData.length || height != terrainData[0].length) {
-                throw new IllegalArgumentException("Terrain dimensions do not match the current world configuration!");
-            }
-
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    int ordinal = in.readInt();
-                    TerrainType type = values[ordinal]; // ordinal == 1 ? values[0] : values[3]
-                    setTerrainTile(x, y, type);
+        // The simulation thread hardly ever lets go of its lock while it runs, so it is paused for the swap instead
+        boolean simulationWasRunning = simRunning;
+        pauseStateless();
+        synchronized (pauseLock) {
+            for (int x = 0; x < terrain.getWidth(); x++) {
+                for (int y = 0; y < terrain.getHeight(); y++) {
+                    setTerrainTile(x, y, terrain.get(x, y));
                 }
             }
+            refreshFertilityAfterTerrainEdits();
+            updateStationaryEntityStates();
         }
         resetCanvas();
+
+        if (simulationWasRunning) {
+            startSimulation();
+        }
     }
 
     /**
@@ -1224,43 +1255,6 @@ public class Environment extends Canvas {
             return in.readInt() == terrainWidth && in.readInt() == terrainHeight;
         } catch (IOException e) {
             return false;   // Unreadable, so it gets written again
-        }
-    }
-
-    public static @NotNull WritableImage loadTerrainThumbnail(File file, int thumbW, int thumbH) {
-        TerrainType[] values = TerrainType.values();
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-            int width = in.readInt();
-            int height = in.readInt();
-            WritableImage img = new WritableImage(thumbW, thumbH);
-            PixelWriter writer = img.getPixelWriter();
-
-            TerrainType[][] data = new TerrainType[width][height];
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    int ordinal = in.readInt();
-                    data[x][y] = values[ordinal];
-                }
-            }
-
-            for (int tx = 0; tx < thumbW; tx++) {
-                for (int ty = 0; ty < thumbH; ty++) {
-                    int srcX = (int) ((double) tx / thumbW * width);
-                    int srcY = (int) ((double) ty / thumbH * height);
-                    TerrainType t = data[Math.min(srcX, width - 1)][Math.min(srcY, height - 1)];
-                    writer.setColor(tx, ty, t.getColor());
-                }
-            }
-            return img;
-        } catch (IOException e) {
-            WritableImage fallback = new WritableImage(thumbW, thumbH);
-            PixelWriter writer = fallback.getPixelWriter();
-            for (int x = 0; x < thumbW; x++) {
-                for (int y = 0; y < thumbH; y++) {
-                    writer.setColor(x, y, Color.DARKGRAY);
-                }
-            }
-            return fallback;
         }
     }
 
@@ -1448,13 +1442,12 @@ public class Environment extends Canvas {
     }
 
     public TerrainType getTerrainType(double worldX, double worldY) {
-        int terrainX = (int) (worldX / TERRAIN_RESOLUTION_RATIO);
-        int terrainY = (int) (worldY / TERRAIN_RESOLUTION_RATIO);
-
-        if (terrainX >= 0 && terrainX < terrainWidthInTiles && terrainY >= 0 && terrainY < terrainHeightInTiles) {
-            return TERRAIN_TYPES[terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY]];
-        }
-        return TerrainType.STANDARD; // Or return a default out-of-bounds terrain type
+        // Clamped to the nearest tile, since an agent pushed against the far edge of the world sits just past the last
+        // tile (and a world whose size isn't a whole number of tiles has a sliver past it). Anything further out, like
+        // the end of a ray that goes past the edge, gets the terrain at the edge.
+        int terrainX = Math.clamp((long) (worldX / TERRAIN_RESOLUTION_RATIO), 0, terrainWidthInTiles - 1);
+        int terrainY = Math.clamp((long) (worldY / TERRAIN_RESOLUTION_RATIO), 0, terrainHeightInTiles - 1);
+        return TERRAIN_TYPES[terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY]];
     }
 
     public TerrainType getTerrainType(@NotNull Vector position) {
@@ -1674,10 +1667,11 @@ public class Environment extends Canvas {
         return currentTick;
     }
 
+    /**
+     * @return How many predations there have been since this was last called
+     */
     public int getNumPredations() {
-        int temp = numPredations;
-        numPredations = 0;
-        return temp;
+        return numPredations.getAndSet(0);
     }
 
     public Agent getSelectedAgent() {

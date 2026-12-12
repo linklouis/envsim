@@ -18,6 +18,7 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -101,6 +102,8 @@ public class MainMenuPane extends StackPane {
 
     private static final int THUMBNAIL_WIDTH = 200;
     private static final int THUMBNAIL_HEIGHT = 120;
+    /** What a terrain that can't be read is shown as. */
+    private static final int UNREADABLE_THUMBNAIL_ARGB = 0xFFA9A9A9;
     private static final int MAX_SAVE_NAME_LENGTH = 80;
     private static final int DOUBLE_CLICK_COUNT = 2;
     /** Windows doesn't allow most of these in file names. The % is here because it is what the others are written as. */
@@ -511,8 +514,8 @@ public class MainMenuPane extends StackPane {
         String incompatibilityReason = describeTerrainIncompatibility(terrainFile);
         boolean compatible = (incompatibilityReason == null);
 
-        WritableImage thumbnail = Environment.loadTerrainThumbnail(terrainFile, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
-        ImageView thumbnailView = new ImageView(thumbnail);
+        ImageView thumbnailView = new ImageView();
+        showTerrainThumbnailWhenLoaded(terrainFile, thumbnailView, THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         thumbnailView.setFitWidth(THUMBNAIL_WIDTH);
         thumbnailView.setFitHeight(THUMBNAIL_HEIGHT);
         thumbnailView.setPreserveRatio(true);
@@ -584,6 +587,31 @@ public class MainMenuPane extends StackPane {
 
     private static @NotNull String terrainNameOf(@NotNull File terrainFile) {
         return stripExtension(terrainFile, TERRAIN_EXTENSION);
+    }
+
+    /**
+     * Shows {@code terrainFile}'s thumbnail in {@code thumbnailView}. Reading the file takes a moment, so it happens in the
+     * background, and the view holds a blank space the same size until then, so the layout doesn't jump.
+     * Also used by the {@link EnvironmentManagerDialog}.
+     */
+    static void showTerrainThumbnailWhenLoaded(@NotNull File terrainFile, @NotNull ImageView thumbnailView, int width, int height) {
+        thumbnailView.setImage(new WritableImage(width, height));
+        CompletableFuture.supplyAsync(() -> TerrainGrid.loadThumbnailPixels(terrainFile, width, height))
+                .thenAcceptAsync(pixels -> thumbnailView.setImage(createThumbnailImage(pixels, width, height)), Platform::runLater);
+    }
+
+    /**
+     * @param pixels One ARGB color per pixel, row by row, or {@code null} for a terrain that couldn't be read
+     */
+    private static @NotNull WritableImage createThumbnailImage(int @Nullable [] pixels, int width, int height) {
+        int[] imagePixels = pixels;
+        if (imagePixels == null) {
+            imagePixels = new int[width * height];
+            Arrays.fill(imagePixels, UNREADABLE_THUMBNAIL_ARGB);
+        }
+        WritableImage image = new WritableImage(width, height);
+        image.getPixelWriter().setPixels(0, 0, width, height, PixelFormat.getIntArgbInstance(), imagePixels, 0, width);
+        return image;
     }
 
 

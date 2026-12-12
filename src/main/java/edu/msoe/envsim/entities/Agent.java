@@ -482,8 +482,8 @@ public class Agent extends MobileEntity {
                 }
             } else if (entity instanceof Agent agent) {
 //                if (agentInteractionsThisTick < MAX_AGENT_INTERACTIONS_PER_TICK) {
-                interact(agent);
-                agentInteractionsThisTick++;
+                // Only hunting another species counts, so bumping into your own kind doesn't excuse a false attack
+                if (interact(agent)) agentInteractionsThisTick++;
 //                }
             }
         }
@@ -586,12 +586,20 @@ public class Agent extends MobileEntity {
         }
     }
 
-    private void interact(Agent other) {
-        if (!this.alive || !other.alive) return;
+    /**
+     * @return Whether this agent hunted {@code other}, which only happens if it wants to and {@code other} is another species
+     */
+    private boolean interact(Agent other) {
+        if (!this.alive || !other.alive) return false;
+        if (!desiresPredation() || isSameSpecies(other)) return false;
 
-        if (desiresPredation()) {
-            attemptPredation(other);
-        }
+        // When both are hunting and facing each other, it is one fight, but both of their steps find it.
+        // Only the one with the lower id fights it, so it isn't fought twice in one tick.
+        boolean otherIsFightingBack = other.desiresPredation() && other.isFacing(this);
+        if (otherIsFightingBack && this.id > other.id) return true;
+
+        attemptPredation(other);
+        return true;
     }
 
     /**
@@ -692,7 +700,8 @@ public class Agent extends MobileEntity {
             Entity entity = ray.entity();
 
             float sizeRatio = 0;
-            float distance = 0;
+            // A ray that hits nothing goes as far as the agent can see, or stops at the edge of the world, so walls can be seen too
+            float distance = (float) (ray.distance() / visionRadius);
             float attackDefenseRatio = 0;
             float defenseAttackRatio = 0;
             int entityType = 0;
@@ -700,7 +709,6 @@ public class Agent extends MobileEntity {
 
             if (entity != null) {
                 sizeRatio = (float) (entity.getRadius() / this.getRadius());
-                distance = (float) (ray.distance() / visionRadius);
 
                 if (entity instanceof Agent agent) {
                     attackDefenseRatio = (float) (this.attack / agent.defense);

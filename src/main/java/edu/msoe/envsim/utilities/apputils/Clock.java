@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.concurrent.locks.LockSupport;
 import java.util.function.Supplier;
 
 /**
@@ -10,6 +11,13 @@ import java.util.function.Supplier;
  * The {@link Clock} tracks update intervals and enforces configurable minimum and maximum update rates.
  */
 public class Clock {
+    /** Waits shorter than this are spun out instead of slept, since a sleep can't be counted on to wake up exactly on time. */
+    private static final long INITIAL_SPIN_MARGIN_NANOS = 1_000_000;
+    /** The spin margin never grows past this, which is longer than the coarsest system timers (about 15.6 ms on some Windows machines). */
+    private static final long MAX_SPIN_MARGIN_NANOS = 40_000_000;
+
+    /** How much of each wait is spun out at the end instead of slept. Grows if sleeps turn out to wake up late. */
+    private long spinMarginNanos = INITIAL_SPIN_MARGIN_NANOS;
     /**
      * A rolling total of the most recent update durations in nanoseconds,
      * used to calculate the average update rate efficiently.
@@ -226,11 +234,24 @@ public class Clock {
      * This helps regulate the maximum update rate to prevent excessively rapid updates.
      * </p>
      */
-    @Contract(pure = true)
     private void enforceMinimumFrameTime() {
         long targetNanos = lastUpdateTime + minNanosPerUpdate - 100;
+
+        // Sleeping hands the CPU core back to the rest of the computer while the rate limit holds the updates back
+        long sleepNanos = targetNanos - System.nanoTime() - spinMarginNanos;
+        if (sleepNanos > 0) {
+            long sleepStart = System.nanoTime();
+            LockSupport.parkNanos(sleepNanos);
+            long oversleptNanos = System.nanoTime() - sleepStart - sleepNanos;
+            // A coarse system timer wakes the thread late, so more of the wait is left to the spin from then on
+            if (oversleptNanos > spinMarginNanos) {
+                spinMarginNanos = Math.min(oversleptNanos * 2, MAX_SPIN_MARGIN_NANOS);
+            }
+        }
+
+        // Only the last moment is spun out, since that is the only part that has to be exact
         while (System.nanoTime() < targetNanos) {
-            Thread.yield(); // Yield control to other threads
+            Thread.onSpinWait();
         }
     }
 

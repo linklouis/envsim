@@ -31,9 +31,12 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 public class AgentInspectorPane extends VBox {
+    private static final int MAX_AGENT_NAME_LENGTH = 80;
+
     @FXML private Label generationHeaderLabel, deadBannerLabel;
     @FXML private Button unitsButton, followButton;
     @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel;
@@ -278,11 +281,15 @@ public class AgentInspectorPane extends VBox {
         });
 
         Platform.runLater(textField::requestFocus);
+        // Taken now, since the inspector can let go of the agent while the dialogs are open
+        AgentData agentData = currentAgent.getAgentData();
         dialog.showAndWait().ifPresent(name -> {
-            if (!name.trim().isEmpty()) {
-                File targetFile = new File(dir, name.trim() + ".agent");
+            String agentName = sanitizeAgentName(name);
+            if (!agentName.isEmpty()) {
+                File targetFile = new File(dir, agentName + ".agent");
+                if (targetFile.exists() && !confirmOverwrite(agentName)) return;
                 try {
-                    currentAgent.getAgentData().saveToFile(targetFile);
+                    agentData.saveToFile(targetFile);
                 } catch (Exception e) {
                     Alert alert = new Alert(Alert.AlertType.ERROR);
                     alert.setTitle("Save Failed");
@@ -308,6 +315,42 @@ public class AgentInspectorPane extends VBox {
                 }
             }
         });
+    }
+
+    /**
+     * Windows doesn't allow some characters in file names, or names that end in a dot or a space, so those are replaced or trimmed.
+     */
+    private static @NotNull String sanitizeAgentName(@NotNull String rawName) {
+        String name = rawName.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
+        if (name.length() > MAX_AGENT_NAME_LENGTH) {
+            name = name.substring(0, MAX_AGENT_NAME_LENGTH);
+        }
+        return name.replaceAll("[. ]+$", "");
+    }
+
+    private boolean confirmOverwrite(@NotNull String agentName) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Overwrite Agent");
+        alert.setHeaderText("Agent Already Exists");
+
+        Label contentLabel = new Label("A saved agent named '" + agentName + "' already exists. Do you want to overwrite it?");
+        contentLabel.getStyleClass().add("value-label");
+        contentLabel.setWrapText(true);
+        contentLabel.setMaxWidth(380);
+
+        DialogPane alertPane = alert.getDialogPane();
+        alertPane.setContent(contentLabel);
+        alertPane.setPrefWidth(450);
+        alertPane.getStyleClass().add("panel");
+        if (getScene() != null) {
+            String css = getScene().getStylesheets().stream().findFirst().orElse(null);
+            if (css != null && !alertPane.getStylesheets().contains(css)) {
+                alertPane.getStylesheets().add(css);
+            }
+        }
+
+        Optional<ButtonType> result = alert.showAndWait();
+        return result.isPresent() && result.get() == ButtonType.OK;
     }
 
     @FXML

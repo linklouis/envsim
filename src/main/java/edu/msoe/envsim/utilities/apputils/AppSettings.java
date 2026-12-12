@@ -29,6 +29,8 @@ public final class AppSettings {
     private static final String MAX_FRAMES_PER_SECOND_KEY = "maxFramesPerSecond";
     /** Each stats chart's Log setting is saved under this, followed by the chart's name. */
     private static final String LOGARITHMIC_CHART_KEY_PREFIX = "logarithmicChart.";
+    /** Who controls the difficulty when the settings file doesn't say, or says something this build doesn't know. */
+    private static final DifficultyControlMode DEFAULT_DIFFICULTY_CONTROL_MODE = DifficultyControlMode.LEARNING;
 
     /**
      * The frame rate limits the settings offer. JavaFX only draws 60 frames per second, and a limiter can only skip
@@ -77,12 +79,12 @@ public final class AppSettings {
      * the {@link DifficultyControlMode} names.
      */
     public static @NotNull DifficultyControlMode getDifficultyControlMode() {
-        String savedName = loadProperties().getProperty(DIFFICULTY_CONTROL_MODE_KEY, DifficultyControlMode.LEARNING.name());
+        String savedName = loadProperties().getProperty(DIFFICULTY_CONTROL_MODE_KEY, DEFAULT_DIFFICULTY_CONTROL_MODE.name());
         try {
             return DifficultyControlMode.valueOf(savedName.trim());
         } catch (IllegalArgumentException exception) {
             // An unknown value in the file just means we use the default
-            return DifficultyControlMode.LEARNED;
+            return DEFAULT_DIFFICULTY_CONTROL_MODE;
         }
     }
 
