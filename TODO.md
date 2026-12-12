@@ -27,6 +27,7 @@
 - [X] Show agents at full energy in the thumbnail?
 - [ ] Opening the library & spawning agents can cause the game to freeze up for a bit.
 - [ ] Spawning an agent can sometimes cause a crash (fixed?)
+- [ ] Can't open, out of memory error
 
 ### Agent Saving
 - [X] Make the window match the style of everything else
@@ -69,7 +70,7 @@
 - [ ] Add food stuff
 
 ### MISC.
-- [ ] Change the max zoom factor based on the world size
+- [X] Change the max zoom factor based on the world size
 - [ ] Make the agents more visually distinct from food
 - [ ] Improve general UI appearance, especially settings
 

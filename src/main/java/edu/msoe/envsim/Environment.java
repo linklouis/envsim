@@ -355,7 +355,11 @@ public class Environment extends Canvas {
     public void spawnSelectedAgent(@NotNull AgentData data, @NotNull Vector position) {
         AgentData spawnedData = new AgentData(data, position);
         selectAgent(new Agent(spawnedData, this));
-        flushPendingMobileEntities();
+        // While the simulation runs, its next step adds the new agent anyway. Adding it here would mean waiting for the
+        // simulation thread to let go of its lock, which it hardly ever does, and that froze the window.
+        if (!simRunning) {
+            flushPendingMobileEntities();
+        }
         resetCanvas();
     }
 

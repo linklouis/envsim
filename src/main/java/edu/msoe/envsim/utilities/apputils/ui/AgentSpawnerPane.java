@@ -7,6 +7,7 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.simutils.SpeciesColorMapper;
+import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
@@ -37,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * The agent library: every agent saved in the {@code agents} folder, with its details and the controls to
@@ -70,8 +72,19 @@ public class AgentSpawnerPane extends VBox {
                               HBox card, Label detailLabel) {
     }
 
+    /**
+     * What reading one agent file found, before any of the UI for it is built.
+     *
+     * @param speciesColor {@code null} if the agent couldn't be read
+     */
+    private record LoadedAgentFile(File file, String name, @Nullable AgentData data, @Nullable String problem,
+                                   @Nullable Color speciesColor) {
+    }
+
     private final Environment environment;
     private final List<SavedAgent> savedAgents = new ArrayList<>();
+    /** Goes up with every refresh, so one that finishes after a newer one has started can tell, and is dropped. */
+    private int latestRefreshNumber = 0;
     private final VBox cardsBox = new VBox(8);
     private final Label countLabel = new Label();
 
@@ -160,14 +173,37 @@ public class AgentSpawnerPane extends VBox {
 
     /**
      * Rereads the agents folder. Call this whenever the library is shown.
+     * <p>
+     * Reading the files and working out each agent's species color are the slow parts, so they happen on a
+     * background thread, and the cards appear once they're done. That keeps opening the library from freezing the game.
+     * </p>
      */
     public void refresh() {
+        int refreshNumber = ++latestRefreshNumber;
+        cardsBox.getChildren().clear();
+        savedAgents.clear();
+        Label loadingLabel = new Label("Loading saved agents...");
+        loadingLabel.getStyleClass().add("caption-label");
+        cardsBox.getChildren().add(loadingLabel);
+        showDetailsFor(null);
+
+        CompletableFuture.supplyAsync(AgentSpawnerPane::loadAgentFiles)
+                .whenCompleteAsync((loadedAgentFiles, error) -> {
+                    // A newer refresh started while this one was loading, so its results are the ones to show
+                    if (refreshNumber != latestRefreshNumber) return;
+                    showLoadedAgents((error == null) ? loadedAgentFiles : List.of(), error);
+                }, Platform::runLater);
+    }
+
+    private void showLoadedAgents(@NotNull List<LoadedAgentFile> loadedAgentFiles, @Nullable Throwable error) {
         cardsBox.getChildren().clear();
         savedAgents.clear();
 
-        File[] agentFiles = AGENT_DIRECTORY.listFiles((_, fileName) -> fileName.endsWith(AGENT_EXTENSION));
-        if (agentFiles == null || agentFiles.length == 0) {
-            Label emptyLabel = new Label("No saved agents yet. Select an agent in the world and press Save Agent.");
+        if (loadedAgentFiles.isEmpty()) {
+            String message = (error != null)
+                    ? "Could not read the agents folder: " + MainMenuPane.describeError(error)
+                    : "No saved agents yet. Select an agent in the world and press Save Agent.";
+            Label emptyLabel = new Label(message);
             emptyLabel.getStyleClass().add("caption-label");
             emptyLabel.setWrapText(true);
             cardsBox.getChildren().add(emptyLabel);
@@ -176,14 +212,13 @@ public class AgentSpawnerPane extends VBox {
             showDetailsFor(null);
             return;
         }
-        Arrays.sort(agentFiles);
 
         boolean selectedStillExists = false;
-        for (File agentFile : agentFiles) {
-            SavedAgent savedAgent = buildSavedAgent(agentFile);
+        for (LoadedAgentFile loadedAgentFile : loadedAgentFiles) {
+            SavedAgent savedAgent = buildSavedAgent(loadedAgentFile);
             savedAgents.add(savedAgent);
             cardsBox.getChildren().add(savedAgent.card());
-            if (agentFile.equals(selectedFile)) selectedStillExists = true;
+            if (loadedAgentFile.file().equals(selectedFile)) selectedStillExists = true;
         }
         countLabel.setText(savedAgents.size() + " saved");
 
@@ -192,12 +227,18 @@ public class AgentSpawnerPane extends VBox {
         renderDetails();
     }
 
-
-    /*
-     * Cards:
+    /**
+     * Runs on a background thread, so it must not touch the UI.
      */
+    private static @NotNull List<LoadedAgentFile> loadAgentFiles() {
+        File[] agentFiles = AGENT_DIRECTORY.listFiles((_, fileName) -> fileName.endsWith(AGENT_EXTENSION));
+        if (agentFiles == null) return List.of();
+        Arrays.sort(agentFiles);
+        // Each file is read on its own, so they are read in parallel. The list stays in file name order.
+        return Arrays.stream(agentFiles).parallel().map(AgentSpawnerPane::loadAgentFile).toList();
+    }
 
-    private @NotNull SavedAgent buildSavedAgent(@NotNull File agentFile) {
+    private static @NotNull LoadedAgentFile loadAgentFile(@NotNull File agentFile) {
         String agentName = agentFile.getName().substring(0, agentFile.getName().length() - AGENT_EXTENSION.length());
 
         AgentData data = null;
@@ -214,7 +255,22 @@ public class AgentSpawnerPane extends VBox {
             problem = "Could not read this agent: " + exception.getMessage();
         }
 
-        WritableImage thumbnail = renderThumbnail(data);
+        Color speciesColor = (data != null) ? SpeciesColorMapper.getBaseSpeciesColor(data.extractGenome()) : null;
+        return new LoadedAgentFile(agentFile, agentName, data, problem, speciesColor);
+    }
+
+
+    /*
+     * Cards:
+     */
+
+    private @NotNull SavedAgent buildSavedAgent(@NotNull LoadedAgentFile loadedAgentFile) {
+        File agentFile = loadedAgentFile.file();
+        String agentName = loadedAgentFile.name();
+        AgentData data = loadedAgentFile.data();
+        String problem = loadedAgentFile.problem();
+
+        WritableImage thumbnail = renderThumbnail(data, loadedAgentFile.speciesColor());
         ImageView thumbnailView = new ImageView(thumbnail);
         thumbnailView.setFitWidth(THUMBNAIL_WIDTH);
         thumbnailView.setFitHeight(THUMBNAIL_HEIGHT);
@@ -283,8 +339,10 @@ public class AgentSpawnerPane extends VBox {
      * Draws the agent the way it looks when it is fully healthy and fully fed: its full size, and the species color
      * at full brightness. (An agent's saved color is its color at the moment it was saved, which is dimmed when
      * it was low on energy, so that color isn't used here.)
+     *
+     * @param speciesColor The agent's species color, worked out ahead of time since that is slow. {@code null} if it couldn't be read.
      */
-    private @NotNull WritableImage renderThumbnail(@Nullable AgentData data) {
+    private @NotNull WritableImage renderThumbnail(@Nullable AgentData data, @Nullable Color speciesColor) {
         Canvas canvas = new Canvas(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         GraphicsContext gc = canvas.getGraphicsContext2D();
         gc.setFill(Color.web("#1e1e1e"));
@@ -293,13 +351,12 @@ public class AgentSpawnerPane extends VBox {
         double centerX = THUMBNAIL_WIDTH / 2.0;
         double centerY = THUMBNAIL_HEIGHT / 2.0;
 
-        if (data == null) {
+        if (data == null || speciesColor == null) {
             gc.setStroke(Color.web("#a55"));
             gc.setLineWidth(2);
             gc.strokeLine(centerX - 10, centerY - 10, centerX + 10, centerY + 10);
             gc.strokeLine(centerX - 10, centerY + 10, centerX + 10, centerY - 10);
         } else {
-            Color speciesColor = SpeciesColorMapper.getBaseSpeciesColor(data.extractGenome());
             Color fullBrightnessColor = Color.hsb(speciesColor.getHue(), speciesColor.getSaturation(), 1.0);
             double radius = Math.clamp(data.size() * THUMBNAIL_SIZE_SCALE, 3.0, THUMBNAIL_MAX_RADIUS);
 
