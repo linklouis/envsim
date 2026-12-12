@@ -126,11 +126,11 @@
 - [ ] Do the stats calculations happen in the sim thread? (Probably shouldn't)
 - [ ] Adding a new chart is kinda hard
 - [ ] We already iterate through every agent, why not just do the stats tracking there? Wouldn't that be faster than 2 loops? (Unless we move to a new thread)
-- [ ] % y-axis labels can get over 100%, even when the content doesn't.
+- [X] % y-axis labels can get over 100%, even when the content doesn't.
 - [ ] No matter how gently & slowly the difficulty starts to ramp up, it looks like huge spikes cuz we scale the y-axis on the population chart. Add a minimum y-axis zoom/stretch so it looks slower (Doesn't actually change anything, but should make the user feel better about it)
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
 - [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART (Eh maybe not actually)
-- [ ] Remember the user's choice of what graphs to have the log setting turned on
+- [X] Remember the user's choice of what graphs to have the log setting turned on
 - [X] Add average food preference spread
 - [ ] Larger dropdowns for stat categories that hold multiple charts
 - [ ] Collapsing one chart should allow the other one on its row to expand

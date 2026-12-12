@@ -27,6 +27,8 @@ public final class AppSettings {
     private static final String UNIT_SYSTEM_KEY = "unitSystem";
     private static final String DIFFICULTY_CONTROL_MODE_KEY = "difficultyControlMode";
     private static final String MAX_FRAMES_PER_SECOND_KEY = "maxFramesPerSecond";
+    /** Each stats chart's Log setting is saved under this, followed by the chart's name. */
+    private static final String LOGARITHMIC_CHART_KEY_PREFIX = "logarithmicChart.";
 
     /**
      * The frame rate limits the settings offer. JavaFX only draws 60 frames per second, and a limiter can only skip
@@ -89,6 +91,30 @@ public final class AppSettings {
         properties.setProperty(DIFFICULTY_CONTROL_MODE_KEY, difficultyControlMode.name());
 
         storeProperties(properties);
+    }
+
+    /**
+     * @param chartName     The chart's name. It must stay the same between launches for the choice to be remembered.
+     * @param defaultChoice What to use if the player has never switched this chart
+     * @return Whether the player last left this stats chart's left axis on a logarithmic scale
+     */
+    public static boolean isChartLogarithmic(@NotNull String chartName, boolean defaultChoice) {
+        String savedChoice = loadProperties().getProperty(LOGARITHMIC_CHART_KEY_PREFIX + chartName);
+        return (savedChoice != null) ? Boolean.parseBoolean(savedChoice.trim()) : defaultChoice;
+    }
+
+    /**
+     * Remembers whether a stats chart's left axis is logarithmic. If the file can't be written, the choice
+     * just isn't remembered, like the other settings that save themselves.
+     */
+    public static void setChartLogarithmic(@NotNull String chartName, boolean logarithmic) {
+        try {
+            Properties properties = loadProperties();
+            properties.setProperty(LOGARITHMIC_CHART_KEY_PREFIX + chartName, String.valueOf(logarithmic));
+            storeProperties(properties);
+        } catch (IOException exception) {
+            exception.printStackTrace();
+        }
     }
 
     public static @NotNull ObjectProperty<UnitSystem> unitSystemProperty() {

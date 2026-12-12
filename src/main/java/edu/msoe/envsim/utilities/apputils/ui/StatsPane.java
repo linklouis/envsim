@@ -430,6 +430,10 @@ public class StatsPane extends StackPane {
      */
 
     private static @NotNull CollapsibleSection createChartSection(@NotNull String title, @NotNull TimeSeriesChart chart) {
+        // The section's title doubles as the chart's name in the settings file, so the Log choice is remembered between launches
+        chart.setLogarithmic(AppSettings.isChartLogarithmic(title, chart.isLogarithmic()));
+        chart.setOnLogarithmicToggled(logarithmic -> AppSettings.setChartLogarithmic(title, logarithmic));
+
         CollapsibleSection section = new CollapsibleSection(title, true, chart);
         section.setMaxWidth(Double.MAX_VALUE);
         return section;

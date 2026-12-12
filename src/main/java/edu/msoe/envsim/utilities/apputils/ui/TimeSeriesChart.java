@@ -15,6 +15,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.function.Consumer;
 
 /**
  * A line chart of one or more values over time, drawn to fit the space it is given.
@@ -138,6 +139,8 @@ public class TimeSeriesChart extends Region {
     private double[][] seriesValues;
     private double hoverMouseX = Double.NaN;
     private boolean logarithmicPrimaryAxis;
+    /** Told when the player presses the Log button, so the choice can be remembered. */
+    private @Nullable Consumer<Boolean> onLogarithmicToggled = null;
 
     /**
      * Makes a chart whose left axis starts out linear.
@@ -175,9 +178,8 @@ public class TimeSeriesChart extends Region {
         logarithmicButton.setFocusTraversable(false);
         logarithmicButton.setStyle("-fx-font-size: 10px; -fx-padding: 1 7;");
         logarithmicButton.setOnAction(_ -> {
-            logarithmicPrimaryAxis = !logarithmicPrimaryAxis;
-            updateLogarithmicButton();
-            redraw();
+            setLogarithmic(!logarithmicPrimaryAxis);
+            if (onLogarithmicToggled != null) onLogarithmicToggled.accept(logarithmicPrimaryAxis);
         });
         logarithmicButton.layoutXProperty().bind(
                 widthProperty().subtract(logarithmicButton.widthProperty()).subtract(LOGARITHMIC_BUTTON_MARGIN));
@@ -222,6 +224,27 @@ public class TimeSeriesChart extends Region {
     private void updateLogarithmicButton() {
         logarithmicButton.getStyleClass().removeAll("sim-button", "selected-button");
         logarithmicButton.getStyleClass().add(logarithmicPrimaryAxis ? "selected-button" : "sim-button");
+    }
+
+    public boolean isLogarithmic() {
+        return logarithmicPrimaryAxis;
+    }
+
+    /**
+     * Switches the left axis between linear and logarithmic, as if the Log button had been pressed,
+     * except that the {@link #setOnLogarithmicToggled} listener isn't told, since the player didn't press it.
+     */
+    public void setLogarithmic(boolean logarithmic) {
+        logarithmicPrimaryAxis = logarithmic;
+        updateLogarithmicButton();
+        redraw();
+    }
+
+    /**
+     * @param onLogarithmicToggled Called with the new setting whenever the player presses the Log button
+     */
+    public void setOnLogarithmicToggled(@Nullable Consumer<Boolean> onLogarithmicToggled) {
+        this.onLogarithmicToggled = onLogarithmicToggled;
     }
 
 
