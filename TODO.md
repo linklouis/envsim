@@ -80,7 +80,8 @@
     - Could allow like having certain foods spawn more NEAR water, which would be super cool
 - [ ] Add memory?
 - [X] Have poison food actually take health?
-- [ ] Maximizing the window should reset the camera
+- [X] Maximizing the window should reset the camera
+  - [ ] Should maybe actually just keep it at the same zoom it was before, but adjust it to be relative to the new display size?
 - [ ] Should probably add better error handling in some spots
 - [X] !! **Only allow agents to eat or attack when facing the other?**
 - [X] Keyboard shortcut for resetting the camera?
@@ -88,8 +89,8 @@
 - [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
 - [X] !! **Is difficulty saved in save files?**
 - [X] Hitting crtl+S should save the game
-  - [ ] This works, but when you hit "back" from the save menu, it takes you to the main menu, which is counterintuitive. It should just take you straight back to the game.
-  - [ ] Gives no success confirmation
+  - [X] This works, but when you hit "back" from the save menu, it takes you to the main menu, which is counterintuitive. It should just take you straight back to the game.
+  - [X] Gives no success confirmation
 - [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 - [X] !! *Make it so that vision radius can't go below the size of the agent*
 - [ ] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food

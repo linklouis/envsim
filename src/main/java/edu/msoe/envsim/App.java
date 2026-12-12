@@ -137,6 +137,12 @@ public class App extends Application {
 
         setupKeyboardInputs(scene, environment);
         setupClickAwayClose(scene, controlPanel, inspectorPane);
+
+        // The view was fit to the old window size, so fit it to the new one, unless the camera is following an agent.
+        // Run later, so the window has its new size by the time the camera is fit to it.
+        stage.maximizedProperty().addListener((_, _, _) -> Platform.runLater(() -> {
+            if (!environment.isFollowingSelected()) environment.resetCamera(stage.getWidth());
+        }));
     }
 
     /**
