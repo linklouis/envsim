@@ -36,11 +36,6 @@ import java.util.concurrent.CompletableFuture;
 public class App extends Application {
     private static final int INITIAL_AGENT_COUNT = 12000;
     private static final int INITIAL_FOOD_COUNT = 9000;
-    /**
-     * How much habitat weight a tile needs to count as holding a full share of the starting food.
-     * 2 is a grass tile, which grows carrots and raspberries, so a world of grass gets all of {@link #INITIAL_FOOD_COUNT}.
-     */
-    private static final double FULL_FOOD_TILE_HABITAT_WEIGHT = 2.0;
     /** Ctrl on Windows and Linux, Cmd on Mac. */
     private static final KeyCombination QUICK_SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
 
@@ -172,7 +167,7 @@ public class App extends Application {
                 double worldAreaRatio = worldSize.x() * worldSize.y() / defaultWorldArea;
                 int initialAgentCount = Math.max(1, (int) Math.round(INITIAL_AGENT_COUNT * worldAreaRatio));
                 // Poor ground starts with less food, so an all-desert world isn't handed a feast
-                double foodGrowingCapacity = environment.calculateFoodGrowingCapacityShare(FULL_FOOD_TILE_HABITAT_WEIGHT);
+                double foodGrowingCapacity = environment.calculateFoodGrowingCapacityShare(Environment.FULL_FOOD_TILE_HABITAT_WEIGHT);
                 int initialFoodCount = Math.max(1, (int) Math.round(INITIAL_FOOD_COUNT * worldAreaRatio * foodGrowingCapacity));
 
                 for (int agentIndex = 0; agentIndex < initialAgentCount; agentIndex++) {

@@ -42,6 +42,21 @@ public class Environment extends Canvas {
      * The number of screen pixels per terrain pixel on each axis.
      */
     public static final int TERRAIN_RESOLUTION_RATIO = 20;
+    /**
+     * How much habitat weight a tile needs to count as holding a full share of food.
+     * 2 is a grass tile, which grows carrots and raspberries, so a world of grass gets all of App's INITIAL_FOOD_COUNT.
+     */
+    public static final double FULL_FOOD_TILE_HABITAT_WEIGHT = 2.0;
+    /**
+     * A world can hold at most one plant for every this many tiles that can fully grow food.
+     * At any world size, that is about one and a half times the food a new game starts with.
+     */
+    private static final double TILES_PER_PLANT_AT_MOST = 400;
+    /**
+     * How many new plants grow each tick in an empty world with fresh soil, as a share of the most food the world can hold.
+     * Growth slows as the world fills up and as the soil gets used up, so an empty world gets most of the way full in a few thousand ticks.
+     */
+    private static final double NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM = 0.0005;
 
     /**
      * How far out the camera can zoom, as a share of the zoom that fits the whole world in the window.
@@ -63,7 +78,7 @@ public class Environment extends Canvas {
     private static double averageSize = 0;
 
     /**
-     * Food and any other entity that never moves. Rebuilt only when something is added.
+     * Food and any other entity that never moves. Rebuilt only when something is added or removed.
      * Entities here must never grow beyond the radius they were registered with.
      * Like the other fields that depend on the world's size, this isn't final, since {@link #resizeWorld} replaces it.
      */
@@ -93,7 +108,18 @@ public class Environment extends Canvas {
     private final Queue<AgentData> pendingAgentSpawns = new ConcurrentLinkedQueue<>();
     private final Queue<MobileEntity> mobileEntitiesToRemove = new ConcurrentLinkedQueue<>();
 
-    private final List<StationaryEntity> stationaryEntities = new ArrayList<>();
+    /** Drawn from on the JavaFX thread, so changes are made in bulk, once per tick (see {@link #flushPendingStationaryEntities}). */
+    private final List<StationaryEntity> stationaryEntities = new CopyOnWriteArrayList<>();
+    /** Food planted since the last flush. Only touched while holding {@link #pauseLock}. */
+    private final List<StationaryEntity> pendingStationaryEntities = new ArrayList<>();
+    /** Food eaten down to nothing this tick. Removed in one go by {@link #removeEatenFood}. */
+    private final Queue<StationaryEntity> stationaryEntitiesToRemove = new ConcurrentLinkedQueue<>();
+    /** The most food this world can hold. See {@link #updateFoodLimits}. */
+    private int maximumFoodCount = 0;
+    /** How much room food had to grow when the soil was fresh, which the soil is compared with to see how good it is now. */
+    private double freshSoilSpawnWeight = 0;
+    /** Plants that are due to grow but don't add up to a whole one yet. */
+    private double plantsOwed = 0;
 
     /** Keeps the history the stats screen draws. Fed by the simulation thread, read by the JavaFX thread. */
     private final StatsRecorder statsRecorder = new StatsRecorder();
@@ -564,7 +590,9 @@ public class Environment extends Canvas {
     private void populateNewWorld(@NotNull Runnable populateWorld) {
         fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
         terrainEditedSinceFertilityUpdate = false;
+        updateFoodLimits();   // Before anything is planted, so the soil it measures is fresh
         populateWorld.run();
+        flushPendingStationaryEntities();
         flushPendingMobileEntities();
         statsRecorder.startNewHistory(currentTick, mobileEntities);
         difficultyController.startNewEpisode(currentTick);
@@ -579,6 +607,9 @@ public class Environment extends Canvas {
         numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
         mobileEntitiesToRemove.clear();
         stationaryEntities.clear();
+        pendingStationaryEntities.clear();
+        stationaryEntitiesToRemove.clear();
+        plantsOwed = 0;
         staticGridDirty = true;
 //        agentGridCurrent = false;
 
@@ -686,6 +717,7 @@ public class Environment extends Canvas {
 
             GameSnapshot.FertilityState fertility = snapshot.fertility();
             fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
+            updateFoodLimits();   // Before the saved soil is put back, so the soil it measures is fresh
             if (fertility.soilFertility() != null) fertilityMap.restoreSoilFertility(fertility.soilFertility());
             terrainEditedSinceFertilityUpdate = false;   // The fertility map was just built from this terrain
 
@@ -698,6 +730,7 @@ public class Environment extends Canvas {
                 Agent.restore(agentState, this);
             }
 
+            flushPendingStationaryEntities();
             flushPendingMobileEntities();
             statsRecorder.continueHistory(snapshot.stats(), currentTick, mobileEntities);
             difficultyController.startNewEpisode(currentTick);
@@ -712,6 +745,7 @@ public class Environment extends Canvas {
         synchronized (pauseLock) {
             if (terrainEditedSinceFertilityUpdate) {
                 fertilityMap.updateTerrain(terrainLookup);
+                updateFoodLimits();
                 terrainEditedSinceFertilityUpdate = false;
             }
         }
@@ -910,7 +944,9 @@ public class Environment extends Canvas {
             decideMs   = decideMs   * 0.99 + (t2 - t1) / 1e6 * 0.01;
             stepMs = stepMs * 0.99 + (t3 - t2) / 1e6 * 0.01;
 
+            removeEatenFood();
             fertilityMap.update(currentTick);
+            growNewFood();
 
             // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
             difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
@@ -1208,6 +1244,68 @@ public class Environment extends Canvas {
     }
 
     /**
+     * Grows new plants at a rate set by how good the soil is right now, slowing down as the world fills up,
+     * and never going past {@link #maximumFoodCount}. Callers must hold {@link #pauseLock}.
+     */
+    private void growNewFood() {
+        if (maximumFoodCount <= 0 || freshSoilSpawnWeight <= 0) return;
+
+        double soilQuality = fertilityMap.getTotalSpawnWeight() / freshSoilSpawnWeight;
+        double roomLeft = Math.max(0, 1.0 - (double) stationaryEntities.size() / maximumFoodCount);
+        plantsOwed += maximumFoodCount * NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM * soilQuality * roomLeft;
+
+        while (plantsOwed >= 1 && stationaryEntities.size() + pendingStationaryEntities.size() < maximumFoodCount) {
+            plantsOwed--;
+            if (!plantFoodWhereItGrows()) {
+                plantsOwed = 0;   // Nothing can grow anywhere right now
+                break;
+            }
+        }
+        flushPendingStationaryEntities();
+    }
+
+    /**
+     * Takes out every plant that was eaten down to nothing this tick, all at once, and frees up their tiles.
+     * Callers must hold {@link #pauseLock}.
+     */
+    private void removeEatenFood() {
+        if (stationaryEntitiesToRemove.isEmpty()) return;
+
+        Set<StationaryEntity> eatenFood = new HashSet<>();
+        StationaryEntity eatenPlant;
+        while ((eatenPlant = stationaryEntitiesToRemove.poll()) != null) {
+            eatenFood.add(eatenPlant);
+            fertilityMap.onFoodRemoved(eatenPlant.getPosition());
+        }
+        stationaryEntities.removeAll(eatenFood);
+        staticGridDirty = true;
+    }
+
+    /**
+     * Adds every plant planted since the last flush in one go, since each change to {@link #stationaryEntities} copies it.
+     * Callers must hold {@link #pauseLock}.
+     */
+    private void flushPendingStationaryEntities() {
+        if (pendingStationaryEntities.isEmpty()) return;
+
+        stationaryEntities.addAll(pendingStationaryEntities);
+        pendingStationaryEntities.clear();
+        staticGridDirty = true;
+    }
+
+    /**
+     * Works out the most food this world can hold, and how much room food has to grow on fresh soil.
+     * Call whenever the soil starts over or the terrain changes. It looks at every tile, so it isn't cheap.
+     * After a terrain edit the soil isn't fresh anymore, so the soil as it is then becomes the new reference.
+     */
+    private void updateFoodLimits() {
+        int tileCount = getTerrainWidth() * getTerrainHeight();
+        double growingCapacityShare = fertilityMap.calculateGrowingCapacityShare(FULL_FOOD_TILE_HABITAT_WEIGHT);
+        maximumFoodCount = (int) Math.round(tileCount * growingCapacityShare / TILES_PER_PLANT_AT_MOST);
+        freshSoilSpawnWeight = fertilityMap.getTotalSpawnWeight();
+    }
+
+    /**
      * @return How much of this world can grow food, from 0 to 1. See {@link FertilityMap#calculateGrowingCapacityShare}.
      *         Only meaningful once a world has been started, so it can be used while populating a new one.
      */
@@ -1246,10 +1344,9 @@ public class Environment extends Canvas {
             pendingMobileEntities.add(mEntity);
             statsRecorder.recordBirth();
         } else if (entity instanceof StationaryEntity sEntity) {
-            stationaryEntities.add(sEntity);
+            pendingStationaryEntities.add(sEntity);
             entity.onRegistered();
             if (sEntity instanceof Food) fertilityMap.registerExistingFood(sEntity.getPosition());
-            staticGridDirty = true;
         }
     }
 
@@ -1259,8 +1356,8 @@ public class Environment extends Canvas {
             if (mEntity instanceof Agent agent) {
                 statsRecorder.recordDeath(agent.getAgeInTicks());
             }
-        } else {
-            throw new RuntimeException("Cannot remove entity of type " + entity.getClass().getName() + ". Must inherit from MobileEntity.");
+        } else if (entity instanceof StationaryEntity sEntity) {
+            stationaryEntitiesToRemove.add(sEntity);
         }
     }
 

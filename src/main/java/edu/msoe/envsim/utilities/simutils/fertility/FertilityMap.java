@@ -525,4 +525,16 @@ public final class FertilityMap {
     public int getHeightInTiles() {
         return heightInTiles;
     }
+
+    /**
+     * @return How much room every food type has to grow right now, added up. Goes down as the soil is used up and as
+     *         tiles fill with plants, and back up as the soil regrows and new hotspots appear.
+     */
+    public double getTotalSpawnWeight() {
+        double totalWeight = 0;
+        for (WeightedTileSampler sampler : spawnSamplerByFoodType) {
+            totalWeight += sampler.getTotalWeight();
+        }
+        return totalWeight;
+    }
 }

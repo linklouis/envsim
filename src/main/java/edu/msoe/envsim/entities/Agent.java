@@ -576,6 +576,8 @@ public class Agent extends MobileEntity {
             System.out.println(getRadius());
             throw e;
         }
+        // A plant that's eaten down to nothing dies, and new ones grow wherever the soil is good (see Environment#growNewFood)
+        if (food.getRadius() <= 0) environment.removeEntity(food);
 
         if (energyGained > 0) {
             energy += energyGained;
