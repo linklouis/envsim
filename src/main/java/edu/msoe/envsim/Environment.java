@@ -41,7 +41,11 @@ public class Environment extends Canvas {
      */
     public static final int TERRAIN_RESOLUTION_RATIO = 20;
 
-    private static final double MIN_ZOOM = 0.03;
+    /**
+     * How far out the camera can zoom, as a share of the zoom that fits the whole world in the window.
+     * 0.5 lets the world shrink to half the window, and no further, whatever size it is.
+     */
+    private static final double MIN_ZOOM_AS_SHARE_OF_WORLD_FIT = 0.5;
     private static final double MAX_ZOOM = 8.0;
     /** Going to an agent zooms in at least this far, so the agent is actually visible when you arrive. */
     private static final double GO_TO_AGENT_MIN_SCALE = 0.1;
@@ -329,7 +333,7 @@ public class Environment extends Canvas {
         // Zooming controls
         setOnScroll(e -> {
             double rawZoomFactor = e.getDeltaY() > 0 ? 1.05 : 1 / 1.05;
-            double newScale = Math.clamp(scale * rawZoomFactor, MIN_ZOOM, MAX_ZOOM);
+            double newScale = Math.clamp(scale * rawZoomFactor, calculateMinimumZoom(), MAX_ZOOM);
             double actualZoomFactor = newScale / scale;
 
             double mouseX = e.getX();
@@ -1305,9 +1309,18 @@ public class Environment extends Canvas {
      * The camera then keeps following the agent until {@link #stopFollowing()} is called or the camera is moved by hand.
      */
     public void goToAgent(@NotNull Agent agent) {
-        scale = Math.clamp(Math.max(scale, GO_TO_AGENT_MIN_SCALE), MIN_ZOOM, MAX_ZOOM);
+        scale = Math.clamp(Math.max(scale, GO_TO_AGENT_MIN_SCALE), calculateMinimumZoom(), MAX_ZOOM);
         centerCameraOn(agent);
         followingSelected = true;
+    }
+
+    /**
+     * @return The furthest out the camera can zoom. It depends on the world's size, so any world can be seen whole,
+     * but not shrunk to a speck in the middle of the window.
+     */
+    private double calculateMinimumZoom() {
+        double zoomThatFitsWorld = Math.min(getWidth() / worldWidth, getHeight() / worldHeight);
+        return Math.min(zoomThatFitsWorld * MIN_ZOOM_AS_SHARE_OF_WORLD_FIT, MAX_ZOOM);
     }
 
     /**
