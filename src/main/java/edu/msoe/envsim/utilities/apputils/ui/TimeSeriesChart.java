@@ -103,6 +103,8 @@ public class TimeSeriesChart extends Region {
      * The grid lines land on multiples of these (times a power of ten), so the axis labels are round numbers.
      */
     private static final double[] NICE_STEP_FACTORS = {1, 2, 2.5, 5, 10};
+    /** The top of a percentage axis, unless its values really do go past it. */
+    private static final double FULL_PERCENT = 100;
 
     private static final double LINE_WIDTH = 1.75;
     private static final double DASH_LENGTH = 5;
@@ -279,10 +281,12 @@ public class TimeSeriesChart extends Region {
 
         double firstTick = ticks[0];
         double lastTick = ticks[ticks.length - 1];
-        Axis primaryAxis = logarithmicPrimaryAxis
+        Axis primaryAxis = capPercentageAxis(logarithmicPrimaryAxis
                 ? createLogarithmicAxis(minimumPositiveValueOnAxis(false), maximumValueOnAxis(false))
-                : createAxis(maximumValueOnAxis(false), MAX_GRID_DIVISIONS);
-        Axis secondaryAxis = hasSecondaryAxis ? createAxisWithDivisions(maximumValueOnAxis(true), primaryAxis.divisions()) : null;
+                : createAxis(maximumValueOnAxis(false), MAX_GRID_DIVISIONS), false);
+        Axis secondaryAxis = hasSecondaryAxis
+                ? capPercentageAxis(createAxisWithDivisions(maximumValueOnAxis(true), primaryAxis.divisions()), true)
+                : null;
 
         drawGridAndLabels(gc, plotArea, primaryAxis, secondaryAxis, firstTick, lastTick);
         for (int seriesIndex = 0; seriesIndex < seriesStyles.size(); seriesIndex++) {
@@ -568,6 +572,23 @@ public class TimeSeriesChart extends Region {
         double safeMaximumValue = (maximumValue > 0) ? maximumValue : 1;
         double step = smallestNiceStepCovering(safeMaximumValue, divisions);
         return new Axis(0, step * divisions, divisions, false);
+    }
+
+    /**
+     * Rounding the top of an axis up to a round number can take a percentage axis past 100%, even though none of
+     * its values get there. This puts the top back at 100% when that happens. It keeps the number of divisions,
+     * so the grid lines still line up with the other axis.
+     */
+    private @NotNull Axis capPercentageAxis(@NotNull Axis axis, boolean secondaryAxis) {
+        boolean isPercentageAxis = commonUnitSuffix(secondaryAxis).equals("%");
+        if (!isPercentageAxis || axis.maximum() <= FULL_PERCENT) return axis;
+        // The tiny allowance keeps rounding errors in values like 100.0000001% from counting as really being over
+        if (maximumValueOnAxis(secondaryAxis) > FULL_PERCENT * (1 + 1e-9)) return axis;
+
+        if (axis.logarithmic()) {
+            return createLogarithmicAxis(minimumPositiveValueOnAxis(secondaryAxis), FULL_PERCENT);
+        }
+        return new Axis(0, FULL_PERCENT, axis.divisions(), false);
     }
 
     /**
