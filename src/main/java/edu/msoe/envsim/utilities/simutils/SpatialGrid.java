@@ -229,7 +229,7 @@ public final class SpatialGrid {
                     Entity other = entities[i];
                     if (other != self && self.isColliding(other) && collisionRequirement.test(self, other)) {
                         out.add(other);
-                        onCollision.accept(other);
+                        onCollision.accept(other); // Caches the genome comparison in the parallel thread, rather than sequential
                     }
                 }
             }

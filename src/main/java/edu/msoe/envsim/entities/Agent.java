@@ -247,7 +247,7 @@ public class Agent extends MobileEntity {
     // CACHES
     private TerrainType cachedTerrain;
     private final RayCaster rayCaster;
-    private final Map<Long, Double> genomeComparisonCache = new HashMap<>();
+//    private final Map<Long, Double> genomeComparisonCache = new HashMap<>();
     private final long[] genomeComparisonIds = new long[256];     // ids start at 1, so 0 = empty
     private final boolean[] genomeComparisonValues = new boolean[256];
     private final float[] inputBuffer = new float[NUM_INPUTS];
@@ -391,15 +391,15 @@ public class Agent extends MobileEntity {
         return Math.sqrt(Math.max(0.0, squaredDistance) / g1.length);
     }
 
-    private double getGenomeComparisonOld(@NotNull Agent other) {
-        Double cached = genomeComparisonCache.get(other.id);
-        if (cached != null) return cached;
-
-        double comparison = compareGenome(other);
-        genomeComparisonCache.put(other.id, comparison);
-
-        return comparison;
-    }
+//    private double getGenomeComparisonOld(@NotNull Agent other) {
+//        Double cached = genomeComparisonCache.get(other.id);
+//        if (cached != null) return cached;
+//
+//        double comparison = compareGenome(other);
+//        genomeComparisonCache.put(other.id, comparison);
+//
+//        return comparison;
+//    }
 
 //    private double getGenomeComparison(@NotNull Agent other) {
 //        int slot = (int) (other.id & 255);
@@ -488,7 +488,7 @@ public class Agent extends MobileEntity {
             }
         }
 
-        if (agentInteractionsThisTick > 0 && desiresPredation()) {
+        if (agentInteractionsThisTick == 0 && desiresPredation()) {
             energy -= FALSE_PREDATION_PUNISHMENT_FACTOR * getRadius();
         }
 
@@ -850,7 +850,7 @@ public class Agent extends MobileEntity {
     }
 
     private boolean wouldThisEnergyCostKillMe(double cost) {
-        return calculateEffectiveEnergyCost(cost) >= energy;
+        return Math.abs(calculateEffectiveEnergyCost(cost)) >= energy;
     }
 
     private double calculateEffectiveEnergyCost(double cost) {

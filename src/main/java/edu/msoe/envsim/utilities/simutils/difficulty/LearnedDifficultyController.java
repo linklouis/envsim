@@ -361,7 +361,7 @@ public final class LearnedDifficultyController {
         double sizeRelevance = 1.0 - Agent.getDifficulty();
         double sizeQuality = SIZE_PENALTY_WEIGHT * sizeRelevance * Math.min(sizeError * sizeError, MAXIMUM_SIZE_ERROR_SQUARED);
 
-        return populationQuality + speciesQuality + sizeQuality;
+        return populationQuality + speciesQuality - sizeQuality;
     }
 
     /**
