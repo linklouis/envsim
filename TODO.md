@@ -97,6 +97,7 @@
 - [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 - [X] !! *Make it so that vision radius can't go below the size of the agent*
 - [X] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
+- [ ] !! Food cap should be per cell, not global? (Lots of food in one spot means food can't grow other places)
 
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**

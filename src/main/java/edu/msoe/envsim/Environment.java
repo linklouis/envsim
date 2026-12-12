@@ -19,6 +19,7 @@ import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
+import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.paint.Color;
@@ -57,6 +58,18 @@ public class Environment extends Canvas {
      * Growth slows as the world fills up and as the soil gets used up, so an empty world gets most of the way full in a few thousand ticks.
      */
     private static final double NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM = 0.0005;
+
+    /* Fertility overlay, drawn over the terrain in debug mode */
+    /** The overlay is worked out again every this many ticks. It looks at every tile, so not every tick. */
+    private static final int FERTILITY_OVERLAY_UPDATE_INTERVAL_TICKS = 200;
+    /** Soil this close to its normal level isn't tinted at all, so only real hotspots and grazed patches stand out. */
+    private static final double FERTILITY_OVERLAY_DEAD_ZONE = 0.05;
+    /** A hotspot this many baselines above normal gets the strongest tint. */
+    private static final double FERTILITY_OVERLAY_FULL_HOTSPOT = 2.0;
+    /** The most opaque the tint gets, from 0 to 1, so the terrain still shows through. */
+    private static final double FERTILITY_OVERLAY_MAX_OPACITY = 0.6;
+    private static final int HOTSPOT_TINT_RGB = 0x3CFF5A;
+    private static final int DEPLETED_TINT_RGB = 0xFF4040;
 
     /**
      * How far out the camera can zoom, as a share of the zoom that fits the whole world in the window.
@@ -120,6 +133,22 @@ public class Environment extends Canvas {
     private double freshSoilSpawnWeight = 0;
     /** Plants that are due to grow but don't add up to a whole one yet. */
     private double plantsOwed = 0;
+    /** How good the soil was at the last growth step, compared with fresh soil. Shown in the telemetry. */
+    private volatile double latestSoilQuality = Double.NaN;
+
+    /**
+     * One ARGB color per tile, row by row, showing how far each tile's soil is from its normal level.
+     * Written by the simulation thread (see {@link #updateFertilityOverlayPixels}), drawn by the JavaFX thread.
+     * {@code null} until debug mode has been on during a game.
+     */
+    private volatile int @Nullable [] fertilityOverlayPixels = null;
+    private volatile int fertilityOverlayWidthInTiles = 0;
+    private volatile int fertilityOverlayHeightInTiles = 0;
+    /** Goes up every time the pixels are rewritten, so the JavaFX thread only copies them into the image when they've changed. */
+    private volatile int fertilityOverlayVersion = 0;
+    /** Only touched by the JavaFX thread. */
+    private @Nullable WritableImage fertilityOverlayImage = null;
+    private int fertilityOverlayVersionDrawn = -1;
 
     /** Keeps the history the stats screen draws. Fed by the simulation thread, read by the JavaFX thread. */
     private final StatsRecorder statsRecorder = new StatsRecorder();
@@ -140,7 +169,8 @@ public class Environment extends Canvas {
         return (census != null) ? census.sample().largestSpeciesShare() : Double.NaN;
     };
 
-    private boolean debugMode;
+    /** Volatile, since the simulation thread checks it to know whether to keep the fertility overlay up to date. */
+    private volatile boolean debugMode;
 
     private final GraphicsContext gc;
     private final Clock simClock;
@@ -594,7 +624,7 @@ public class Environment extends Canvas {
         populateWorld.run();
         flushPendingStationaryEntities();
         flushPendingMobileEntities();
-        statsRecorder.startNewHistory(currentTick, mobileEntities);
+        statsRecorder.startNewHistory(currentTick, mobileEntities, stationaryEntities.size());
         difficultyController.startNewEpisode(currentTick);
     }
 
@@ -610,6 +640,8 @@ public class Environment extends Canvas {
         pendingStationaryEntities.clear();
         stationaryEntitiesToRemove.clear();
         plantsOwed = 0;
+        latestSoilQuality = Double.NaN;
+        fertilityOverlayPixels = null;   // It was for the old world, and may not even be the right size
         staticGridDirty = true;
 //        agentGridCurrent = false;
 
@@ -732,7 +764,7 @@ public class Environment extends Canvas {
 
             flushPendingStationaryEntities();
             flushPendingMobileEntities();
-            statsRecorder.continueHistory(snapshot.stats(), currentTick, mobileEntities);
+            statsRecorder.continueHistory(snapshot.stats(), currentTick, mobileEntities, stationaryEntities.size());
             difficultyController.startNewEpisode(currentTick);
         }
         resetCanvas();
@@ -795,6 +827,10 @@ public class Environment extends Canvas {
         // 4. Draw terrain
         gc.setImageSmoothing(false); // Keeps pixel art/grid lines crisp when scaled up
         gc.drawImage(terrainCacheImage, 0, 0, worldWidth, worldHeight);
+
+        if (debugMode) {
+            drawFertilityOverlay();
+        }
 
         // 5. Draw grid lines overlay
         if (debugMode) {
@@ -915,7 +951,7 @@ public class Environment extends Canvas {
 
             // Everything dead has just been removed and every newborn added, so this is when the population is easiest to count.
             // Counted as part of the list time.
-            statsRecorder.recordSampleIfDue(currentTick, mobileEntities);
+            statsRecorder.recordSampleIfDue(currentTick, mobileEntities, stationaryEntities.size());
             long t1 = System.nanoTime();
 
             mobileEntities.parallelStream().forEach(MobileEntity::getDecision);
@@ -954,6 +990,10 @@ public class Environment extends Canvas {
             // Also inside the lock, so loading or starting a game can't happen between these and the step above
             if (!difficultyController.isControllingDifficulty()) {
                 Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
+            }
+
+            if (debugMode && currentTick % FERTILITY_OVERLAY_UPDATE_INTERVAL_TICKS == 0) {
+                updateFertilityOverlayPixels();
             }
             currentTick++;
         }
@@ -1252,6 +1292,7 @@ public class Environment extends Canvas {
         if (maximumFoodCount <= 0 || freshSoilSpawnWeight <= 0) return;
 
         double soilQuality = fertilityMap.getTotalSpawnWeight() / freshSoilSpawnWeight;
+        latestSoilQuality = soilQuality;
         double roomLeft = Math.max(0, 1.0 - (double) stationaryEntities.size() / maximumFoodCount);
         plantsOwed += maximumFoodCount * NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM * soilQuality * roomLeft;
 
@@ -1455,6 +1496,82 @@ public class Environment extends Canvas {
 
     public void setDebugMode(boolean debugMode) {
         this.debugMode = debugMode;
+        // A running simulation fills in the overlay on its own within a moment. A paused one never would, so it's
+        // filled in here. The simulation thread is waiting while paused, so taking its lock doesn't hold anything up.
+        if (debugMode && !simRunning) {
+            synchronized (pauseLock) {
+                updateFertilityOverlayPixels();
+            }
+            resetCanvas();
+        }
+    }
+
+    /**
+     * Colors every tile by how far its soil is from its normal level: green for hotspots, red for grazed-out soil,
+     * and nothing for soil that is about normal. Callers must hold {@link #pauseLock}, since the fertility map isn't thread safe.
+     */
+    private void updateFertilityOverlayPixels() {
+        int widthInTiles = fertilityMap.getWidthInTiles();
+        int heightInTiles = fertilityMap.getHeightInTiles();
+        if (widthInTiles <= 0 || heightInTiles <= 0) return;   // No world has been started yet
+
+        int[] pixels = fertilityOverlayPixels;
+        if (pixels == null || pixels.length != widthInTiles * heightInTiles) {
+            pixels = new int[widthInTiles * heightInTiles];
+        }
+        for (int tileY = 0; tileY < heightInTiles; tileY++) {
+            int rowStart = tileY * widthInTiles;
+            for (int tileX = 0; tileX < widthInTiles; tileX++) {
+                pixels[rowStart + tileX] = calculateFertilityOverlayColor(fertilityMap.getRelativeFertility(tileX, tileY));
+            }
+        }
+
+        fertilityOverlayWidthInTiles = widthInTiles;
+        fertilityOverlayHeightInTiles = heightInTiles;
+        fertilityOverlayPixels = pixels;
+        fertilityOverlayVersion++;
+    }
+
+    /**
+     * @param relativeFertility The tile's soil compared with its normal level, see {@link FertilityMap#getRelativeFertility}
+     * @return The ARGB color to tint the tile with
+     */
+    private static int calculateFertilityOverlayColor(double relativeFertility) {
+        double distanceFromNormal = relativeFertility - 1;
+        if (Math.abs(distanceFromNormal) < FERTILITY_OVERLAY_DEAD_ZONE) return 0;   // Fully transparent
+
+        boolean isHotspot = distanceFromNormal > 0;
+        // Used-up soil can only fall to 0, one baseline below normal, so it reaches the strongest tint there
+        double tintStrength = isHotspot
+                ? Math.min(distanceFromNormal / FERTILITY_OVERLAY_FULL_HOTSPOT, 1.0)
+                : Math.min(-distanceFromNormal, 1.0);
+        int alpha = (int) Math.round(tintStrength * FERTILITY_OVERLAY_MAX_OPACITY * 255);
+        return (alpha << 24) | (isHotspot ? HOTSPOT_TINT_RGB : DEPLETED_TINT_RGB);
+    }
+
+    /**
+     * Draws the fertility overlay over the terrain, copying the newest colors into its image first if they've changed.
+     * Must be called on the JavaFX thread, with the camera transform already set.
+     */
+    private void drawFertilityOverlay() {
+        int[] pixels = fertilityOverlayPixels;
+        int widthInTiles = fertilityOverlayWidthInTiles;
+        int heightInTiles = fertilityOverlayHeightInTiles;
+        // The simulation thread may be partway through switching to a new size, so skip this frame if they disagree
+        if (pixels == null || pixels.length != widthInTiles * heightInTiles) return;
+
+        int version = fertilityOverlayVersion;
+        if (fertilityOverlayImage == null || fertilityOverlayImage.getWidth() != widthInTiles
+                || fertilityOverlayImage.getHeight() != heightInTiles) {
+            fertilityOverlayImage = new WritableImage(widthInTiles, heightInTiles);
+            fertilityOverlayVersionDrawn = -1;
+        }
+        if (version != fertilityOverlayVersionDrawn) {
+            fertilityOverlayImage.getPixelWriter().setPixels(0, 0, widthInTiles, heightInTiles,
+                    PixelFormat.getIntArgbInstance(), pixels, 0, widthInTiles);
+            fertilityOverlayVersionDrawn = version;
+        }
+        gc.drawImage(fertilityOverlayImage, 0, 0, worldWidth, worldHeight);
     }
 
     public void setBrushSize(int brushRadius) {
@@ -1585,5 +1702,26 @@ public class Environment extends Canvas {
 
     public static double getAverageSize() {
         return averageSize;
+    }
+
+    /**
+     * @return How many plants there are right now
+     */
+    public int getFoodCount() {
+        return stationaryEntities.size();
+    }
+
+    /**
+     * @return The most plants this world can hold, see {@link #updateFoodLimits}
+     */
+    public int getMaximumFoodCount() {
+        return maximumFoodCount;
+    }
+
+    /**
+     * @return How good the soil is right now compared with fresh soil, where 1 is as good, or {@code NaN} before any food has grown
+     */
+    public double getSoilQuality() {
+        return latestSoilQuality;
     }
 }

@@ -29,6 +29,7 @@ import java.io.IOException;
  * @param averageAge            The average age, in ticks, of the living agents
  * @param speciesCount          How many species the agents belong to (estimated from a sample of the agents)
  * @param largestSpeciesShare   The portion of agents in the biggest species, from 0 to 1
+ * @param foodCount             How many plants there were. {@code NaN} for samples from saves made before it was recorded.
  */
 public record StatsSample(int tick, int windowTicks, double population, double difficulty, double sizeDifficulty,
                           int birthCount, int deathCount, int predationCount, long totalAgeAtDeath,
@@ -36,7 +37,7 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                           double oldestAge, double averageAge,
                           double speciesCount, double largestSpeciesShare, double averageSize,
                           double averageVisionRadius, double averageFOV, double averageFoodPrefConcentration,
-                          double averageAttack, double averageDefense) {
+                          double averageAttack, double averageDefense, double foodCount) {
     /**
      * Rates are shown per this many ticks, since per single tick they would all be tiny fractions.
      */
@@ -71,6 +72,13 @@ public record StatsSample(int tick, int windowTicks, double population, double d
      */
     public double averageLifespanAtDeath() {
         return (deathCount > 0) ? (double) totalAgeAtDeath / deathCount : Double.NaN;
+    }
+
+    /**
+     * @return How many plants there were for each living agent, or {@code NaN} if there were no agents or the plants weren't counted
+     */
+    public double foodPerAgent() {
+        return (population > 0) ? foodCount / population : Double.NaN;
     }
 
     private double perThousandTicks(double count) {
@@ -112,12 +120,23 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 weightedAverage(averageFOV, later.averageFOV, earlierWeight, laterWeight),
                 weightedAverage(averageFoodPrefConcentration, later.averageFoodPrefConcentration, earlierWeight, laterWeight),
                 weightedAverage(averageAttack, later.averageAttack, earlierWeight, laterWeight),
-                weightedAverage(averageDefense, later.averageDefense, earlierWeight, laterWeight)
+                weightedAverage(averageDefense, later.averageDefense, earlierWeight, laterWeight),
+                weightedAverageOfKnownValues(foodCount, later.foodCount, earlierWeight, laterWeight)
         );
     }
 
     private static double weightedAverage(double earlierValue, double laterValue, double earlierWeight, double laterWeight) {
         return (earlierValue * earlierWeight + laterValue * laterWeight) / (earlierWeight + laterWeight);
+    }
+
+    /**
+     * Like {@link #weightedAverage}, except that a value that wasn't recorded ({@code NaN}) is left out instead of making
+     * the result {@code NaN} too. Needed where a loaded save's old samples, which lack the value, meet new ones that have it.
+     */
+    private static double weightedAverageOfKnownValues(double earlierValue, double laterValue, double earlierWeight, double laterWeight) {
+        if (Double.isNaN(earlierValue)) return laterValue;
+        if (Double.isNaN(laterValue)) return earlierValue;
+        return weightedAverage(earlierValue, laterValue, earlierWeight, laterWeight);
     }
 
     public void writeTo(@NotNull DataOutputStream out) throws IOException {
@@ -143,12 +162,23 @@ public record StatsSample(int tick, int windowTicks, double population, double d
         out.writeDouble(averageFoodPrefConcentration);
         out.writeDouble(averageAttack);
         out.writeDouble(averageDefense);
+        out.writeDouble(foodCount);
+    }
+
+    /**
+     * Reads one sample written by {@link #writeTo(DataOutputStream)} in the current layout.
+     */
+    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in) throws IOException {
+        return readFrom(in, true);
     }
 
     /**
      * Reads one sample written by {@link #writeTo(DataOutputStream)}.
+     *
+     * @param hasFoodCount Whether the sample was written with its food count, which saves from before it was recorded weren't.
+     *                     Samples without one get {@code NaN}, which the charts leave a gap for.
      */
-    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in) throws IOException {
+    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in, boolean hasFoodCount) throws IOException {
         return new StatsSample(
                 in.readInt(),
                 in.readInt(),
@@ -171,7 +201,8 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 in.readDouble(),
                 in.readDouble(),
                 in.readDouble(),
-                in.readDouble()
+                in.readDouble(),
+                hasFoodCount ? in.readDouble() : Double.NaN
         );
     }
 }

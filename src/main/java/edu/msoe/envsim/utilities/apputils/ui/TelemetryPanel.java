@@ -41,6 +41,12 @@ public class TelemetryPanel extends HBox {
                         createMetric("AI Quality", environment.getDifficultyController()::getRecentQuality, "%,.3f")
                 ),
                 createSeparator(),
+                createGroup("FOOD",
+                        createMetric("Plants", environment::getFoodCount, "%,d"),
+                        createMetric("Max", environment::getMaximumFoodCount, "%,d"),
+                        createMetric("Soil", environment::getSoilQuality, "%,.3f")
+                ),
+                createSeparator(),
                 createGroup("PERFORMANCE (MS)",
                         createMetric("List", environment::getListMs, "%,.2f"),
                         createMetric("Decide", environment::getDecideMs, "%,.2f"),

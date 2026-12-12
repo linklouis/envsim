@@ -60,6 +60,7 @@ public class StatsPane extends StackPane {
     private static final Color OLDEST_AGE_COLOR = Color.web("#ebcb8b");
     private static final Color AVERAGE_AGE_COLOR = Color.web("#88c0d0");
     private static final Color AGE_AT_DEATH_COLOR = Color.web("#bf616a");
+    private static final Color FOOD_COLOR = Color.web("#8fbf6a");
 
     private final StackPane gamePane;
     private final StatsRecorder statsRecorder;
@@ -83,6 +84,7 @@ public class StatsPane extends StackPane {
     private final TimeSeriesChart predationChart;
     private final TimeSeriesChart diversityChart;
     private final TimeSeriesChart ageChart;
+    private final TimeSeriesChart foodChart;
 
     private final Timeline refreshTimeline;
     /**
@@ -235,6 +237,9 @@ public class StatsPane extends StackPane {
         diversityChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Species", SPECIES_COLOR, false),
                 new SeriesStyle("Largest species' share", LARGEST_SPECIES_COLOR, true, "%")), true);
+        foodChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("Plants", FOOD_COLOR, false),
+                new SeriesStyle("Population", POPULATION_COLOR, true)));
 
         List<CollapsibleSection> chartSections = List.of(
                 createChartSection("POPULATION", populationChart),
@@ -247,7 +252,8 @@ public class StatsPane extends StackPane {
                 createChartSection("AGES (TICKS)", ageChart),
                 createChartSection("BIRTHS AND DEATHS (PER 1,000 TICKS)", birthsAndDeathsChart),
                 createChartSection("PREDATIONS (PER 1,000 TICKS)", predationChart),
-                createChartSection("GENETIC DIVERSITY", diversityChart));
+                createChartSection("GENETIC DIVERSITY", diversityChart),
+                createChartSection("FOOD", foodChart));
 
         GridPane chartGrid = new GridPane();
         chartGrid.setHgap(12);
@@ -410,6 +416,7 @@ public class StatsPane extends StackPane {
                 extract(samples, StatsSample::oldestAge),
                 extract(samples, StatsSample::averageAge),
                 extract(samples, StatsSample::averageLifespanAtDeath));
+        foodChart.setData(ticks, extract(samples, StatsSample::foodCount), population);
     }
 
     private static double @NotNull [] extract(@NotNull List<StatsSample> samples, @NotNull ToDoubleFunction<StatsSample> valueGetter) {

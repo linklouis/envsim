@@ -101,21 +101,21 @@ public class StatsRecorder {
      * Throws away the old history and starts a new one with a sample of the world as it is right now.
      * Meant for a world that has just been populated, so the births counted while populating it are discarded.
      */
-    public void startNewHistory(int tick, @NotNull Collection<MobileEntity> mobileEntities) {
+    public void startNewHistory(int tick, @NotNull Collection<MobileEntity> mobileEntities, int foodCount) {
         samples.clear();
         sampleIntervalTicks = INITIAL_SAMPLE_INTERVAL_TICKS;
         resetCounters();
         lastSampleTick = tick;
-        recordSample(tick, mobileEntities);
+        recordSample(tick, mobileEntities, foodCount);
     }
 
     /**
      * Replaces the history with one that was saved, and carries on from the world as it is right now.
      * Meant for a world that has just been loaded. A history with no samples (such as from an old save) starts fresh.
      */
-    public void continueHistory(@NotNull StatsHistory history, int tick, @NotNull Collection<MobileEntity> mobileEntities) {
+    public void continueHistory(@NotNull StatsHistory history, int tick, @NotNull Collection<MobileEntity> mobileEntities, int foodCount) {
         if (history.samples().isEmpty()) {
-            startNewHistory(tick, mobileEntities);
+            startNewHistory(tick, mobileEntities, foodCount);
             return;
         }
 
@@ -125,20 +125,20 @@ public class StatsRecorder {
         resetCounters();
         // The counts from before the save weren't kept, so the next window starts now instead of at the last sample
         lastSampleTick = tick;
-        recordSample(tick, mobileEntities);
+        recordSample(tick, mobileEntities, foodCount);
     }
 
     /**
      * Takes a sample if it has been long enough since the last one. Cheap to call every tick.
      * Call it when every entity in {@code mobileEntities} is alive and every newborn is in it.
      */
-    public void recordSampleIfDue(int tick, @NotNull Collection<MobileEntity> mobileEntities) {
+    public void recordSampleIfDue(int tick, @NotNull Collection<MobileEntity> mobileEntities, int foodCount) {
         if (tick - lastSampleTick >= sampleIntervalTicks) {
-            recordSample(tick, mobileEntities);
+            recordSample(tick, mobileEntities, foodCount);
         }
     }
 
-    private void recordSample(int tick, @NotNull Collection<MobileEntity> mobileEntities) {
+    private void recordSample(int tick, @NotNull Collection<MobileEntity> mobileEntities, int foodCount) {
         PopulationScan scan = scanPopulation(mobileEntities);
         SpeciesCensus speciesCensus = takeSpeciesCensus();
 
@@ -153,7 +153,7 @@ public class StatsRecorder {
                 scan.oldestAge(), scan.averageAge(),
                 speciesCensus.speciesCount(), speciesCensus.largestSpeciesShare(),
                 scan.averageRadius(), scan.averageVisionRadius(), scan.averageFOV(), scan.averageFoodPrefConcentration(),
-                scan.averageAttack(), scan.averageDefense());
+                scan.averageAttack(), scan.averageDefense(), foodCount);
 
         samples.add(sample);
         lastSampleTick = tick;
