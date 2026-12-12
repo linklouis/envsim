@@ -154,4 +154,4 @@
 - [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change (only happened once?)
 - [X] Brain not using all the inputs?
 - [ ] The default environments should be recreated each time so they match the current screen size
-- [ ] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff
+- [X] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff

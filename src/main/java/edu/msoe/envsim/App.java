@@ -1,13 +1,7 @@
 package edu.msoe.envsim;
 
 import edu.msoe.envsim.entities.Agent;
-import edu.msoe.envsim.utilities.apputils.ui.AgentInspectorPane;
-import edu.msoe.envsim.utilities.apputils.ui.ControlPanel;
-import edu.msoe.envsim.utilities.apputils.ui.MainMenuPane;
-import edu.msoe.envsim.utilities.apputils.ui.StatsPane;
-import edu.msoe.envsim.utilities.apputils.ui.TerrainEditorPane;
-import edu.msoe.envsim.utilities.apputils.ui.TelemetryPanel;
-import edu.msoe.envsim.utilities.apputils.ui.ToastLabel;
+import edu.msoe.envsim.utilities.apputils.ui.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.other.Vector;
@@ -72,6 +66,9 @@ public class App extends Application {
     /** Confirms things that have no window of their own, such as a quick save. */
     private ToastLabel toastLabel;
 
+    /** Covers everything while a new world is being created. */
+    private LoadingPane loadingPane;
+
     /** The area of the world the app starts with, which the initial agent and food counts are meant for. */
     private double defaultWorldArea;
 
@@ -96,6 +93,7 @@ public class App extends Application {
         StackPane.setAlignment(environment, Pos.TOP_LEFT);
         toastLabel = new ToastLabel();
         gamePane.getChildren().addAll(environment, controlPanel, inspectorPane, toastLabel);
+        loadingPane = new LoadingPane(gamePane);
 
         // The world is only populated once the player starts a new game. Until then the menu covers everything.
         mainMenuPane = new MainMenuPane(gamePane, environment, new MainMenuPane.Actions() {
@@ -163,10 +161,12 @@ public class App extends Application {
 
     /**
      * Replaces the current world with a fresh one on the given terrain and starts the simulation.
+     * The agents and food are created in the background behind a loading screen, so the window doesn't freeze.
      */
     private void startNewGame(@NotNull File terrainFile) {
+        CompletableFuture<Void> worldCreation;
         try {
-            environment.startNewWorld(terrainFile, () -> {
+            worldCreation = environment.startNewWorldInBackground(terrainFile, () -> {
                 // The starting counts are for the default world, so a bigger or smaller world gets proportionally more or fewer
                 Vector worldSize = environment.getSize();
                 double worldAreaRatio = worldSize.x() * worldSize.y() / defaultWorldArea;
@@ -189,12 +189,24 @@ public class App extends Application {
             return;
         }
 
-        gameStarted = true;
-        currentSaveFile = null;
-        controlPanel.setOpen(false);
-        mainMenuPane.close();
-        environment.resetCamera(environment.getWidth());
-        environment.startSimulation();
+        loadingPane.show("Creating the world...");
+        worldCreation.whenCompleteAsync((_, error) -> {
+            loadingPane.hide();
+            if (error != null) {
+                // The old world was already cleared away by then, so there is nothing to resume
+                gameStarted = false;
+                showErrorPopup("Could Not Start Game", "Something went wrong while creating the world.",
+                        MainMenuPane.describeError(error));
+                return;
+            }
+
+            gameStarted = true;
+            currentSaveFile = null;
+            controlPanel.setOpen(false);
+            mainMenuPane.close();
+            environment.resetCamera(environment.getWidth());
+            environment.startSimulation();
+        }, Platform::runLater);
     }
 
     /**
@@ -324,6 +336,12 @@ public class App extends Application {
 
     private void setupKeyboardInputs(@NotNull Scene scene, Environment environment) {
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            // Nothing can be used while a world is being created
+            if (loadingPane.isShowing()) {
+                event.consume();
+                return;
+            }
+
             // The Environment Manager covers the world, so only Escape (which closes it) does anything while it is open
             if (controlPanel.isEnvironmentManagerShowing()) {
                 if (event.getCode() == KeyCode.ESCAPE) {

@@ -16,6 +16,7 @@ import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController
 import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
 import edu.msoe.envsim.utilities.simutils.fertility.TerrainLookup;
 import javafx.animation.AnimationTimer;
+import javafx.application.Platform;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.image.PixelWriter;
@@ -26,6 +27,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
@@ -501,14 +503,59 @@ public class Environment extends Canvas {
         synchronized (pauseLock) {
             applyTerrain(terrain);
             clearWorld();
-            fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
-            terrainEditedSinceFertilityUpdate = false;
-            populateWorld.run();
-            flushPendingMobileEntities();
-            statsRecorder.startNewHistory(currentTick, mobileEntities);
-            difficultyController.startNewEpisode(currentTick);
+            populateNewWorld(populateWorld);
         }
         resetCanvas();
+    }
+
+    /**
+     * Does the same as {@link #startNewWorld}, except that only the terrain is changed straight away. Creating the
+     * agents and food, which is the slow part, happens on a background thread, so the window keeps responding (and
+     * can show a loading screen) in the meantime. Does not start the simulation; call {@link #startSimulation()}
+     * once the returned future completes.
+     * <p>
+     * Must be called on the JavaFX thread. The world isn't drawn again until the future completes, since drawing
+     * reads the entity lists while they are being filled in.
+     * </p>
+     *
+     * @return Completes on the JavaFX thread once the world is ready, or fails if {@code populateWorld} threw
+     * @throws IOException if the terrain file can't be read, in which case the current game is left untouched
+     */
+    public @NotNull CompletableFuture<Void> startNewWorldInBackground(@NotNull File terrainFile,
+                                                                      @NotNull Runnable populateWorld) throws IOException {
+        // Read in full before anything changes, so a bad file leaves the current game untouched
+        TerrainGrid terrain = TerrainGrid.load(terrainFile);
+        pauseStateless();
+        graphicsTimer.stop();
+        synchronized (pauseLock) {
+            applyTerrain(terrain);
+            clearWorld();
+        }
+        resetCanvas();
+
+        return CompletableFuture
+                .runAsync(() -> {
+                    synchronized (pauseLock) {
+                        populateNewWorld(populateWorld);
+                    }
+                })
+                .whenCompleteAsync((_, _) -> {
+                    resetCanvas();
+                    graphicsTimer.start();
+                }, Platform::runLater);
+    }
+
+    /**
+     * Gives a freshly cleared world new soil, runs {@code populateWorld} to create its agents and food, and starts
+     * the stats and the difficulty controller over. Callers must hold {@link #pauseLock}.
+     */
+    private void populateNewWorld(@NotNull Runnable populateWorld) {
+        fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
+        terrainEditedSinceFertilityUpdate = false;
+        populateWorld.run();
+        flushPendingMobileEntities();
+        statsRecorder.startNewHistory(currentTick, mobileEntities);
+        difficultyController.startNewEpisode(currentTick);
     }
 
     /**
