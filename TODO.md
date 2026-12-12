@@ -44,7 +44,7 @@
 - [X] Typing in a save name, then hitting enter should save it.
 - [ ] The background could be the default terrain
 - [X] Want to be able to have special characters in the save names
-- [ ] save deletion
+- [X] save deletion
 
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic

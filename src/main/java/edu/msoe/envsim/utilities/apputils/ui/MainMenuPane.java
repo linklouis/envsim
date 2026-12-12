@@ -33,6 +33,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -86,6 +87,9 @@ public class MainMenuPane extends StackPane {
 
         /** Shows a short message over the game, for things that have no window of their own to report in. */
         void showMessage(@NotNull String message);
+
+        /** Called after {@code saveFile} has been deleted, so nothing keeps writing to it. */
+        void onSaveDeleted(@NotNull File saveFile);
 
         void quit();
     }
@@ -158,6 +162,7 @@ public class MainMenuPane extends StackPane {
     private final Label loadStatusLabel = new Label();
     private final Button loadBackButton;
     private final Button confirmLoadButton;
+    private final Button deleteSaveButton;
 
     private boolean gameInProgress = false;
     private boolean simulationWasRunning = false;
@@ -253,9 +258,12 @@ public class MainMenuPane extends StackPane {
         loadBackButton = createSmallButton("Back", this::showHomePage);
         confirmLoadButton = createSmallButton("Load", this::loadSelectedGame);
         markAsPrimary(confirmLoadButton);
+        deleteSaveButton = createSmallButton("Delete", this::deleteSelectedSave);
+        deleteSaveButton.getStyleClass().remove("sim-button");
+        deleteSaveButton.getStyleClass().add("danger-button");
 
         loadPage = createDialogPage(loadTitleLabel, loadPromptLabel, createScrollPane(loadList.container),
-                loadStatusLabel, createButtonRow(loadBackButton, confirmLoadButton));
+                loadStatusLabel, createButtonRow(loadBackButton, deleteSaveButton, confirmLoadButton));
 
         // ---- Settings page ----
         Label settingsTitleLabel = createPageTitle("Settings");
@@ -690,7 +698,45 @@ public class MainMenuPane extends StackPane {
     }
 
     private void updateLoadButtonState() {
-        confirmLoadButton.setDisable(busy || loadList.getSelectedFile() == null);
+        boolean nothingSelected = (loadList.getSelectedFile() == null);
+        confirmLoadButton.setDisable(busy || nothingSelected);
+        deleteSaveButton.setDisable(busy || nothingSelected);
+    }
+
+    private void deleteSelectedSave() {
+        File saveFile = loadList.getSelectedFile();
+        if (busy || saveFile == null) return;
+
+        String saveName = displayNameOf(saveFile);
+        if (!confirmDeletion(saveName)) return;
+
+        try {
+            Files.deleteIfExists(saveFile.toPath());
+        } catch (IOException exception) {
+            showStatus(loadStatusLabel, "Could not delete '" + saveName + "': " + exception.getMessage(), true);
+            return;
+        }
+
+        actions.onSaveDeleted(saveFile);
+        loadList.select(null);
+        loadList.refresh();
+        updateLoadButtonState();
+        showStatus(loadStatusLabel, "Deleted '" + saveName + "'", false);
+    }
+
+    private boolean confirmDeletion(@NotNull String saveName) {
+        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
+        alert.setTitle("Delete Save");
+        alert.setHeaderText("Delete '" + saveName + "'?");
+
+        Label contentLabel = new Label("This permanently deletes the saved game. It can't be undone.");
+        contentLabel.setWrapText(true);
+        contentLabel.setMaxWidth(380);
+        alert.getDialogPane().setContent(contentLabel);
+        alert.getDialogPane().setPrefWidth(450);
+
+        Optional<ButtonType> result = alert.showAndWait();
+        return result.isPresent() && result.get() == ButtonType.OK;
     }
 
     private void loadSelectedGame() {

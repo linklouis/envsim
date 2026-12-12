@@ -120,6 +120,12 @@ public class App extends Application {
             }
 
             @Override
+            public void onSaveDeleted(@NotNull File saveFile) {
+                // Otherwise the next quick save would quietly write the deleted save back
+                if (saveFile.equals(currentSaveFile)) currentSaveFile = null;
+            }
+
+            @Override
             public void quit() {
                 App.this.quit();
             }
