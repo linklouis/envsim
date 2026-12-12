@@ -13,7 +13,9 @@
 - [X] **Have the "Follow" button actually follow**
 - [X] Make it more clear when the agent you have selected dies
   - Could use some work
-- [ ] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
+- [X] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
+  - [ ] Maybe add an arrow for the selected turn too?
+  - [ ] Maybe add a subtle indicator to show the max wander
 - [X] You can follow a dead agent (this is actually fine)
 - [ ] "Go to most recent descendant" button for dead agents
 - [X] Add bite cooldown

@@ -1133,6 +1133,22 @@ public class Agent extends MobileEntity {
         return currentTurnRate;
     }
 
+    /**
+     * @return Which way the agent is facing, in radians, measured the same way as {@link Vector#angle()}
+     */
+    public double getHeadingAngle() {
+        return direction.angle();
+    }
+
+    /**
+     * @return Which way and how hard the agent's random wander is pulling it right now, from -1 (as hard as it can
+     * to one side) to 1 (as hard as it can to the other). Positive turns the same way as a positive turn in
+     * {@link #move}. Only used for display.
+     */
+    public double getWanderPull() {
+        return currentWanderOffset / MAX_WANDER_ANGLE;
+    }
+
     public static double getSizeDifficulty() {
         return sizeDifficultyFactor;
     }

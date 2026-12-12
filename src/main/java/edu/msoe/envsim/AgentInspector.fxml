@@ -11,6 +11,7 @@
 <?import javafx.scene.layout.HBox?>
 <?import javafx.scene.layout.VBox?>
 <?import edu.msoe.envsim.utilities.apputils.ui.FoodRadarChart?>
+<?import edu.msoe.envsim.utilities.apputils.ui.HeadingCompass?>
 
 <fx:root type="javafx.scene.layout.VBox" spacing="8" stylesheets="@style.css" styleClass="panel"
          style="-fx-background-color: rgba(30, 30, 30, 0.9); -fx-background-radius: 8; -fx-border-color: #555; -fx-border-radius: 8;"
@@ -97,6 +98,18 @@
                         <Label text="Random Turn Requested:" styleClass="caption-label" GridPane.rowIndex="4" GridPane.columnIndex="0"/>
                         <Label fx:id="jitterLabel" styleClass="value-label" GridPane.rowIndex="4" GridPane.columnIndex="1"/>
                     </GridPane>
+
+                    <!-- Drawn by AgentInspectorPane: the solid arrow is the heading, the dashed one the wander's pull -->
+                    <HBox alignment="CENTER_LEFT" spacing="10" style="-fx-padding: 4 0 0 0;">
+                        <HeadingCompass fx:id="headingCompass" width="96" height="96"/>
+                        <VBox alignment="CENTER_LEFT" spacing="3">
+                            <Label text="Heading (solid)" styleClass="caption-label" style="-fx-text-fill: #88c0d0;"/>
+                            <Label text="Wander pull (dashed)" styleClass="caption-label" style="-fx-text-fill: #ebcb8b;"/>
+                            <Label fx:id="wanderLabel" styleClass="value-label"/>
+                            <Label text="Faded when the brain is ignoring it" styleClass="caption-label" wrapText="true"
+                                   style="-fx-font-size: 10px; -fx-font-weight: normal;"/>
+                        </VBox>
+                    </HBox>
                 </VBox>
             </VBox>
 

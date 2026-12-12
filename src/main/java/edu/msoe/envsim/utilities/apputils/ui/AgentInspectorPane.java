@@ -40,6 +40,8 @@ public class AgentInspectorPane extends VBox {
     @FXML private Label actionLabel, jitterLabel, speedLabel, turnRateLabel, effortLabel, accelerationLabel;
     @FXML private Label maxSpeedLabel, turnSpeedLabel, visionLabel, regenLabel, swimSkillLabel;
     @FXML private Label attackLabel, defenseLabel, fovLabel;
+    @FXML private HeadingCompass headingCompass;
+    @FXML private Label wanderLabel;
     @FXML private FoodRadarChart foodRadarChart;
     @FXML private FlowPane foodLegendPane;
     /** One label per food type, in the order of the food types. Made in {@link #setupFoodLegend}. */
@@ -190,6 +192,8 @@ public class AgentInspectorPane extends VBox {
         turnRateLabel.setText(units.formatTurnRate(Math.abs(agent.getTurnRate())));
         effortLabel.setText(UnitSystem.formatNumber(agent.getMovementEffort()));
         jitterLabel.setText(UnitSystem.formatNumber(agent.getJitterRequested()));
+        headingCompass.draw(agent.getHeadingAngle(), agent.getWanderPull(), agent.getJitterRequested());
+        wanderLabel.setText(describeWanderPull(agent.getWanderPull()));
 
         // Attributes
         maxSpeedLabel.setText(UnitSystem.formatNumber(data.maxAcceleration()));
@@ -210,6 +214,16 @@ public class AgentInspectorPane extends VBox {
         foodRadarChart.draw(foodPreferences);
 
         setVisible(true);
+    }
+
+    /**
+     * @return Which way the wander is pulling, from the agent's point of view, such as "40% right"
+     */
+    private static @NotNull String describeWanderPull(double wanderPull) {
+        long percent = Math.round(Math.abs(wanderPull) * 100);
+        if (percent == 0) return "Straight ahead";
+        // A positive pull turns clockwise on screen, which is to the agent's right
+        return percent + "% " + (wanderPull > 0 ? "right" : "left");
     }
 
     @FXML
