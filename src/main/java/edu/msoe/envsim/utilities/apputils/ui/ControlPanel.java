@@ -30,6 +30,7 @@ import javafx.stage.Stage;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.util.EnumMap;
@@ -78,6 +79,8 @@ public class ControlPanel extends VBox {
     private final Label brushSizeLabel = new Label();
 
     private final Button libraryToggleButton;
+    /** The Environment Manager, or {@code null} if it hasn't been opened yet. */
+    private @Nullable EnvironmentManagerDialog environmentManagerDialog = null;
 
     /**
      * @param stage          The window, used to size the panels and to anchor file dialogs
@@ -475,8 +478,20 @@ public class ControlPanel extends VBox {
     }
 
     private void openEnvironmentManager() {
-        EnvironmentManagerDialog managerDialog = new EnvironmentManagerDialog(gamePane, environment);
-        gamePane.getChildren().add(managerDialog);
+        if (isEnvironmentManagerShowing()) return;
+        environmentManagerDialog = new EnvironmentManagerDialog(gamePane, environment);
+        gamePane.getChildren().add(environmentManagerDialog);
+    }
+
+    /**
+     * @return Whether the Environment Manager is open. It covers the world, so the game's hotkeys are off while it is.
+     */
+    public boolean isEnvironmentManagerShowing() {
+        return environmentManagerDialog != null && environmentManagerDialog.isShowing();
+    }
+
+    public void closeEnvironmentManager() {
+        if (environmentManagerDialog != null) environmentManagerDialog.close();
     }
 
     private static void showError(@NotNull String title, @NotNull String header, String message) {

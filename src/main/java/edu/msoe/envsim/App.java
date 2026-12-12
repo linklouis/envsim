@@ -300,6 +300,15 @@ public class App extends Application {
 
     private void setupKeyboardInputs(@NotNull Scene scene, Environment environment) {
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
+            // The Environment Manager covers the world, so only Escape (which closes it) does anything while it is open
+            if (controlPanel.isEnvironmentManagerShowing()) {
+                if (event.getCode() == KeyCode.ESCAPE) {
+                    controlPanel.closeEnvironmentManager();
+                    event.consume();
+                }
+                return;
+            }
+
             if (event.getCode() == KeyCode.ESCAPE) {
                 if (terrainEditorPane.isShowing()) {
                     terrainEditorPane.onEscapePressed();

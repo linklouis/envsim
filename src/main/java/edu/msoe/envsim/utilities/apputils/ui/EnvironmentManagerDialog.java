@@ -18,8 +18,10 @@ import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public class EnvironmentManagerDialog extends StackPane {
+    private final StackPane gamePane;
 
     public EnvironmentManagerDialog(@NotNull StackPane gamePane, @NotNull Environment environment) {
+        this.gamePane = gamePane;
         getStyleClass().add("dialog-backdrop");
         setAlignment(Pos.CENTER);
         setMaxWidth(Double.MAX_VALUE);
@@ -215,6 +217,14 @@ public class EnvironmentManagerDialog extends StackPane {
                 gamePane.getChildren().remove(this);
             }
         });
+    }
+
+    public boolean isShowing() {
+        return getParent() != null;
+    }
+
+    public void close() {
+        gamePane.getChildren().remove(this);
     }
 
     private void showErrorPopup(String titleText, String headerText, String contentText) {
