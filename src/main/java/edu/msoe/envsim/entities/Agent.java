@@ -489,7 +489,7 @@ public class Agent extends MobileEntity {
         }
 
         if (agentInteractionsThisTick == 0 && desiresPredation()) {
-            energy -= FALSE_PREDATION_PUNISHMENT_FACTOR * getRadius();
+            changeEnergy(-FALSE_PREDATION_PUNISHMENT_FACTOR * getRadius());
         }
 
 //        if (energy <= 0 || getRadius() <= 0) die();
@@ -624,6 +624,8 @@ public class Agent extends MobileEntity {
         }
 
         changeEnergy(selfCost);
+        // Paying for the attack can starve the attacker, and a dead agent can't win a fight
+        if (!alive) return;
 
         double selfHealth = this.getRadius() - otherAttack;
         double otherHealth = prey.getRadius() - selfAttack;
@@ -1164,6 +1166,7 @@ public class Agent extends MobileEntity {
     public static void resetDifficulty() {
         globalEnergyLossFactor = INITIAL_GELF;
         sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
+        lastOverflowIncreaseTick = -OVERFLOW_COOLDOWN_TICKS;
     }
 
     public static double getGlobalEnergyLossFactor() {

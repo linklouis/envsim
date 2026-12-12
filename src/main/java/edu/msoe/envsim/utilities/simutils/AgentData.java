@@ -42,7 +42,7 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         this(position, data.color(), data.energy(), data.maxAcceleration(),
                 data.turnSpeed(), data.size(), data.visionRadius(), data.healthRegenSpeed(),
                 data.swimSkill(), data.attack(), data.defense(), data.fieldOfView(),
-                data.foodPreference(), data.brain(), data.generation());
+                data.foodPreference(), data.brain().copy(), data.generation());
     }
 
     @Contract(" -> new")

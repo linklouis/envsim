@@ -89,6 +89,8 @@ public class Environment extends Canvas {
 
     private final List<MobileEntity> mobileEntities = new CopyOnWriteArrayList<>();
     private final Queue<MobileEntity> pendingMobileEntities = new ConcurrentLinkedQueue<>();
+    /** Agents spawned from the library while the simulation is running. The simulation thread builds them, see {@link #spawnSelectedAgent}. */
+    private final Queue<AgentData> pendingAgentSpawns = new ConcurrentLinkedQueue<>();
     private final Queue<MobileEntity> mobileEntitiesToRemove = new ConcurrentLinkedQueue<>();
 
     private final List<StationaryEntity> stationaryEntities = new ArrayList<>();
@@ -129,6 +131,8 @@ public class Environment extends Canvas {
     };
     private long minimumNanosPerFrame;
     private long lastFrameNanos = 0;
+
+    private PopulationTrendTracker numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
 
     /**
      * Synchronization anchor for the simulation thread.
@@ -354,12 +358,16 @@ public class Environment extends Canvas {
      */
     public void spawnSelectedAgent(@NotNull AgentData data, @NotNull Vector position) {
         AgentData spawnedData = new AgentData(data, position);
-        selectAgent(new Agent(spawnedData, this));
-        // While the simulation runs, its next step adds the new agent anyway. Adding it here would mean waiting for the
-        // simulation thread to let go of its lock, which it hardly ever does, and that froze the window.
-        if (!simRunning) {
-            flushPendingMobileEntities();
+        // An agent adds itself to the world before its constructor has finished, so while the simulation runs, building
+        // it here could let the simulation thread pick it up half built. Instead, the simulation thread builds it at the
+        // start of its next step. Building it here under the simulation's lock would mean waiting for the simulation
+        // thread to let go of its lock, which it hardly ever does, and that froze the window.
+        if (simRunning) {
+            pendingAgentSpawns.add(spawnedData);
+            return;
         }
+        selectAgent(new Agent(spawnedData, this));
+        flushPendingMobileEntities();
         resetCanvas();
     }
 
@@ -567,7 +575,8 @@ public class Environment extends Canvas {
      */
     private void clearWorld() {
         mobileEntities.clear();
-        pendingMobileEntities.clear();
+        pendingAgentSpawns.clear();
+        numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
         mobileEntitiesToRemove.clear();
         stationaryEntities.clear();
         staticGridDirty = true;
@@ -841,6 +850,12 @@ public class Environment extends Canvas {
                 staticGrid.rebuild(stationaryEntities);
             }
 
+            // Built here, so they are finished before the flush below adds them
+            AgentData agentToSpawn;
+            while ((agentToSpawn = pendingAgentSpawns.poll()) != null) {
+                selectAgent(new Agent(agentToSpawn, this));
+            }
+
             // Flush newly created entities into main list before iterating
             if (!pendingMobileEntities.isEmpty()) {
                 for (Entity entity : pendingMobileEntities) {
@@ -876,16 +891,19 @@ public class Environment extends Canvas {
             agentGrid.rebuild(mobileEntities);   // positions just changed; collision queries need the new ones
             mobileEntities.parallelStream().forEach(MobileEntity::findCollisions);
 
-            averageSize = 0;
+            double totalRadius = 0;
 
             numPredationsCounter = 0;
             for (MobileEntity e : mobileEntities) {
                 e.step();
-                averageSize += e.getRadius(); // TODO: SHOULD PROBABLY REPLACE WITH THE STAT TRACKING'S AVERAGE SIZE CALCULATION
+                totalRadius += e.getRadius(); // TODO: SHOULD PROBABLY REPLACE WITH THE STAT TRACKING'S AVERAGE SIZE CALCULATION
             }
             numPredations += numPredationsCounter;
 
-            averageSize /= mobileEntities.size();
+            // An empty world keeps the last average, since dividing by zero would leave the size difficulty NaN for good
+            if (!mobileEntities.isEmpty()) {
+                averageSize = totalRadius / mobileEntities.size();
+            }
 
             long t3 = System.nanoTime(); // TODO: Can probably get rid of the timing stuff
             listMs = listMs * 0.99 + (t1 - t0) / 1e6 * 0.01;   // moving averages
@@ -904,9 +922,6 @@ public class Environment extends Canvas {
 
         currentTick++;
     }
-
-    private final PopulationTrendTracker numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
-
 
     /**
      * Source: Google Gemini

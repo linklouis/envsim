@@ -247,6 +247,13 @@ public class NeuralNetwork implements Serializable {
         return new NeuralNetwork(layerSizes, weights);
     }
 
+    /**
+     * @return A network with the same weights, but its own working memory, so the two can make decisions at the same time
+     */
+    public @NotNull NeuralNetwork copy() {
+        return new NeuralNetwork(layerSizes, weights.clone());
+    }
+
 
     /*
      * Getters and Setters:
