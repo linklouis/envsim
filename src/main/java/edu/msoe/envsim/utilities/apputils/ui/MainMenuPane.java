@@ -84,6 +84,9 @@ public class MainMenuPane extends StackPane {
          */
         @NotNull CompletableFuture<Void> loadGame(@NotNull File saveFile);
 
+        /** Shows a short message over the game, for things that have no window of their own to report in. */
+        void showMessage(@NotNull String message);
+
         void quit();
     }
 
@@ -619,6 +622,11 @@ public class MainMenuPane extends StackPane {
             saveNameField.setText(saveName);
             saveList.refresh();
             saveList.select(saveFile);
+            // Opened with the quick save shortcut, so the player was in the middle of playing and wants to get back to it
+            if (savePageOpenedDirectly) {
+                resume();
+                actions.showMessage("Saved '" + saveName + "'");
+            }
         });
     }
 

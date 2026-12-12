@@ -115,6 +115,11 @@ public class App extends Application {
             }
 
             @Override
+            public void showMessage(@NotNull String message) {
+                toastLabel.show(message);
+            }
+
+            @Override
             public void quit() {
                 App.this.quit();
             }
