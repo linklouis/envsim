@@ -139,6 +139,7 @@
 - [ ] Maybe the difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
 - [ ] Make stats cards fill the available horizontal space?
 - [ ] Custom chart creation?
+- [ ] Add chart for the amount of food?
 
 
 ### Difficulty

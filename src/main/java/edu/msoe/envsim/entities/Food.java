@@ -58,13 +58,13 @@ public class Food extends StationaryEntity {
                 FoodHabitat.builder()
                         .growsOn(TerrainType.MARSH, 1.0)
                         .growsAlongWaterOn(TerrainType.STANDARD, 50.0) // A thin strip along the shore, so it needs a big weight to still be common
-                        .growsAlongWaterOn(TerrainType.DESERT, 20.0)
+                        .growsAlongWaterOn(TerrainType.DESERT, 15.0)
                         .withWaterEdgeShape(1, 1)
                         .build(),
                 150, 150, 6, 15),
         CACTUS(new Color(0.3, 0.45, 0.22, 1),
                 FoodHabitat.builder()
-                        .growsOn(TerrainType.DESERT, 1.0)
+                        .growsOn(TerrainType.DESERT, 0.5)
                         .build(),
                 500, 200, 12, 60),
         SEAWEED(new Color(0.0003, 0.25, 0.1608, 1),
@@ -382,7 +382,7 @@ public class Food extends StationaryEntity {
 
     public Food(Vector position, double maxSize, @NotNull Environment env) {
         FoodType foodType = FoodType.values()[ThreadLocalRandom.current().nextInt(0, FOOD_TYPE_COUNT)];
-        super(position, maxSize, foodType.getColor(), env);
+        super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.maxSize = maxSize;
     }
@@ -394,7 +394,7 @@ public class Food extends StationaryEntity {
      */
     public Food(Vector position, double maxSize, double radius, int foodTypeIndex, int regrowthTimer, @NotNull Environment env) {
         FoodType foodType = FoodType.values()[foodTypeIndex];
-        super(position, maxSize, foodType.getColor(), env);
+        super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.maxSize = maxSize;
         setRadius(Math.clamp(radius, 0, maxSize));
@@ -406,7 +406,7 @@ public class Food extends StationaryEntity {
      */
     public Food(Vector position, @NotNull FoodType foodType, @NotNull Environment env) {
         double maxSize = foodType.pickRandomMaxSize();
-        super(position, maxSize, foodType.getColor(), env);
+        super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.maxSize = maxSize;
     }

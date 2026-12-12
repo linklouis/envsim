@@ -950,13 +950,14 @@ public class Environment extends Canvas {
 
             // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
             difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
-        }
-        if (!difficultyController.isControllingDifficulty()) {
-            Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
+
+            // Also inside the lock, so loading or starting a game can't happen between these and the step above
+            if (!difficultyController.isControllingDifficulty()) {
+                Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
+            }
+            currentTick++;
         }
         simClock.update();
-
-        currentTick++;
     }
 
     /**
