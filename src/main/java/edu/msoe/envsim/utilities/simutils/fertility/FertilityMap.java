@@ -29,6 +29,11 @@ import java.util.concurrent.ThreadLocalRandom;
  *         only drains when agents are actually grazing it.</li>
  * </ul>
  * <p>
+ * <b>Regions.</b> The world is also split into square regions of {@link #REGION_SIZE_IN_TILES} tiles a side, and each
+ * region can hold only so much food, set by how much of it can grow food (see {@link #getRoomLeftAt}). A region that is
+ * full stops growing, without holding up any other region, so a patch that nobody grazes can't use up the whole world's food.
+ * </p>
+ * <p>
  * Positions are in world units, and tiles are the same as the terrain's. Tile indices are
  * {@code tileX * heightInTiles + tileY}, like the {@code Environment}'s terrain arrays.
  * </p>
@@ -63,6 +68,13 @@ public final class FertilityMap {
     /** How much food a tile can hold before its chance of growing more is halved. */
     private static final double TILE_FOOD_CAPACITY = 1.0;
 
+    /* Regions */
+    /**
+     * How many tiles wide and tall each region is. Big enough that a fully fertile region holds about ten plants,
+     * small enough that a world has hundreds of regions, so a crowded patch only blocks its own neighbourhood.
+     */
+    private static final int REGION_SIZE_IN_TILES = 64;
+
     /* Hotspots */
     /** How much extra fertility all the hotspots should add up to, for each tile where something can grow, measured in baselines. */
     private static final double TARGET_HOTSPOT_SURPLUS_PER_HABITABLE_TILE = 0.08;
@@ -91,6 +103,10 @@ public final class FertilityMap {
 
     private final FoodHabitat[] habitatByFoodType;
     private final double tileSizeInWorldUnits;
+    /** How much habitat weight a tile needs to count as able to grow a full share of food. See {@link #calculateTileGrowingCapacity}. */
+    private final double fullTileHabitatWeight;
+    /** A region can hold one plant for every this many tiles of it that can fully grow food. */
+    private final double tilesPerPlantAtMost;
 
     private long seed;
     private int widthInTiles;
@@ -120,13 +136,29 @@ public final class FertilityMap {
     /** The sum of how far each tile is above its baseline, in baselines. Kept up to date as the soil changes. */
     private double totalHotspotSurplus;
 
+    /** How many regions there are across and down. Region indices are {@code regionX * regionCountDown + regionY}. */
+    private int regionCountAcross;
+    private int regionCountDown;
+    /** How many plants each region can hold. Only changes when the terrain does. */
+    private double[] foodCapacityByRegion = new double[0];
+    /** How many plants each region holds right now. */
+    private int[] foodCountByRegion = new int[0];
+    /** {@link #foodCapacityByRegion} added up. */
+    private double totalFoodCapacity;
+
     /**
-     * @param tileSizeInWorldUnits How wide a terrain tile is in world units ({@code Environment.TERRAIN_RESOLUTION_RATIO})
-     * @param habitatByFoodType    Where each food type grows, indexed by the food type's ordinal
+     * @param tileSizeInWorldUnits  How wide a terrain tile is in world units ({@code Environment.TERRAIN_RESOLUTION_RATIO})
+     * @param fullTileHabitatWeight How much habitat weight, added up over every food type, a tile needs to count as fully
+     *                              able to grow food ({@code Environment.FULL_FOOD_TILE_HABITAT_WEIGHT})
+     * @param tilesPerPlantAtMost   A region can hold one plant for every this many tiles of it that can fully grow food
+     * @param habitatByFoodType     Where each food type grows, indexed by the food type's ordinal
      */
-    public FertilityMap(double tileSizeInWorldUnits, @NotNull FoodHabitat... habitatByFoodType) {
+    public FertilityMap(double tileSizeInWorldUnits, double fullTileHabitatWeight, double tilesPerPlantAtMost,
+                        @NotNull FoodHabitat... habitatByFoodType) {
         if (habitatByFoodType.length == 0) throw new IllegalArgumentException("A fertility map needs at least one food type.");
         this.tileSizeInWorldUnits = tileSizeInWorldUnits;
+        this.fullTileHabitatWeight = fullTileHabitatWeight;
+        this.tilesPerPlantAtMost = tilesPerPlantAtMost;
         this.habitatByFoodType = habitatByFoodType.clone();
     }
 
@@ -154,6 +186,10 @@ public final class FertilityMap {
         depletedTiles = new int[0];
         depletedTileCount = 0;
         totalHotspotSurplus = 0;
+
+        regionCountAcross = Math.ceilDiv(widthInTiles, REGION_SIZE_IN_TILES);
+        regionCountDown = Math.ceilDiv(heightInTiles, REGION_SIZE_IN_TILES);
+        foodCountByRegion = new int[regionCountAcross * regionCountDown];
 
         ValueNoise baselineNoise = new ValueNoise(seed);
         for (int tileX = 0; tileX < widthInTiles; tileX++) {
@@ -191,6 +227,7 @@ public final class FertilityMap {
 
         buildHabitatWeightTable();
         findHabitableTiles();
+        calculateRegionFoodCapacities();
         rebuildSpawnSamplers();
     }
 
@@ -217,6 +254,21 @@ public final class FertilityMap {
         int nextHabitableTile = 0;
         for (int tileIndex = 0; tileIndex < tileCount; tileIndex++) {
             if (isHabitable(tileIndex)) habitableTiles[nextHabitableTile++] = tileIndex;
+        }
+    }
+
+    /**
+     * Works out how many plants each region can hold, from how much of it can grow food.
+     * The plants already in each region are kept, so a region that the terrain edit shrank can end up over its limit,
+     * and simply grows nothing until enough of them have been eaten.
+     */
+    private void calculateRegionFoodCapacities() {
+        foodCapacityByRegion = new double[regionCountAcross * regionCountDown];
+        totalFoodCapacity = 0;
+        for (int tileIndex = 0; tileIndex < tileCount; tileIndex++) {
+            double tileFoodCapacity = calculateTileGrowingCapacity(tileIndex) / tilesPerPlantAtMost;
+            foodCapacityByRegion[regionIndexOfTile(tileIndex)] += tileFoodCapacity;
+            totalFoodCapacity += tileFoodCapacity;
         }
     }
 
@@ -269,6 +321,25 @@ public final class FertilityMap {
                 (tileY + random.nextDouble()) * tileSizeInWorldUnits);
     }
 
+    /**
+     * @return How much room for more plants the region around {@code position} has left, from 1 (empty) to 0 (full, or
+     *         nothing can grow there). A new plant that would grow there should only take with this chance, which is
+     *         what makes each region fill up on its own and stop once it is full.
+     */
+    public double getRoomLeftAt(@NotNull Vector position) {
+        int regionIndex = regionIndexOfTile(tileIndexAt(position));
+        double regionFoodCapacity = foodCapacityByRegion[regionIndex];
+        if (regionFoodCapacity <= 0) return 0;
+        return Math.clamp(1.0 - foodCountByRegion[regionIndex] / regionFoodCapacity, 0.0, 1.0);
+    }
+
+    /**
+     * @return How many plants the whole world can hold, which is every region's limit added up
+     */
+    public double getTotalFoodCapacity() {
+        return totalFoodCapacity;
+    }
+
 
     /**
      * @param fullTileHabitatWeight How much habitat weight, added up over every food type, a tile needs to count as
@@ -281,11 +352,7 @@ public final class FertilityMap {
 
         double totalCapacity = 0;
         for (int tileIndex = 0; tileIndex < tileCount; tileIndex++) {
-            double tileHabitatWeight = 0;
-            for (int foodTypeIndex = 0; foodTypeIndex < habitatByFoodType.length; foodTypeIndex++) {
-                tileHabitatWeight += getHabitatWeight(foodTypeIndex, tileIndex);
-            }
-            totalCapacity += Math.min(1.0, tileHabitatWeight / fullTileHabitatWeight);
+            totalCapacity += calculateTileGrowingCapacity(tileIndex, fullTileHabitatWeight);
         }
         return totalCapacity / tileCount;
     }
@@ -297,11 +364,12 @@ public final class FertilityMap {
 
     /**
      * Call for every piece of food that exists, including new plants, the starting food and food loaded from a save.
-     * Counts it toward crowding. Does not use up any fertility; see {@link #useUpFertilityFor}.
+     * Counts it toward crowding and its region's limit. Does not use up any fertility; see {@link #useUpFertilityFor}.
      */
     public void registerExistingFood(@NotNull Vector position) {
         int tileIndex = tileIndexAt(position);
         foodCountInTile[tileIndex]++;
+        foodCountByRegion[regionIndexOfTile(tileIndex)]++;
         refreshSpawnWeights(tileIndex);
     }
 
@@ -317,11 +385,13 @@ public final class FertilityMap {
     }
 
     /**
-     * Call when a plant is gone for good, so its tile has room to grow another.
+     * Call when a plant is gone for good, so its tile and its region have room to grow another.
      */
     public void onFoodRemoved(@NotNull Vector position) {
         int tileIndex = tileIndexAt(position);
         if (foodCountInTile[tileIndex] > 0) foodCountInTile[tileIndex]--;
+        int regionIndex = regionIndexOfTile(tileIndex);
+        if (foodCountByRegion[regionIndex] > 0) foodCountByRegion[regionIndex]--;
         refreshSpawnWeights(tileIndex);
     }
 
@@ -458,6 +528,21 @@ public final class FertilityMap {
         return habitatWeightTable[foodTypeIndex][terrainOrdinals[tileIndex]][waterDistanceCodes[tileIndex] & 0xFF];
     }
 
+    /**
+     * @return How able the tile is to grow food, from 0 (nothing grows) to 1 (it has at least {@link #fullTileHabitatWeight})
+     */
+    private double calculateTileGrowingCapacity(int tileIndex) {
+        return calculateTileGrowingCapacity(tileIndex, fullTileHabitatWeight);
+    }
+
+    private double calculateTileGrowingCapacity(int tileIndex, double fullTileHabitatWeight) {
+        double tileHabitatWeight = 0;
+        for (int foodTypeIndex = 0; foodTypeIndex < habitatByFoodType.length; foodTypeIndex++) {
+            tileHabitatWeight += getHabitatWeight(foodTypeIndex, tileIndex);
+        }
+        return Math.min(1.0, tileHabitatWeight / fullTileHabitatWeight);
+    }
+
     private boolean isHabitable(int tileIndex) {
         for (int foodTypeIndex = 0; foodTypeIndex < habitatByFoodType.length; foodTypeIndex++) {
             if (getHabitatWeight(foodTypeIndex, tileIndex) > 0) return true;
@@ -477,6 +562,12 @@ public final class FertilityMap {
         int tileX = Math.clamp((int) (position.x() / tileSizeInWorldUnits), 0, widthInTiles - 1);
         int tileY = Math.clamp((int) (position.y() / tileSizeInWorldUnits), 0, heightInTiles - 1);
         return tileX * heightInTiles + tileY;
+    }
+
+    private int regionIndexOfTile(int tileIndex) {
+        int regionX = (tileIndex / heightInTiles) / REGION_SIZE_IN_TILES;
+        int regionY = (tileIndex % heightInTiles) / REGION_SIZE_IN_TILES;
+        return regionX * regionCountDown + regionY;
     }
 
 

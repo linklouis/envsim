@@ -10,6 +10,7 @@ import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
+import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
@@ -49,7 +50,8 @@ public class Environment extends Canvas {
      */
     public static final double FULL_FOOD_TILE_HABITAT_WEIGHT = 2.0;
     /**
-     * A world can hold at most one plant for every this many tiles that can fully grow food.
+     * Each region of the world (see {@link FertilityMap}) can hold at most one plant for every this many of its tiles
+     * that can fully grow food, so the world as a whole can too.
      * At any world size, that is about one and a half times the food a new game starts with.
      */
     private static final double TILES_PER_PLANT_AT_MOST = 400;
@@ -58,6 +60,13 @@ public class Environment extends Canvas {
      * Growth slows as the world fills up and as the soil gets used up, so an empty world gets most of the way full in a few thousand ticks.
      */
     private static final double NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM = 0.0005;
+    /**
+     * A new plant that lands in a region that is too full tries somewhere else, up to this many times in all.
+     * If every try lands somewhere full, nearly the whole world is full, so it gives up.
+     */
+    private static final int MAX_PLANTING_ATTEMPTS = 10;
+    /** The biggest any plant can grow. New plants start at nothing, so the static grid has to expect this from the start. */
+    private static final double LARGEST_POSSIBLE_FOOD_SIZE = calculateLargestPossibleFoodSize();
 
     /* Fertility overlay, drawn over the terrain in debug mode */
     /** The overlay is worked out again every this many ticks. It looks at every tile, so not every tick. */
@@ -92,7 +101,7 @@ public class Environment extends Canvas {
 
     /**
      * Food and any other entity that never moves. Rebuilt only when something is added or removed.
-     * Entities here must never grow beyond the radius they were registered with.
+     * Entities here must never grow beyond the radius they were registered with, or beyond {@link #LARGEST_POSSIBLE_FOOD_SIZE}.
      * Like the other fields that depend on the world's size, this isn't final, since {@link #resizeWorld} replaces it.
      */
     private SpatialGrid staticGrid;
@@ -106,7 +115,8 @@ public class Environment extends Canvas {
     private PixelWriter terrainPixelWriter;
     private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
 
-    private final FertilityMap fertilityMap = new FertilityMap(TERRAIN_RESOLUTION_RATIO, Food.getHabitatsByType());
+    private final FertilityMap fertilityMap = new FertilityMap(TERRAIN_RESOLUTION_RATIO, FULL_FOOD_TILE_HABITAT_WEIGHT,
+            TILES_PER_PLANT_AT_MOST, Food.getHabitatsByType());
     private final TerrainLookup terrainLookup = (tileX, tileY) -> terrainData[tileX][tileY];
     private boolean terrainEditedSinceFertilityUpdate = false;
 
@@ -451,6 +461,8 @@ public class Environment extends Canvas {
         worldHeight = newWorldHeight;
         Vector cellSize = new Vector((double) worldWidth / (NUM_CELLS - 1), (double) worldHeight / (NUM_CELLS - 1));
         staticGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), true);
+        // New plants start at nothing and grow between rebuilds, so the grid's bound can't come from their size when they're added
+        staticGrid.ensureRadiusBoundAtLeast(LARGEST_POSSIBLE_FOOD_SIZE);
         agentGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), false);
 
         terrainWidthInTiles = worldWidth / TERRAIN_RESOLUTION_RATIO;
@@ -1173,63 +1185,45 @@ public class Environment extends Canvas {
         resetCanvas();
     }
 
+    /**
+     * Writes the built-in terrains (Standard, Island and Grassland), sized for a world of {@code worldWidth} by
+     * {@code worldHeight}. The world's size comes from the screen, so one that was made on a different screen is
+     * written again to fit this one. One that already fits is left alone, since each is tens of megabytes.
+     * Any other terrains are never touched.
+     */
     public static void createDefaultEnvironments(int worldWidth, int worldHeight) {
-        File dir = new File("environments");
-        if (!dir.exists()) {
-            dir.mkdirs();
-        }
+        File environmentsDirectory = new File("environments");
         int terrainWidth = worldWidth / TERRAIN_RESOLUTION_RATIO;
         int terrainHeight = worldHeight / TERRAIN_RESOLUTION_RATIO;
 
-        File standardFile = new File(dir, "Standard.terrain");
-        if (!standardFile.exists()) {
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(standardFile)))) {
-                out.writeInt(terrainWidth);
-                out.writeInt(terrainHeight);
-                for (int x = 0; x < terrainWidth; x++) {
-                    for (int y = 0; y < terrainHeight; y++) {
-                        TerrainType type = (x < terrainWidth / 2) ? TerrainType.STANDARD : TerrainType.WATER;
-                        out.writeInt(type.ordinal());
-                    }
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        }
+        writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, "Standard.terrain"), TerrainPreset.COAST, terrainWidth, terrainHeight);
+        writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, "Island.terrain"), TerrainPreset.ISLAND, terrainWidth, terrainHeight);
+        writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, "Grassland.terrain"), TerrainPreset.GRASSLAND, terrainWidth, terrainHeight);
+    }
 
-        File islandFile = new File(dir, "Island.terrain");
-        if (!islandFile.exists()) {
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(islandFile)))) {
-                out.writeInt(terrainWidth);
-                out.writeInt(terrainHeight);
-                double centerX = terrainWidth / 2.0;
-                double centerY = terrainHeight / 2.0;
-                double radius = Math.min(terrainWidth, terrainHeight) * 0.35;
-                for (int x = 0; x < terrainWidth; x++) {
-                    for (int y = 0; y < terrainHeight; y++) {
-                        double dist = Math.hypot(x - centerX, y - centerY);
-                        TerrainType type = (dist <= radius) ? TerrainType.STANDARD : TerrainType.WATER;
-                        out.writeInt(type.ordinal());
-                    }
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+    /**
+     * Writes {@code preset} to {@code terrainFile} at the given size, unless the file is already that size.
+     * A failure is only printed, so one bad file doesn't stop the app from starting.
+     */
+    private static void writeDefaultEnvironmentIfOutdated(@NotNull File terrainFile, @NotNull TerrainPreset preset,
+                                                          int terrainWidth, int terrainHeight) {
+        if (isTerrainFileSize(terrainFile, terrainWidth, terrainHeight)) return;
+        try {
+            TerrainGrid.fromPreset(preset, terrainWidth, terrainHeight).save(terrainFile);
+        } catch (IOException e) {
+            e.printStackTrace();
         }
+    }
 
-        File grasslandFile = new File(dir, "Grassland.terrain");
-        if (!grasslandFile.exists()) {
-            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(grasslandFile)))) {
-                out.writeInt(terrainWidth);
-                out.writeInt(terrainHeight);
-                for (int x = 0; x < terrainWidth; x++) {
-                    for (int y = 0; y < terrainHeight; y++) {
-                        out.writeInt(TerrainType.STANDARD.ordinal());
-                    }
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
+    /**
+     * @return Whether {@code terrainFile} exists and holds a terrain of exactly this size. Only reads the size at the start of it.
+     */
+    private static boolean isTerrainFileSize(@NotNull File terrainFile, int terrainWidth, int terrainHeight) {
+        if (!terrainFile.exists()) return false;
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(terrainFile)))) {
+            return in.readInt() == terrainWidth && in.readInt() == terrainHeight;
+        } catch (IOException e) {
+            return false;   // Unreadable, so it gets written again
         }
     }
 
@@ -1271,17 +1265,23 @@ public class Environment extends Canvas {
     }
 
     /**
-     * Plants one piece of food wherever the fertility map says something would grow.
-     * @return false if nothing can grow anywhere
+     * Plants one piece of food wherever the fertility map says something would grow, in a region that has room for it.
+     * A region that is getting full turns away more and more of the plants that land in it, and those try again somewhere else.
+     * @return false if nothing can grow anywhere, or if every try landed somewhere full
      */
     public boolean plantFoodWhereItGrows() {
-        int foodTypeIndex = fertilityMap.pickFoodTypeToGrow();
-        if (foodTypeIndex < 0) return false;
-        Vector position = fertilityMap.pickGrowthPosition(foodTypeIndex);
-        if (position == null) return false;
-        Food newFood = new Food(position, Food.FoodType.values()[foodTypeIndex], this);
-        fertilityMap.useUpFertilityFor(position, newFood.getMaxSize());   // The food is already counted, because every Food registers itself when it is added
-        return true;
+        for (int attempt = 0; attempt < MAX_PLANTING_ATTEMPTS; attempt++) {
+            int foodTypeIndex = fertilityMap.pickFoodTypeToGrow();
+            if (foodTypeIndex < 0) return false;
+            Vector position = fertilityMap.pickGrowthPosition(foodTypeIndex);
+            if (position == null) return false;
+            if (ThreadLocalRandom.current().nextDouble() >= fertilityMap.getRoomLeftAt(position)) continue;   // Turned away, so try again
+
+            Food newFood = new Food(position, Food.FoodType.values()[foodTypeIndex], this);
+            fertilityMap.useUpFertilityFor(position, newFood.getMaxSize());   // The food is already counted, because every Food registers itself when it is added
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -1299,7 +1299,7 @@ public class Environment extends Canvas {
         while (plantsOwed >= 1 && stationaryEntities.size() + pendingStationaryEntities.size() < maximumFoodCount) {
             plantsOwed--;
             if (!plantFoodWhereItGrows()) {
-                plantsOwed = 0;   // Nothing can grow anywhere right now
+                plantsOwed = 0;   // Nothing can grow anywhere right now, or everywhere it can is full
                 break;
             }
         }
@@ -1337,13 +1337,12 @@ public class Environment extends Canvas {
 
     /**
      * Works out the most food this world can hold, and how much room food has to grow on fresh soil.
-     * Call whenever the soil starts over or the terrain changes. It looks at every tile, so it isn't cheap.
+     * Call whenever the soil starts over or the terrain changes.
      * After a terrain edit the soil isn't fresh anymore, so the soil as it is then becomes the new reference.
      */
     private void updateFoodLimits() {
-        int tileCount = getTerrainWidth() * getTerrainHeight();
-        double growingCapacityShare = fertilityMap.calculateGrowingCapacityShare(FULL_FOOD_TILE_HABITAT_WEIGHT);
-        maximumFoodCount = (int) Math.round(tileCount * growingCapacityShare / TILES_PER_PLANT_AT_MOST);
+        // Every region's limit added up, so the whole world can't hold more than its regions can between them
+        maximumFoodCount = (int) Math.round(fertilityMap.getTotalFoodCapacity());
         freshSoilSpawnWeight = fertilityMap.getTotalSpawnWeight();
     }
 
@@ -1353,6 +1352,17 @@ public class Environment extends Canvas {
      */
     public double calculateFoodGrowingCapacityShare(double fullTileHabitatWeight) {
         return fertilityMap.calculateGrowingCapacityShare(fullTileHabitatWeight);
+    }
+
+    /**
+     * @return The biggest max size any type of food can have
+     */
+    private static double calculateLargestPossibleFoodSize() {
+        double largestFoodSize = 0;
+        for (Food.FoodType foodType : Food.FoodType.values()) {
+            largestFoodSize = Math.max(largestFoodSize, foodType.getLargestMaxSize());
+        }
+        return largestFoodSize;
     }
 
     public void resetCamera(double windowWidth) {

@@ -60,14 +60,12 @@
 ### Debug Panel
 - [X] Have the num predations counter be per frame rather than per tick?
 - [X] Completely redo it
+- [X] Add food stuff
 
 ### !!! New Terrain Creation Screen
 - [X] Add a screen where you can set the size, select a preset, etc. for a new terrain.
 - [X] Allow the user to draw/edit terrains without being in an active sim
 - [ ] Add undo
-
-### Debug
-- [ ] Add food stuff
 
 ### MISC.
 - [X] Change the max zoom factor based on the world size
@@ -97,7 +95,7 @@
 - [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 - [X] !! *Make it so that vision radius can't go below the size of the agent*
 - [X] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
-- [ ] !! Food cap should be per cell, not global? (Lots of food in one spot means food can't grow other places)
+- [X] !! Food cap should be per cell, not global? (Lots of food in one spot means food can't grow other places)
 
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
@@ -140,14 +138,14 @@
 - [ ] Maybe the difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
 - [ ] Make stats cards fill the available horizontal space?
 - [ ] Custom chart creation?
-- [ ] Add chart for the amount of food?
+- [X] Add chart for the amount of food?
 
 
 ### Difficulty
 - [X] Add number of species to the reward
-- [ ] Does starting a new game restart training if it finished in the previous one? Or do you have to restart the app?
+- [X] Does starting a new game restart training if it finished in the previous one? Or do you have to restart the app?
 - [X] !!!! **Seems to always do the opposite of what it should with the size difficulty**
-- [ ] Add species stuff to teacher?
+- [X] Add species stuff to teacher?
 - [ ] Add all the new stats recordings to the controller? (Vision radius, food preferences, etc.)
 - [ ] The number of species has a LOT of noise at higher populations, could it be impacting training?
 - [ ] Reward for faster completion (Only after hitting 100% once?)
@@ -156,5 +154,5 @@
 - [X] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
 - [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change (only happened once?)
 - [X] Brain not using all the inputs?
-- [ ] The default environments should be recreated each time so they match the current screen size
+- [X] The default environments should be recreated each time so they match the current screen size
 - [X] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff

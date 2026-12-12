@@ -67,9 +67,10 @@ public final class SpatialGrid {
      * @param cellHeight           Height of one cell in world units.
      * @param monotonicRadiusBound If {@code true}, the radius bound used to pre-filter collision candidates
      *                             never decreases between rebuilds. Use this for entities whose radius changes
-     *                             but never exceeds the radius they were registered with (for example Food, which
-     *                             shrinks when eaten and regrows to its starting size). For entities whose radius
-     *                             is stable between a rebuild and the queries that follow it (agents),
+     *                             but never exceeds the radius they were registered with (for example Food,
+     *                             which shrinks when eaten and regrows, as long as {@link #ensureRadiusBoundAtLeast}
+     *                             covers the largest it can grow). For entities whose radius is stable between
+     *                             a rebuild and the queries that follow it (agents),
      *                             pass {@code false} to keep the bound tight.
      */
     public SpatialGrid(int cellsPerAxis, double cellWidth, double cellHeight, boolean monotonicRadiusBound) {
@@ -238,6 +239,14 @@ public final class SpatialGrid {
 
     public int size() {
         return count;
+    }
+
+    /**
+     * Makes sure the radius bound used to pre-filter collision candidates is at least {@code minimumRadiusBound}.
+     * Only lasts with a monotonic bound, which is for entities that can grow after they are added, like new plants.
+     */
+    public void ensureRadiusBoundAtLeast(double minimumRadiusBound) {
+        radiusBound = Math.max(radiusBound, minimumRadiusBound);
     }
 
     private int cellX(double x) {
