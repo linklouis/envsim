@@ -95,7 +95,7 @@
   - [X] Gives no success confirmation
 - [X] !! **ADD NEW DIFFICULTY VARIABLES TO SAVES**
 - [X] !! *Make it so that vision radius can't go below the size of the agent*
-- [ ] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
+- [X] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
 
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**

@@ -1141,6 +1141,14 @@ public class Environment extends Canvas {
         return true;
     }
 
+    /**
+     * @return How much of this world can grow food, from 0 to 1. See {@link FertilityMap#calculateGrowingCapacityShare}.
+     *         Only meaningful once a world has been started, so it can be used while populating a new one.
+     */
+    public double calculateFoodGrowingCapacityShare(double fullTileHabitatWeight) {
+        return fertilityMap.calculateGrowingCapacityShare(fullTileHabitatWeight);
+    }
+
     public void resetCamera(double windowWidth) {
         scale = windowWidth / worldWidth;
         translateX = 0;

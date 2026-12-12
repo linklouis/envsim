@@ -270,6 +270,27 @@ public final class FertilityMap {
     }
 
 
+    /**
+     * @param fullTileHabitatWeight How much habitat weight, added up over every food type, a tile needs to count as
+     *                              fully able to grow food. Tiles with more still count as full.
+     * @return How much of the world can grow food, from 0 (nothing grows anywhere) to 1 (every tile is full).
+     *         A desert tile that only grows cactus counts for less than a grass tile that grows carrots and raspberries.
+     */
+    public double calculateGrowingCapacityShare(double fullTileHabitatWeight) {
+        if (tileCount == 0) return 0;
+
+        double totalCapacity = 0;
+        for (int tileIndex = 0; tileIndex < tileCount; tileIndex++) {
+            double tileHabitatWeight = 0;
+            for (int foodTypeIndex = 0; foodTypeIndex < habitatByFoodType.length; foodTypeIndex++) {
+                tileHabitatWeight += getHabitatWeight(foodTypeIndex, tileIndex);
+            }
+            totalCapacity += Math.min(1.0, tileHabitatWeight / fullTileHabitatWeight);
+        }
+        return totalCapacity / tileCount;
+    }
+
+
     /*
      * Keeping track of food:
      */
