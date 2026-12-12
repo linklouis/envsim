@@ -25,9 +25,9 @@
 - [X] Allow user to click on an agent to get details before spawning
 - [X] A way to delete agents
 - [X] Show agents at full energy in the thumbnail?
-- [ ] Opening the library & spawning agents can cause the game to freeze up for a bit.
+- [ ] Opening the library & spawning agents can cause the game to freeze up for a bit. (fixed?)
 - [ ] Spawning an agent can sometimes cause a crash (fixed?)
-- [ ] Can't open, out of memory error
+- [X] Can't open, out of memory error
 
 ### Agent Saving
 - [X] Make the window match the style of everything else
@@ -50,7 +50,7 @@
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic
 - [X] No way to get rid of the agent summary?
-- [ ] Hotkeys fire when you type in the Environment Manager's name field?
+- [X] Hotkeys fire when you type in the Environment Manager's name field?
 
 ### Terrain Editing
 - [X] **Painting under food should reset the food's cached terrain**
@@ -76,7 +76,7 @@
 
 ## MISC.
 - [ ] Add pixel to meter scale to size energy cost calculation?
-- [ ] !!! **Different foods more likely depending on location**
+- [X] !!! **Different foods more likely depending on location**
   - Could just do certain foods only grow in certain terrain
   - Could do different food more likely to spawn in certain terrain (makes updating food based on terrain changes harder)
   - Could have food actually go away, and spawn new food
@@ -107,7 +107,7 @@
 - [ ] Give the user control over the difficulty annealing
 - [ ] Freezing stats for a run or just species?
 - [X] Set max fps
-- [ ] Give players control over food types?
+- [ ] Player custom food types
 
 ## Stats
 - [X] Add stats screen
@@ -130,7 +130,7 @@
 - [X] % y-axis labels can get over 100%, even when the content doesn't.
 - [ ] No matter how gently & slowly the difficulty starts to ramp up, it looks like huge spikes cuz we scale the y-axis on the population chart. Add a minimum y-axis zoom/stretch so it looks slower (Doesn't actually change anything, but should make the user feel better about it)
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
-- [ ] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART (Eh maybe not actually)
+- [X] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART (Eh maybe not actually)
 - [X] Remember the user's choice of what graphs to have the log setting turned on
 - [X] Add average food preference spread
 - [ ] Larger dropdowns for stat categories that hold multiple charts
@@ -145,14 +145,14 @@
 ### Difficulty
 - [X] Add number of species to the reward
 - [ ] Does starting a new game restart training if it finished in the previous one? Or do you have to restart the app?
-- [ ] !!!! **Seems to always do the opposite of what it should with the size difficulty**
+- [X] !!!! **Seems to always do the opposite of what it should with the size difficulty**
 - [ ] Add species stuff to teacher?
 - [ ] Add all the new stats recordings to the controller? (Vision radius, food preferences, etc.)
 - [ ] The number of species has a LOT of noise at higher populations, could it be impacting training?
 - [ ] Reward for faster completion (Only after hitting 100% once?)
 
 ## Bugs
-- [ ] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
+- [X] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
 - [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change (only happened once?)
 - [X] Brain not using all the inputs?
 - [ ] The default environments should be recreated each time so they match the current screen size
