@@ -20,6 +20,7 @@
 - [X] "Go to most recent descendant" button for dead agents
 - [X] Add bite cooldown
 - [X] Add "Kill" button
+- [X] Clicking "K" to kill selected agent
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
@@ -66,12 +67,19 @@
 ### !!! New Terrain Creation Screen
 - [X] Add a screen where you can set the size, select a preset, etc. for a new terrain.
 - [X] Allow the user to draw/edit terrains without being in an active sim
-- [ ] Add undo
+- [X] Add undo
+- [ ] Should start fitted to screen
+
+### Settings
+- [X] Looks kinda terrible right now
+- [X] Add more settings?
 
 ### MISC.
 - [X] Change the max zoom factor based on the world size
 - [ ] Make the agents more visually distinct from food
 - [ ] Improve general UI appearance, especially settings
+- [X] Some popups aren't the same style as the rest of the UI
+- [ ] visual fade between certain terrain types? (grass - desert, grass - marsh, marsh - water)
 
 ## MISC.
 - [ ] Add pixel to meter scale to size energy cost calculation?
@@ -86,7 +94,7 @@
   - [ ] Should maybe actually just keep it at the same zoom it was before, but adjust it to be relative to the new display size?
 - [ ] Should probably add better error handling in some spots
 - [X] !! **Only allow agents to eat or attack when facing the other?**
-  - [ ] Not working anymore?
+  - [X] Not working anymore?
 - [X] Keyboard shortcut for resetting the camera?
 - [ ] Are the ui files named well/consistently?
 - [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
@@ -116,7 +124,7 @@
 - [X] Latest generation (the highest generation agent in the sim)
 - [X] Earliest generation (the lowest generation agent in the sim)
 - [X] Oldest agent alive rn
-- [ ] How much of the genome space is currently occupied, plus over time (Hopefully give the user an idea of how genetically diverse their ecosystem is)
+- [X] How much of the genome space is currently occupied, plus over time (Hopefully give the user an idea of how genetically diverse their ecosystem is)
 - [X] How many predations are happening over time (Maybe augmented with the number of agents alive at that time)
 - [X] The death rate, probably augmented with the population (Shows the agent turnover vs long-living agents)
   - Needs work
@@ -134,14 +142,15 @@
 - [X] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART (Eh maybe not actually)
 - [X] Remember the user's choice of what graphs to have the log setting turned on
 - [X] Add average food preference spread
-- [ ] Larger dropdowns for stat categories that hold multiple charts
-- [ ] Collapsing one chart should allow the other one on its row to expand
-- [ ] Add min/max lines to the average charts?
-- [ ] Maybe the difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
+- [X] Larger dropdowns for stat categories that hold multiple charts
+- [X] Collapsing one chart should allow the other one on its row to expand
+- [X] Add min/max lines to the average charts?
+- [X] The difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
 - [ ] Make stats cards fill the available horizontal space?
 - [ ] Custom chart creation?
 - [X] Add chart for the amount of food?
-- [ ] Stats cards are wrapping to a second row now
+- [X] Stats cards are wrapping to a second row now
+- [X] Stats cards are too compressed, can't read the words. Make stats pane wider?
 
 
 ### Difficulty
@@ -151,7 +160,7 @@
 - [X] Add species stuff to teacher?
 - [ ] Add all the new stats recordings to the controller? (Vision radius, food preferences, etc.)
 - [ ] The number of species has a LOT of noise at higher populations, could it be impacting training?
-- [ ] Reward for faster completion (Only after hitting 100% once?)
+- [ ] Reward for faster completion (Maybe only after hitting 100% once?)
 
 ## Bugs
 - [X] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
@@ -159,4 +168,5 @@
 - [X] Brain not using all the inputs?
 - [X] The default environments should be recreated each time so they match the current screen size
 - [X] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff
-- [ ] Editor brush doesn't line up with the terrain perfectly (outline is slightly below everywhere)
+- [X] Editor brush doesn't line up with the terrain perfectly (outline is slightly below everywhere)
+- [X] Error message text often gets cutoff on popups
