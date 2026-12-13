@@ -947,6 +947,8 @@ public class Environment extends Canvas {
         long t0 = System.nanoTime();
 
         synchronized (pauseLock) {
+            if (!simRunning) return;
+
             if (staticGridDirty) {
                 staticGridDirty = false;
                 staticGrid.rebuild(stationaryEntities);

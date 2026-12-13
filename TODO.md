@@ -102,7 +102,7 @@
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
 - [X] They can see their last eaten food, should they not be able to?
-- [ ] !!!! Still can't get many species at once
+- [ ] !!!! Still can't get many species at once (Better now that the difficulty controller isn't inverting size rewards, maybe check off)
 
 ## User Settings
 - [ ] Give the user control over the difficulty annealing
@@ -159,4 +159,4 @@
 - [X] Brain not using all the inputs?
 - [X] The default environments should be recreated each time so they match the current screen size
 - [X] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff
-- [ ] Editor brush doesn't line up with the terrain perfectly
+- [ ] Editor brush doesn't line up with the terrain perfectly (outline is slightly below everywhere)
