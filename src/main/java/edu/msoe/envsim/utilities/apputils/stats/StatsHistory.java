@@ -42,16 +42,18 @@ public record StatsHistory(int sampleIntervalTicks, @NotNull List<StatsSample> s
      * @throws IOException if the data is corrupt
      */
     public static @NotNull StatsHistory readFrom(@NotNull DataInputStream in) throws IOException {
-        return readFrom(in, true);
+        return readFrom(in, true, true);
     }
 
     /**
      * Reads a history written by {@link #writeTo(DataOutputStream)}.
      *
-     * @param samplesHaveFoodCount Whether the samples were written with their food count, see {@link StatsSample#readFrom(DataInputStream, boolean)}
+     * @param samplesHaveFoodCount    Whether the samples were written with their food count, see {@link StatsSample#readFrom(DataInputStream, boolean, boolean)}
+     * @param samplesHaveGenomeSpread Whether the samples were written with their genetic spread, see {@link StatsSample#readFrom(DataInputStream, boolean, boolean)}
      * @throws IOException if the data is corrupt
      */
-    public static @NotNull StatsHistory readFrom(@NotNull DataInputStream in, boolean samplesHaveFoodCount) throws IOException {
+    public static @NotNull StatsHistory readFrom(@NotNull DataInputStream in, boolean samplesHaveFoodCount,
+                                                 boolean samplesHaveGenomeSpread) throws IOException {
         int sampleIntervalTicks = in.readInt();
         int sampleCount = in.readInt();
         if (sampleIntervalTicks <= 0 || sampleCount < 0 || sampleCount > MAX_SAMPLE_COUNT) {
@@ -60,7 +62,7 @@ public record StatsHistory(int sampleIntervalTicks, @NotNull List<StatsSample> s
 
         List<StatsSample> samples = new ArrayList<>(sampleCount);
         for (int sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) {
-            samples.add(StatsSample.readFrom(in, samplesHaveFoodCount));
+            samples.add(StatsSample.readFrom(in, samplesHaveFoodCount, samplesHaveGenomeSpread));
         }
         return new StatsHistory(sampleIntervalTicks, samples);
     }

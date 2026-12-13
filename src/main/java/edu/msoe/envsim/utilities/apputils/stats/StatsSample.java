@@ -30,6 +30,11 @@ import java.io.IOException;
  * @param speciesCount          How many species the agents belong to (estimated from a sample of the agents)
  * @param largestSpeciesShare   The portion of agents in the biggest species, from 0 to 1
  * @param foodCount             How many plants there were. {@code NaN} for samples from saves made before it was recorded.
+ * @param geneticSpread         How far apart two agents' genomes typically are, in multiples of the species limit, so
+ *                              above 1 means two random agents are usually different species. Estimated from the same
+ *                              sample of agents as the species count. {@code NaN} for samples from saves made before it was recorded.
+ * @param genomeSpaceUsedShare  How spread out the genomes are compared to how spread out they could possibly be, from 0
+ *                              (every agent is a clone) to 1. {@code NaN} for samples from saves made before it was recorded.
  */
 public record StatsSample(int tick, int windowTicks, double population, double difficulty, double sizeDifficulty,
                           int birthCount, int deathCount, int predationCount, long totalAgeAtDeath,
@@ -37,7 +42,8 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                           double oldestAge, double averageAge,
                           double speciesCount, double largestSpeciesShare, double averageSize,
                           double averageVisionRadius, double averageFOV, double averageFoodPrefConcentration,
-                          double averageAttack, double averageDefense, double foodCount) {
+                          double averageAttack, double averageDefense, double foodCount,
+                          double geneticSpread, double genomeSpaceUsedShare) {
     /**
      * Rates are shown per this many ticks, since per single tick they would all be tiny fractions.
      */
@@ -121,7 +127,9 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 weightedAverage(averageFoodPrefConcentration, later.averageFoodPrefConcentration, earlierWeight, laterWeight),
                 weightedAverage(averageAttack, later.averageAttack, earlierWeight, laterWeight),
                 weightedAverage(averageDefense, later.averageDefense, earlierWeight, laterWeight),
-                weightedAverageOfKnownValues(foodCount, later.foodCount, earlierWeight, laterWeight)
+                weightedAverageOfKnownValues(foodCount, later.foodCount, earlierWeight, laterWeight),
+                weightedAverageOfKnownValues(geneticSpread, later.geneticSpread, earlierWeight, laterWeight),
+                weightedAverageOfKnownValues(genomeSpaceUsedShare, later.genomeSpaceUsedShare, earlierWeight, laterWeight)
         );
     }
 
@@ -163,22 +171,26 @@ public record StatsSample(int tick, int windowTicks, double population, double d
         out.writeDouble(averageAttack);
         out.writeDouble(averageDefense);
         out.writeDouble(foodCount);
+        out.writeDouble(geneticSpread);
+        out.writeDouble(genomeSpaceUsedShare);
     }
 
     /**
      * Reads one sample written by {@link #writeTo(DataOutputStream)} in the current layout.
      */
     public static @NotNull StatsSample readFrom(@NotNull DataInputStream in) throws IOException {
-        return readFrom(in, true);
+        return readFrom(in, true, true);
     }
 
     /**
      * Reads one sample written by {@link #writeTo(DataOutputStream)}.
+     * Values that a sample was written without get {@code NaN}, which the charts leave a gap for.
      *
-     * @param hasFoodCount Whether the sample was written with its food count, which saves from before it was recorded weren't.
-     *                     Samples without one get {@code NaN}, which the charts leave a gap for.
+     * @param hasFoodCount    Whether the sample was written with its food count, which saves from before it was recorded weren't.
+     * @param hasGenomeSpread Whether the sample was written with its genetic spread and genome space used,
+     *                        which saves from before they were recorded weren't.
      */
-    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in, boolean hasFoodCount) throws IOException {
+    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in, boolean hasFoodCount, boolean hasGenomeSpread) throws IOException {
         return new StatsSample(
                 in.readInt(),
                 in.readInt(),
@@ -202,7 +214,9 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 in.readDouble(),
                 in.readDouble(),
                 in.readDouble(),
-                hasFoodCount ? in.readDouble() : Double.NaN
+                hasFoodCount ? in.readDouble() : Double.NaN,
+                hasGenomeSpread ? in.readDouble() : Double.NaN,
+                hasGenomeSpread ? in.readDouble() : Double.NaN
         );
     }
 }

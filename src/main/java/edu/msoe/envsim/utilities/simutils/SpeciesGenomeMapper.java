@@ -12,4 +12,11 @@ public class SpeciesGenomeMapper extends DimensionalMapper {
     public static float @NotNull [] getGenomeProjection(float @NotNull [] genome) {
         return getProjection(genome, OUTPUT_SIZE, MAX_RADIUS);
     }
+
+    /**
+     * @return How far from the origin a projected genome can be. Every genome is inside this radius.
+     */
+    public static float getMaxRadius() {
+        return MAX_RADIUS;
+    }
 }

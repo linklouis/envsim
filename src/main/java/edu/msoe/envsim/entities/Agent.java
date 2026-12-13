@@ -436,6 +436,21 @@ public class Agent extends MobileEntity {
         return comparison;
     }
 
+    /**
+     * @return The genome the species check compares, as it is, so don't change it. Used by the stats screen to measure
+     * how genetically spread out the agents are.
+     */
+    public float @NotNull [] getSpeciesGenome() {
+        return genome;
+    }
+
+    /**
+     * @return How far apart (in straight-line distance) two genomes this long can be and still be the same species
+     */
+    public static double getSpeciesDistanceLimit(int genomeLength) {
+        return SPECIES_MAX_DIFFERENCE * Math.sqrt(genomeLength);
+    }
+
     public void parallelStep() {
         if (!alive) return;
 

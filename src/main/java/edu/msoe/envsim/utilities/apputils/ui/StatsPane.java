@@ -57,6 +57,7 @@ public class StatsPane extends StackPane {
     private static final Color PREDATION_COLOR = Color.web("#d08770");
     private static final Color SPECIES_COLOR = Color.web("#b48ead");
     private static final Color LARGEST_SPECIES_COLOR = Color.web("#ebcb8b");
+    private static final Color GENETIC_SPREAD_COLOR = Color.web("#8fbcbb");
     private static final Color OLDEST_AGE_COLOR = Color.web("#ebcb8b");
     private static final Color AVERAGE_AGE_COLOR = Color.web("#88c0d0");
     private static final Color AGE_AT_DEATH_COLOR = Color.web("#bf616a");
@@ -72,6 +73,7 @@ public class StatsPane extends StackPane {
     private final StatCard latestGenerationCard;
     private final StatCard oldestAgentCard;
     private final StatCard speciesCard;
+    private final StatCard genomeSpaceCard;
 
     private final TimeSeriesChart populationChart;
     private final TimeSeriesChart sizeChart;
@@ -83,6 +85,7 @@ public class StatsPane extends StackPane {
     private final TimeSeriesChart birthsAndDeathsChart;
     private final TimeSeriesChart predationChart;
     private final TimeSeriesChart diversityChart;
+    private final TimeSeriesChart genomeSpaceChart;
     private final TimeSeriesChart ageChart;
     private final TimeSeriesChart foodChart;
 
@@ -194,10 +197,15 @@ public class StatsPane extends StackPane {
         speciesCard = new StatCard("SPECIES", null);
         Tooltip.install(speciesCard.node(), new Tooltip("Species are counted with the same rule agents use to decide who they "
                 + "can hunt, on a random sample of up to " + StatsRecorder.SPECIES_SAMPLE_SIZE + " agents."));
+        genomeSpaceCard = new StatCard("GENOME SPACE USED", null);
+        Tooltip.install(genomeSpaceCard.node(), new Tooltip("How spread out the agents' genomes are, compared to the most "
+                + "they could be. 0% means every agent is a clone. The genomes are compared the same way the species check "
+                + "compares them, on the same sample of agents as the species count.\n\nThe spread is how far apart two random "
+                + "agents typically are, measured in species limits. Above 1x, two random agents are usually different species."));
 
         FlowPane cardsRow = new FlowPane(10, 10);
         cardsRow.getChildren().addAll(populationCard.node(), sizeCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),
-                oldestAgentCard.node(), speciesCard.node());
+                oldestAgentCard.node(), speciesCard.node(), genomeSpaceCard.node());
 
         // ---- Charts ----
         populationChart = new TimeSeriesChart(List.of(
@@ -237,6 +245,9 @@ public class StatsPane extends StackPane {
         diversityChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Species", SPECIES_COLOR, false),
                 new SeriesStyle("Largest species' share", LARGEST_SPECIES_COLOR, true, "%")), true);
+        genomeSpaceChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("Genome space used", GENETIC_SPREAD_COLOR, false, "%"),
+                new SeriesStyle("Spread (species limits)", SPECIES_COLOR, true, "x")));
         foodChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Plants", FOOD_COLOR, false),
                 new SeriesStyle("Population", POPULATION_COLOR, true)));
@@ -253,6 +264,7 @@ public class StatsPane extends StackPane {
                 createChartSection("BIRTHS AND DEATHS (PER 1,000 TICKS)", birthsAndDeathsChart),
                 createChartSection("PREDATIONS (PER 1,000 TICKS)", predationChart),
                 createChartSection("GENETIC DIVERSITY", diversityChart),
+                createChartSection("GENOME SPACE", genomeSpaceChart),
                 createChartSection("FOOD", foodChart));
 
         GridPane chartGrid = new GridPane();
@@ -349,6 +361,7 @@ public class StatsPane extends StackPane {
             latestGenerationCard.clear();
             oldestAgentCard.clear();
             speciesCard.clear();
+            genomeSpaceCard.clear();
             return;
         }
 
@@ -369,6 +382,13 @@ public class StatsPane extends StackPane {
 
         speciesCard.show(formatRounded(current.speciesCount()),
                 String.format(Locale.US, "The largest holds %.0f%% of agents", current.largestSpeciesShare() * 100.0), null);
+
+        if (Double.isNaN(current.genomeSpaceUsedShare())) {
+            genomeSpaceCard.clear();
+        } else {
+            genomeSpaceCard.show(String.format(Locale.US, "%.0f%%", current.genomeSpaceUsedShare() * 100.0),
+                    String.format(Locale.US, "Two random agents are typically %.2fx the species limit apart", current.geneticSpread()), null);
+        }
     }
 
     private static @NotNull String describeTurnover(@NotNull StatsSample sample) {
@@ -412,6 +432,9 @@ public class StatsPane extends StackPane {
         diversityChart.setData(ticks,
                 extract(samples, StatsSample::speciesCount),
                 extract(samples, sample -> sample.largestSpeciesShare() * 100.0));
+        genomeSpaceChart.setData(ticks,
+                extract(samples, sample -> sample.genomeSpaceUsedShare() * 100.0),
+                extract(samples, StatsSample::geneticSpread));
         ageChart.setData(ticks,
                 extract(samples, StatsSample::oldestAge),
                 extract(samples, StatsSample::averageAge),

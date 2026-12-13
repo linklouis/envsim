@@ -39,7 +39,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *     <li>Terrain: one byte per tile holding the {@link TerrainType} ordinal, in {@code terrainData[x][y]} order</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
- *     <li>Stats: the {@link StatsHistory} the stats screen draws (version 2 and later, with food counts from version 6)</li>
+ *     <li>Stats: the {@link StatsHistory} the stats screen draws (version 2 and later, with food counts from version 6 and genetic spread from version 7)</li>
  *     <li>Difficulty knobs: how many, then each knob's name and value (version 3 and later)</li>
  *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
  * </ol>
@@ -61,7 +61,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 6;
+    public static final int FORMAT_VERSION = 7;
     /** Version 1 saves have no birth ticks and no stats history, so they load with agents at age 0 and fresh charts. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 1;
     private static final int FIRST_FORMAT_VERSION_WITH_STATS = 2;
@@ -73,6 +73,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     private static final int FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES = 5;
     /** Older saves' stats samples don't have a food count, so the food chart has a gap where they are. */
     private static final int FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS = 6;
+    /** Older saves' stats samples don't have a genetic spread, so the genome space chart has a gap where they are. */
+    private static final int FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS = 7;
 
     /** Spells "ENVS". Lets us reject files that aren't saves at all. */
     private static final int MAGIC_NUMBER = 0x454E5653;
@@ -289,7 +291,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
 
             // Older saves have no history, so the charts start fresh from the loaded game
             StatsHistory stats = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_STATS)
-                    ? StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS)
+                    ? StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS,
+                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS)
                     : StatsHistory.EMPTY;
 
             Map<String, Double> difficultyKnobValues = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS)

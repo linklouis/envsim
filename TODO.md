@@ -18,7 +18,8 @@
   - [ ] Maybe add a subtle indicator to show the max wander
 - [X] You can follow a dead agent (this is actually fine)
 - [ ] "Go to most recent descendant" button for dead agents
-- [X] Add bite cooldown
+- [ ] Add bite cooldown
+- [ ] Add "Kill" button
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
@@ -85,6 +86,7 @@
   - [ ] Should maybe actually just keep it at the same zoom it was before, but adjust it to be relative to the new display size?
 - [ ] Should probably add better error handling in some spots
 - [X] !! **Only allow agents to eat or attack when facing the other?**
+  - [ ] Not working anymore?
 - [X] Keyboard shortcut for resetting the camera?
 - [ ] Are the ui files named well/consistently?
 - [X] Low difficulty keeps allowing agents to get really big. Have difficulty annealing depend on both number and size?
@@ -127,7 +129,7 @@
 - [ ] Adding a new chart is kinda hard
 - [ ] We already iterate through every agent, why not just do the stats tracking there? Wouldn't that be faster than 2 loops? (Unless we move to a new thread)
 - [X] % y-axis labels can get over 100%, even when the content doesn't.
-- [ ] No matter how gently & slowly the difficulty starts to ramp up, it looks like huge spikes cuz we scale the y-axis on the population chart. Add a minimum y-axis zoom/stretch so it looks slower (Doesn't actually change anything, but should make the user feel better about it)
+- [X] No matter how gently & slowly the difficulty starts to ramp up, it looks like huge spikes cuz we scale the y-axis on the population chart. Add a minimum y-axis zoom/stretch so it looks slower (Doesn't actually change anything, but should make the user feel better about it) [NVM?]
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
 - [X] REALLY WANT SOME WAY TO SHOW SIZE, SIZE DIFFICULTY, AND NORMAL DIFFICULTY ALL ON ONE CHART (Eh maybe not actually)
 - [X] Remember the user's choice of what graphs to have the log setting turned on
@@ -139,6 +141,7 @@
 - [ ] Make stats cards fill the available horizontal space?
 - [ ] Custom chart creation?
 - [X] Add chart for the amount of food?
+- [ ] Stats cards are wrapping to a second row now
 
 
 ### Difficulty

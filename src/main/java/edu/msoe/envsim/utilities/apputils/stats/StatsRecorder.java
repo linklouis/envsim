@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.stats;
 
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.MobileEntity;
+import edu.msoe.envsim.utilities.simutils.SpeciesGenomeMapper;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -53,6 +54,13 @@ public class StatsRecorder {
     }
 
     private record SpeciesCensus(int speciesCount, double largestSpeciesShare) {
+    }
+
+    /**
+     * @param geneticSpread        See {@link StatsSample#geneticSpread()}
+     * @param genomeSpaceUsedShare See {@link StatsSample#genomeSpaceUsedShare()}
+     */
+    private record GenomeSpread(double geneticSpread, double genomeSpaceUsedShare) {
     }
 
     // Counted as things happen, and handed over to the next sample
@@ -141,6 +149,7 @@ public class StatsRecorder {
     private void recordSample(int tick, @NotNull Collection<MobileEntity> mobileEntities, int foodCount) {
         PopulationScan scan = scanPopulation(mobileEntities);
         SpeciesCensus speciesCensus = takeSpeciesCensus();
+        GenomeSpread genomeSpread = measureGenomeSpread();
 
         StatsSample sample = new StatsSample(
                 tick, tick - lastSampleTick, scan.population(),
@@ -153,7 +162,8 @@ public class StatsRecorder {
                 scan.oldestAge(), scan.averageAge(),
                 speciesCensus.speciesCount(), speciesCensus.largestSpeciesShare(),
                 scan.averageRadius(), scan.averageVisionRadius(), scan.averageFOV(), scan.averageFoodPrefConcentration(),
-                scan.averageAttack(), scan.averageDefense(), foodCount);
+                scan.averageAttack(), scan.averageDefense(), foodCount,
+                genomeSpread.geneticSpread(), genomeSpread.genomeSpaceUsedShare());
 
         samples.add(sample);
         lastSampleTick = tick;
@@ -270,6 +280,53 @@ public class StatsRecorder {
             largestSpeciesSize = Math.max(largestSpeciesSize, memberCounts[founderIndex]);
         }
         return new SpeciesCensus(speciesFounders.size(), (double) largestSpeciesSize / speciesCandidates.size());
+    }
+
+    /**
+     * Measures how spread out the genomes of the agents that {@link #scanPopulation} picked are, in the same genome space
+     * the species check compares them in.
+     * <p>
+     * The spread is the root mean square of the distance between every pair of agents. Working that out pair by pair
+     * would mean comparing every agent with every other one, but it is exactly the distance from the center of all
+     * the genomes, times a constant, so one pass to find the center and one to measure from it is enough.
+     * </p>
+     */
+    private @NotNull GenomeSpread measureGenomeSpread() {
+        int candidateCount = speciesCandidates.size();
+        // One agent has nobody to differ from
+        if (candidateCount < 2) {
+            return new GenomeSpread(0, 0);
+        }
+
+        int genomeLength = speciesCandidates.getFirst().getSpeciesGenome().length;
+        double[] centerOfGenomes = new double[genomeLength];
+        for (Agent candidate : speciesCandidates) {
+            float[] genome = candidate.getSpeciesGenome();
+            for (int geneIndex = 0; geneIndex < genomeLength; geneIndex++) {
+                centerOfGenomes[geneIndex] += genome[geneIndex];
+            }
+        }
+        for (int geneIndex = 0; geneIndex < genomeLength; geneIndex++) {
+            centerOfGenomes[geneIndex] /= candidateCount;
+        }
+
+        double totalSquaredDistanceFromCenter = 0;
+        for (Agent candidate : speciesCandidates) {
+            float[] genome = candidate.getSpeciesGenome();
+            for (int geneIndex = 0; geneIndex < genomeLength; geneIndex++) {
+                double differenceFromCenter = genome[geneIndex] - centerOfGenomes[geneIndex];
+                totalSquaredDistanceFromCenter += differenceFromCenter * differenceFromCenter;
+            }
+        }
+
+        // Averaged over every pair of two different agents, the squared distance between them is
+        // 2n / (n - 1) times the average squared distance from the center
+        double typicalDistanceBetweenAgents = Math.sqrt(2.0 * totalSquaredDistanceFromCenter / (candidateCount - 1));
+        double typicalDistanceFromCenter = Math.sqrt(totalSquaredDistanceFromCenter / candidateCount);
+
+        // Every genome is within the mapper's maximum radius of the origin, so that is as far from their center as they can typically be
+        return new GenomeSpread(typicalDistanceBetweenAgents / Agent.getSpeciesDistanceLimit(genomeLength),
+                Math.min(1.0, typicalDistanceFromCenter / SpeciesGenomeMapper.getMaxRadius()));
     }
 
     /**
