@@ -6,6 +6,8 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
+import edu.msoe.envsim.utilities.simutils.TerrainShading;
+import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -16,13 +18,17 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
+import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
+import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.TilePane;
 import javafx.scene.layout.VBox;
+import javafx.scene.shape.Rectangle;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -132,9 +138,20 @@ public class MainMenuPane extends StackPane {
         }
     }
 
+    /** The most tiles a terrain can have and still be drawn with soft edges as the menu's background, to keep the picture small. */
+    private static final int MAX_SHADED_BACKGROUND_TILE_COUNT = 1_000_000;
+    /** How much of the background shows through. The rest is a dark layer over it, so the menu stays easy to read. */
+    private static final String BACKGROUND_DIMMER_STYLE = "-fx-background-color: rgba(21, 21, 21, 0.62);";
+
     private final StackPane gamePane;
     private final Environment environment;
     private final Actions actions;
+
+    /** The default terrain, drawn behind the menu */
+    private final ImageView backgroundView = new ImageView();
+    private @Nullable String backgroundTerrainName = null;
+    private long backgroundTerrainModifiedTime = 0;
+    private boolean backgroundHasSoftEdges = false;
 
     private final List<VBox> pages = new ArrayList<>();
     private final VBox homePage;
@@ -271,9 +288,104 @@ public class MainMenuPane extends StackPane {
 
         settingsPage = createDialogPage(settingsTitleLabel, createScrollPane(settingsContent), createButtonRow(settingsBackButton));
 
+        setupBackground();
+
         pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage));
         getChildren().addAll(pages);
         showHomePage();
+    }
+
+    /**
+     * Puts the default terrain behind the pages, filling the whole menu (and cut off where it doesn't fit), under a dark layer.
+     */
+    private void setupBackground() {
+        backgroundView.setSmooth(true);
+        backgroundView.setMouseTransparent(true);
+        // Without this the picture would be laid out as if it had its full size, and push the window bigger
+        backgroundView.setManaged(false);
+
+        Region dimmer = new Region();
+        dimmer.setStyle(BACKGROUND_DIMMER_STYLE);
+        dimmer.setMouseTransparent(true);
+
+        Rectangle clip = new Rectangle();
+        clip.widthProperty().bind(widthProperty());
+        clip.heightProperty().bind(heightProperty());
+        setClip(clip);
+
+        widthProperty().addListener(_ -> fitBackgroundToMenu());
+        heightProperty().addListener(_ -> fitBackgroundToMenu());
+        getChildren().addAll(backgroundView, dimmer);
+    }
+
+    private void fitBackgroundToMenu() {
+        Image background = backgroundView.getImage();
+        if (background == null || getWidth() <= 0 || getHeight() <= 0) return;
+
+        double scaleToCover = Math.max(getWidth() / background.getWidth(), getHeight() / background.getHeight());
+        double pictureWidth = background.getWidth() * scaleToCover;
+        double pictureHeight = background.getHeight() * scaleToCover;
+        backgroundView.setFitWidth(pictureWidth);
+        backgroundView.setFitHeight(pictureHeight);
+        backgroundView.setPreserveRatio(false);
+        // Centered, so what is cut off is split between both sides
+        backgroundView.setLayoutX((getWidth() - pictureWidth) / 2);
+        backgroundView.setLayoutY((getHeight() - pictureHeight) / 2);
+    }
+
+    /**
+     * Shows the default terrain as the background, if it isn't already. The terrain is read and drawn on a background
+     * thread, so the menu doesn't wait for it. If it can't be read, the background is left plain.
+     */
+    private void updateBackground() {
+        String terrainName = AppSettings.getDefaultTerrainName();
+        File terrainFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
+        long modifiedTime = terrainFile.lastModified();
+        boolean softEdges = AppSettings.isTerrainFadeEnabled();
+        if (terrainName.equals(backgroundTerrainName) && modifiedTime == backgroundTerrainModifiedTime
+                && softEdges == backgroundHasSoftEdges) return;
+
+        backgroundTerrainName = terrainName;
+        backgroundTerrainModifiedTime = modifiedTime;
+        backgroundHasSoftEdges = softEdges;
+        CompletableFuture
+                .supplyAsync(() -> drawBackground(terrainFile, softEdges))
+                .thenAccept(background -> Platform.runLater(() -> {
+                    // Only the newest request counts, in case the default changed while this one was loading
+                    if (!terrainName.equals(backgroundTerrainName)) return;
+                    backgroundView.setSmooth(softEdges);
+                    backgroundView.setImage(background);
+                    fitBackgroundToMenu();
+                }));
+    }
+
+    /**
+     * @return A picture of the terrain with a pixel (or a few, if its edges are soft) for each tile, or {@code null} if it can't be read
+     */
+    private static @Nullable Image drawBackground(@NotNull File terrainFile, boolean softEdges) {
+        try {
+            TerrainGrid terrain = TerrainGrid.load(terrainFile);
+            int widthInTiles = terrain.getWidth();
+            int heightInTiles = terrain.getHeight();
+            boolean shaded = softEdges && (long) widthInTiles * heightInTiles <= MAX_SHADED_BACKGROUND_TILE_COUNT;
+
+            int pixelsPerTile = shaded ? TerrainShading.PIXELS_PER_TILE : 1;
+            WritableImage picture = new WritableImage(widthInTiles * pixelsPerTile, heightInTiles * pixelsPerTile);
+            PixelWriter writer = picture.getPixelWriter();
+            if (shaded) {
+                TerrainShading.paintTiles(writer, terrain::get, widthInTiles, heightInTiles, 0, 0, widthInTiles - 1, heightInTiles - 1);
+            } else {
+                for (int tileX = 0; tileX < widthInTiles; tileX++) {
+                    for (int tileY = 0; tileY < heightInTiles; tileY++) {
+                        TerrainType terrainType = terrain.get(tileX, tileY);
+                        writer.setColor(tileX, tileY, terrainType.getColor());
+                    }
+                }
+            }
+            return picture;
+        } catch (IOException | RuntimeException exception) {
+            return null;
+        }
     }
 
     /**
@@ -367,6 +479,7 @@ public class MainMenuPane extends StackPane {
 
     private void showHomePage() {
         showPage(homePage);
+        updateBackground();
     }
 
     private void showNewGamePage() {
