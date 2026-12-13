@@ -136,3 +136,43 @@
     -fx-font-weight: bold;
     -fx-font-family: monospace;
 }
+
+/* --- Popups (see Popups.java) --- */
+.popup {
+    -fx-background-color: #1e1e1e;
+    -fx-border-color: #555;
+    -fx-border-width: 1;
+}
+
+.popup > .content {
+    -fx-background-color: transparent;
+}
+
+.popup > .button-bar > .container {
+    -fx-background-color: transparent;
+    -fx-padding: 0 20 16 20;
+}
+
+.popup-text-field {
+    -fx-control-inner-background: #333;
+    -fx-text-fill: white;
+    -fx-prompt-text-fill: #aaa;
+    -fx-border-color: #555;
+    -fx-border-radius: 4;
+    -fx-padding: 6;
+}
+
+.popup-list {
+    -fx-control-inner-background: #262626;
+    -fx-background-color: #262626;
+    -fx-border-color: #555;
+}
+
+.popup-list .list-cell {
+    -fx-text-fill: white;
+    -fx-background-color: transparent;
+}
+
+.popup-list .list-cell:filled:selected {
+    -fx-background-color: #3b5998;
+}

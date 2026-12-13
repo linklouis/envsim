@@ -10,7 +10,6 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -495,16 +494,7 @@ public class ControlPanel extends VBox {
     }
 
     private static void showError(@NotNull String title, @NotNull String header, String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-
-        Label contentLabel = new Label(message != null ? message : "An unexpected error occurred.");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        alert.getDialogPane().setContent(contentLabel);
-        alert.getDialogPane().setPrefWidth(450);
-        alert.showAndWait();
+        Popups.showError(title, header, message);
     }
 
 

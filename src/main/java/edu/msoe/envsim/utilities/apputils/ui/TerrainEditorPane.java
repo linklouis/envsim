@@ -11,10 +11,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.ChoiceDialog;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
@@ -52,7 +49,6 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
@@ -482,11 +478,7 @@ public class TerrainEditorPane extends StackPane {
         Arrays.sort(terrainFiles);
         List<String> terrainNames = Arrays.stream(terrainFiles).map(TerrainEditorPane::terrainNameOf).toList();
 
-        ChoiceDialog<String> dialog = new ChoiceDialog<>(terrainNames.getFirst(), terrainNames);
-        dialog.setTitle("Open Terrain");
-        dialog.setHeaderText("Choose a terrain to edit");
-        dialog.setContentText("Terrain:");
-        dialog.showAndWait().ifPresent(terrainName -> openTerrainFile(new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION)));
+        Popups.chooseOne("Open Terrain", "Choose a terrain to edit", "Terrain:", terrainNames).ifPresent(terrainName -> openTerrainFile(new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION)));
     }
 
     private void openTerrainFile(@NotNull File fileToOpen) {
@@ -1095,18 +1087,7 @@ public class TerrainEditorPane extends StackPane {
     }
 
     private static boolean confirm(@NotNull String title, @NotNull String header, @NotNull String message) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-
-        Label contentLabel = new Label(message);
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        alert.getDialogPane().setContent(contentLabel);
-        alert.getDialogPane().setPrefWidth(450);
-
-        Optional<ButtonType> result = alert.showAndWait();
-        return result.isPresent() && result.get() == ButtonType.OK;
+        return Popups.confirm(title, header, message);
     }
 
     private static @NotNull String sanitizeTerrainName(@NotNull String rawName) {

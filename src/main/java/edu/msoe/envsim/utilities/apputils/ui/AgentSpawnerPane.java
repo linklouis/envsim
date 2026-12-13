@@ -12,9 +12,7 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
@@ -37,7 +35,6 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -475,18 +472,9 @@ public class AgentSpawnerPane extends VBox {
         SavedAgent selected = findSelected();
         if (selected == null) return;
 
-        Alert confirmation = new Alert(Alert.AlertType.CONFIRMATION);
-        confirmation.setTitle("Delete Agent");
-        confirmation.setHeaderText("Delete '" + selected.name() + "'?");
-
-        Label contentLabel = new Label("This permanently deletes the saved agent file. It can't be undone.");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        confirmation.getDialogPane().setContent(contentLabel);
-        confirmation.getDialogPane().setPrefWidth(450);
-
-        Optional<ButtonType> result = confirmation.showAndWait();
-        if (result.isEmpty() || result.get() != ButtonType.OK) return;
+        boolean confirmed = Popups.confirm("Delete Agent", "Delete '" + selected.name() + "'?",
+                "This permanently deletes the saved agent file. It can't be undone.");
+        if (!confirmed) return;
 
         try {
             Files.deleteIfExists(selected.file().toPath());
@@ -498,16 +486,7 @@ public class AgentSpawnerPane extends VBox {
     }
 
     private static void showError(@NotNull String title, @NotNull String header, @Nullable String message) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle(title);
-        alert.setHeaderText(header);
-
-        Label contentLabel = new Label(message != null ? message : "An unexpected error occurred.");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        alert.getDialogPane().setContent(contentLabel);
-        alert.getDialogPane().setPrefWidth(450);
-        alert.showAndWait();
+        Popups.showError(title, header, message);
     }
 
     private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {

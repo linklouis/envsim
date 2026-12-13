@@ -13,7 +13,6 @@ import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
 import java.util.Arrays;
-import java.util.Optional;
 import java.util.function.BiConsumer;
 
 public class EnvironmentManagerDialog extends StackPane {
@@ -54,18 +53,9 @@ public class EnvironmentManagerDialog extends StackPane {
         nameField.setFocusTraversable(false);
 
         BiConsumer<File, String> confirmAndSave = (targetFile, textName) -> {
-            Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-            alert.setTitle("Overwrite Environment");
-            alert.setHeaderText("Environment Already Exists");
-
-            Label contentLabel = new Label("An environment named '" + textName + "' already exists. Do you want to overwrite it?");
-            contentLabel.setWrapText(true);
-            contentLabel.setMaxWidth(380);
-            alert.getDialogPane().setContent(contentLabel);
-            alert.getDialogPane().setPrefWidth(450);
-
-            Optional<ButtonType> result = alert.showAndWait();
-            if (result.isPresent() && result.get() == ButtonType.OK) {
+            boolean confirmed = Popups.confirm("Overwrite Environment", "Environment Already Exists",
+                    "An environment named '" + textName + "' already exists. Do you want to overwrite it?");
+            if (confirmed) {
                 try {
                     environment.saveTerrain(targetFile);
                 } catch (Exception ex) {
@@ -227,16 +217,6 @@ public class EnvironmentManagerDialog extends StackPane {
     }
 
     private void showErrorPopup(String titleText, String headerText, String contentText) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle(titleText);
-        alert.setHeaderText(headerText);
-
-        Label contentLabel = new Label(contentText != null ? contentText : "An unexpected error occurred.");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        alert.getDialogPane().setContent(contentLabel);
-        alert.getDialogPane().setPrefWidth(450);
-
-        alert.showAndWait();
+        Popups.showError(titleText, headerText, contentText);
     }
 }

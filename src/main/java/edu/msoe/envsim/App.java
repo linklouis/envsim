@@ -13,8 +13,6 @@ import javafx.geometry.Pos;
 import javafx.geometry.Rectangle2D;
 import javafx.scene.Node;
 import javafx.scene.Scene;
-import javafx.scene.control.Alert;
-import javafx.scene.control.Label;
 import javafx.scene.control.TextInputControl;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyCodeCombination;
@@ -525,29 +523,7 @@ public class App extends Application {
     }
 
     private void showErrorPopup(String titleText, String headerText, String contentText) {
-        Alert alert = new Alert(Alert.AlertType.ERROR);
-        alert.setTitle(titleText);
-        alert.setHeaderText(headerText);
-
-        Label contentLabel = new Label(contentText != null ? contentText : "An unexpected error occurred.");
-        contentLabel.getStyleClass().add("value-label");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-
-        javafx.scene.control.DialogPane dialogPane = alert.getDialogPane();
-        dialogPane.setContent(contentLabel);
-        dialogPane.setPrefWidth(450);
-
-        // Match the rest of the UI (.panel style class and stylesheet)
-        dialogPane.getStyleClass().add("panel");
-        if (environment != null && environment.getScene() != null) {
-            String css = environment.getScene().getStylesheets().stream().findFirst().orElse(null);
-            if (css != null && !dialogPane.getStylesheets().contains(css)) {
-                dialogPane.getStylesheets().add(css);
-            }
-        }
-
-        alert.showAndWait();
+        Popups.showError(titleText, headerText, contentText);
     }
 
     private void toggleDebugMode() {

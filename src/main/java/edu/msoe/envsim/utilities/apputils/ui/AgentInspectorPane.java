@@ -6,21 +6,12 @@ import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.AgentData;
-import javafx.application.Platform;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.fxml.FXML;
 import javafx.fxml.FXMLLoader;
-import javafx.geometry.Insets;
-import javafx.geometry.Pos;
-import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
-import javafx.scene.control.Dialog;
-import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
-import javafx.scene.control.TextField;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
@@ -31,7 +22,6 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.Optional;
 import java.util.function.Consumer;
 
 public class AgentInspectorPane extends VBox {
@@ -271,54 +261,10 @@ public class AgentInspectorPane extends VBox {
         File dir = new File("agents");
         if (!dir.exists()) dir.mkdirs();
 
-        Dialog<String> dialog = new Dialog<>();
-        dialog.setTitle("Save Agent");
-
-        DialogPane dialogPane = dialog.getDialogPane();
-        dialogPane.getStyleClass().add("panel");
-        dialogPane.setStyle("-fx-background-color: rgba(30, 30, 30, 0.9); -fx-background-radius: 8; -fx-border-radius: 8;");
-
-        if (getScene() != null) {
-            String css = getScene().getStylesheets().stream().findFirst().orElse(null);
-            if (css != null && !dialogPane.getStylesheets().contains(css)) {
-                dialogPane.getStylesheets().add(css);
-            }
-        }
-
-        VBox content = new VBox(12);
-        content.setPadding(new Insets(20));
-        content.setAlignment(Pos.CENTER_LEFT);
-
-        Label headerLbl = new Label("Save Agent to Library");
-        headerLbl.getStyleClass().add("title-label");
-
-        Label promptLbl = new Label("Enter agent name:");
-        promptLbl.getStyleClass().add("caption-label");
-
-        TextField textField = new TextField("agent_gen" + currentAgent.getAgentData().generation());
-        textField.setStyle("-fx-background-color: #222; -fx-text-fill: white; -fx-border-color: #555; -fx-border-radius: 4; -fx-padding: 6;");
-
-        content.getChildren().addAll(headerLbl, promptLbl, textField);
-        dialogPane.setContent(content);
-
-        dialogPane.getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
-
-        Node okButton = dialogPane.lookupButton(ButtonType.OK);
-        okButton.getStyleClass().add("sim-button");
-        Node cancelButton = dialogPane.lookupButton(ButtonType.CANCEL);
-        cancelButton.getStyleClass().add("sim-button");
-
-        dialog.setResultConverter(dialogButton -> {
-            if (dialogButton == ButtonType.OK) {
-                return textField.getText();
-            }
-            return null;
-        });
-
-        Platform.runLater(textField::requestFocus);
         // Taken now, since the inspector can let go of the agent while the dialogs are open
         AgentData agentData = currentAgent.getAgentData();
-        dialog.showAndWait().ifPresent(name -> {
+        String suggestedName = "agent_gen" + agentData.generation();
+        Popups.askForText("Save Agent", "Save Agent to Library", "Enter agent name:", suggestedName).ifPresent(name -> {
             String agentName = sanitizeAgentName(name);
             if (!agentName.isEmpty()) {
                 File targetFile = new File(dir, agentName + ".agent");
@@ -326,27 +272,7 @@ public class AgentInspectorPane extends VBox {
                 try {
                     agentData.saveToFile(targetFile);
                 } catch (Exception e) {
-                    Alert alert = new Alert(Alert.AlertType.ERROR);
-                    alert.setTitle("Save Failed");
-                    alert.setHeaderText("Could not save agent");
-
-                    Label contentLabel = new Label(e.getMessage() != null ? e.getMessage() : "An unexpected error occurred.");
-                    contentLabel.getStyleClass().add("value-label");
-                    contentLabel.setWrapText(true);
-                    contentLabel.setMaxWidth(380);
-
-                    DialogPane alertPane = alert.getDialogPane();
-                    alertPane.setContent(contentLabel);
-                    alertPane.setPrefWidth(450);
-                    alertPane.getStyleClass().add("panel");
-                    if (getScene() != null) {
-                        String css = getScene().getStylesheets().stream().findFirst().orElse(null);
-                        if (css != null && !alertPane.getStylesheets().contains(css)) {
-                            alertPane.getStylesheets().add(css);
-                        }
-                    }
-
-                    alert.showAndWait();
+                    Popups.showError("Save Failed", "Could not save agent", e.getMessage());
                 }
             }
         });
@@ -364,28 +290,8 @@ public class AgentInspectorPane extends VBox {
     }
 
     private boolean confirmOverwrite(@NotNull String agentName) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle("Overwrite Agent");
-        alert.setHeaderText("Agent Already Exists");
-
-        Label contentLabel = new Label("A saved agent named '" + agentName + "' already exists. Do you want to overwrite it?");
-        contentLabel.getStyleClass().add("value-label");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-
-        DialogPane alertPane = alert.getDialogPane();
-        alertPane.setContent(contentLabel);
-        alertPane.setPrefWidth(450);
-        alertPane.getStyleClass().add("panel");
-        if (getScene() != null) {
-            String css = getScene().getStylesheets().stream().findFirst().orElse(null);
-            if (css != null && !alertPane.getStylesheets().contains(css)) {
-                alertPane.getStylesheets().add(css);
-            }
-        }
-
-        Optional<ButtonType> result = alert.showAndWait();
-        return result.isPresent() && result.get() == ButtonType.OK;
+        return Popups.confirm("Overwrite Agent", "Agent Already Exists",
+                "A saved agent named '" + agentName + "' already exists. Do you want to overwrite it?");
     }
 
     @FXML

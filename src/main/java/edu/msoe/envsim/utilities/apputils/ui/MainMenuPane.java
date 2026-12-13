@@ -10,9 +10,7 @@ import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
-import javafx.scene.control.Alert;
 import javafx.scene.control.Button;
-import javafx.scene.control.ButtonType;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.TextField;
@@ -45,7 +43,6 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
@@ -455,11 +452,7 @@ public class MainMenuPane extends StackPane {
             AppSettings.setDefaultTerrainName(terrainNameOf(selectedTerrainFile));
             updateTerrainCardAppearance();
         } catch (IOException exception) {
-            Alert alert = new Alert(Alert.AlertType.ERROR);
-            alert.setTitle("Save Failed");
-            alert.setHeaderText("Could not save the default terrain");
-            alert.setContentText(exception.getMessage());
-            alert.showAndWait();
+            Popups.showError("Save Failed", "Could not save the default terrain", exception.getMessage());
         }
     }
 
@@ -667,18 +660,8 @@ public class MainMenuPane extends StackPane {
     }
 
     private boolean confirmOverwrite(@NotNull String saveName) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle("Overwrite Save");
-        alert.setHeaderText("Save Already Exists");
-
-        Label contentLabel = new Label("A save named '" + saveName + "' already exists. Do you want to overwrite it?");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        alert.getDialogPane().setContent(contentLabel);
-        alert.getDialogPane().setPrefWidth(450);
-
-        Optional<ButtonType> result = alert.showAndWait();
-        return result.isPresent() && result.get() == ButtonType.OK;
+        return Popups.confirm("Overwrite Save", "Save Already Exists",
+                "A save named '" + saveName + "' already exists. Do you want to overwrite it?");
     }
 
     private static @NotNull String limitSaveName(@NotNull String rawName) {
@@ -753,18 +736,8 @@ public class MainMenuPane extends StackPane {
     }
 
     private boolean confirmDeletion(@NotNull String saveName) {
-        Alert alert = new Alert(Alert.AlertType.CONFIRMATION);
-        alert.setTitle("Delete Save");
-        alert.setHeaderText("Delete '" + saveName + "'?");
-
-        Label contentLabel = new Label("This permanently deletes the saved game. It can't be undone.");
-        contentLabel.setWrapText(true);
-        contentLabel.setMaxWidth(380);
-        alert.getDialogPane().setContent(contentLabel);
-        alert.getDialogPane().setPrefWidth(450);
-
-        Optional<ButtonType> result = alert.showAndWait();
-        return result.isPresent() && result.get() == ButtonType.OK;
+        return Popups.confirm("Delete Save", "Delete '" + saveName + "'?",
+                "This permanently deletes the saved game. It can't be undone.");
     }
 
     private void loadSelectedGame() {
