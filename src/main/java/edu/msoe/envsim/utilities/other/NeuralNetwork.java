@@ -5,6 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * Source: Google Gemini & Claude
@@ -34,7 +35,7 @@ public class NeuralNetwork implements Serializable {
         float[] weights = new float[totalWeights];
 
         for (int i = 0; i < weights.length; i++) {
-            weights[i] = (float) (Math.random() * 2 - 1);
+            weights[i] = (float) (ThreadLocalRandom.current().nextDouble() * 2 - 1);
         }
 
         this(layerSizes, weights);
@@ -213,8 +214,8 @@ public class NeuralNetwork implements Serializable {
 
         for (int i = 0; i < weights.length; i++) {
             float val = weights[i];
-            if (Math.random() < mutationChance) {
-                val += (float) ((Math.random() * 2 - 1) * mutationSize);
+            if (ThreadLocalRandom.current().nextDouble() < mutationChance) {
+                val += (float) ((ThreadLocalRandom.current().nextDouble() * 2 - 1) * mutationSize);
             }
             childWeights[i] = val;
         }
