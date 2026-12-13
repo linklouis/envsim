@@ -14,12 +14,12 @@
 - [X] Make it more clear when the agent you have selected dies
   - Could use some work
 - [X] Add current wander angle (Maybe as compass visual w/ arrow for both heading & wander angle?)
-  - [ ] Maybe add an arrow for the selected turn too?
-  - [ ] Maybe add a subtle indicator to show the max wander
+  - [X] Maybe add an arrow for the selected turn too? (A dot on the ring instead, to keep it subtle)
+  - [X] Maybe add a subtle indicator to show the max wander (Two ticks on the ring)
 - [X] You can follow a dead agent (this is actually fine)
-- [ ] "Go to most recent descendant" button for dead agents
-- [ ] Add bite cooldown
-- [ ] Add "Kill" button
+- [X] "Go to most recent descendant" button for dead agents
+- [X] Add bite cooldown
+- [X] Add "Kill" button
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
