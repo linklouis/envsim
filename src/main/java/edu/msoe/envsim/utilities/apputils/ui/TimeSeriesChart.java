@@ -34,6 +34,10 @@ import java.util.function.Consumer;
  * is labeled in that series' color so it is clear which line it belongs to.
  * Hovering over the chart shows the exact values of the sample nearest the mouse.
  * </p>
+ * <p>
+ * A series can also be given a range (see {@link #setRanges}): the smallest and largest values behind an average.
+ * Once any series has one, the Range button in the corner shows or hides them, as faint lines with a faint band between.
+ * </p>
  */
 public class TimeSeriesChart extends Region {
     /**
@@ -113,6 +117,9 @@ public class TimeSeriesChart extends Region {
     private static final double LEGEND_SWATCH_LENGTH = 14;
     private static final double LEGEND_SPACING = 16;
     private static final double LOGARITHMIC_BUTTON_MARGIN = 3;
+    private static final double BUTTON_GAP = 4;
+    private static final double RANGE_BAND_OPACITY = 0.12;
+    private static final double RANGE_EDGE_OPACITY = 0.5;
 
     private static final double TOOLTIP_PADDING = 7;
     private static final double TOOLTIP_LINE_HEIGHT = 14;
@@ -131,6 +138,7 @@ public class TimeSeriesChart extends Region {
 
     private final Canvas canvas = new Canvas();
     private final Button logarithmicButton = new Button("Log");
+    private final Button rangeButton = new Button("Range");
     private final List<SeriesStyle> seriesStyles;
     private final boolean hasSecondaryAxis;
 
@@ -139,6 +147,12 @@ public class TimeSeriesChart extends Region {
      * One array per series, in the same order as {@link #seriesStyles}, each as long as {@link #ticks}.
      */
     private double[][] seriesValues;
+    /** The smallest and largest value behind each series, by series, or {@code null} for a series without a range. Each as long as {@link #ticks}. */
+    private final double[] @Nullable [] rangeMinimums;
+    private final double[] @Nullable [] rangeMaximums;
+    private boolean showRanges = false;
+    /** Told when the player presses the Range button, so the choice can be remembered. */
+    private @Nullable Consumer<Boolean> onRangesToggled = null;
     private double hoverMouseX = Double.NaN;
     private boolean logarithmicPrimaryAxis;
     /** Told when the player presses the Log button, so the choice can be remembered. */
@@ -162,6 +176,8 @@ public class TimeSeriesChart extends Region {
         this.seriesStyles = List.copyOf(seriesStyles);
         this.hasSecondaryAxis = seriesStyles.stream().anyMatch(SeriesStyle::onSecondaryAxis);
         this.seriesValues = new double[seriesStyles.size()][0];
+        this.rangeMinimums = new double[seriesStyles.size()][];
+        this.rangeMaximums = new double[seriesStyles.size()][];
 
         // Stated outright so the size the chart asks for doesn't depend on the canvas, which is sized to match the chart
         setMinHeight(MIN_HEIGHT);
@@ -190,6 +206,21 @@ public class TimeSeriesChart extends Region {
                 + "readable next to huge ones. Each grid line is ten times the one below it."));
         updateLogarithmicButton();
         getChildren().add(logarithmicButton);
+
+        // Beside the Log button, and only there once a series has a range to show
+        rangeButton.setFocusTraversable(false);
+        rangeButton.setStyle("-fx-font-size: 10px; -fx-padding: 1 7;");
+        rangeButton.setOnAction(_ -> {
+            setShowRanges(!showRanges);
+            if (onRangesToggled != null) onRangesToggled.accept(showRanges);
+        });
+        rangeButton.layoutXProperty().bind(logarithmicButton.layoutXProperty().subtract(rangeButton.widthProperty()).subtract(BUTTON_GAP));
+        rangeButton.setLayoutY(LOGARITHMIC_BUTTON_MARGIN);
+        Tooltip.install(rangeButton, new Tooltip("Show the smallest and largest value among the agents, around the average."));
+        rangeButton.setVisible(false);
+        rangeButton.setManaged(false);
+        updateRangeButton();
+        getChildren().add(rangeButton);
 
         setOnMouseMoved(event -> {
             hoverMouseX = event.getX();
@@ -221,6 +252,51 @@ public class TimeSeriesChart extends Region {
         this.ticks = ticks;
         this.seriesValues = seriesValues;
         redraw();
+    }
+
+    /**
+     * Gives a series the smallest and largest value behind it, which the Range button then shows or hides.
+     * Call it after {@link #setData} so the chart is redrawn with both.
+     *
+     * @param seriesIndex The series, in the order they were given to the constructor
+     * @param minimums    The smallest value at each tick. {@code NaN} means unknown, and the range skips it.
+     * @param maximums    The largest value at each tick
+     */
+    public void setRanges(int seriesIndex, double @NotNull [] minimums, double @NotNull [] maximums) {
+        if (minimums.length != ticks.length || maximums.length != ticks.length) {
+            throw new IllegalArgumentException("Every range needs one value for each of the " + ticks.length + " ticks.");
+        }
+        rangeMinimums[seriesIndex] = minimums;
+        rangeMaximums[seriesIndex] = maximums;
+        rangeButton.setVisible(true);
+        rangeButton.setManaged(true);
+        redraw();
+    }
+
+    public boolean isShowingRanges() {
+        return showRanges;
+    }
+
+    /**
+     * Shows or hides the ranges, as if the Range button had been pressed, except that the {@link #setOnRangesToggled}
+     * listener isn't told, since the player didn't press it.
+     */
+    public void setShowRanges(boolean showRanges) {
+        this.showRanges = showRanges;
+        updateRangeButton();
+        redraw();
+    }
+
+    /**
+     * @param onRangesToggled Called with the new setting whenever the player presses the Range button
+     */
+    public void setOnRangesToggled(@Nullable Consumer<Boolean> onRangesToggled) {
+        this.onRangesToggled = onRangesToggled;
+    }
+
+    private void updateRangeButton() {
+        rangeButton.getStyleClass().removeAll("sim-button", "selected-button");
+        rangeButton.getStyleClass().add(showRanges ? "selected-button" : "sim-button");
     }
 
     private void updateLogarithmicButton() {
@@ -289,6 +365,13 @@ public class TimeSeriesChart extends Region {
                 : null;
 
         drawGridAndLabels(gc, plotArea, primaryAxis, secondaryAxis, firstTick, lastTick);
+        for (int seriesIndex = 0; seriesIndex < seriesStyles.size(); seriesIndex++) {
+            SeriesStyle style = seriesStyles.get(seriesIndex);
+            Axis axis = style.onSecondaryAxis() ? secondaryAxis : primaryAxis;
+            if (showRanges && rangeMinimums[seriesIndex] != null) {
+                drawRange(gc, style, rangeMinimums[seriesIndex], rangeMaximums[seriesIndex], plotArea, axis, firstTick, lastTick);
+            }
+        }
         for (int seriesIndex = 0; seriesIndex < seriesStyles.size(); seriesIndex++) {
             SeriesStyle style = seriesStyles.get(seriesIndex);
             Axis axis = style.onSecondaryAxis() ? secondaryAxis : primaryAxis;
@@ -392,6 +475,75 @@ public class TimeSeriesChart extends Region {
         }
     }
 
+    /**
+     * Draws the smallest and largest value behind a series as two thin lines with a faint band between them,
+     * in the series' color. Behind the series' own line, so the average stays the clearest thing on the chart.
+     */
+    private void drawRange(@NotNull GraphicsContext gc, @NotNull SeriesStyle style, double @NotNull [] minimums,
+                           double @NotNull [] maximums, @NotNull PlotArea plotArea, @NotNull Axis axis,
+                           double firstTick, double lastTick) {
+        Color bandColor = style.color().deriveColor(0, 1, 1, RANGE_BAND_OPACITY);
+        Color edgeColor = style.color().deriveColor(0, 1, 1, RANGE_EDGE_OPACITY);
+
+        // Samples without a range break it into separate stretches, like gaps in a line
+        int stretchStart = -1;
+        for (int sampleIndex = 0; sampleIndex <= ticks.length; sampleIndex++) {
+            boolean rangeKnown = sampleIndex < ticks.length
+                    && !Double.isNaN(minimums[sampleIndex]) && !Double.isNaN(maximums[sampleIndex]);
+            if (rangeKnown && stretchStart < 0) {
+                stretchStart = sampleIndex;
+            } else if (!rangeKnown && stretchStart >= 0) {
+                drawRangeStretch(gc, bandColor, edgeColor, minimums, maximums, stretchStart, sampleIndex - 1,
+                        plotArea, axis, firstTick, lastTick);
+                stretchStart = -1;
+            }
+        }
+    }
+
+    private void drawRangeStretch(@NotNull GraphicsContext gc, @NotNull Color bandColor, @NotNull Color edgeColor,
+                                  double @NotNull [] minimums, double @NotNull [] maximums, int firstSampleIndex,
+                                  int lastSampleIndex, @NotNull PlotArea plotArea, @NotNull Axis axis,
+                                  double firstTick, double lastTick) {
+        gc.setStroke(edgeColor);
+        gc.setLineWidth(1);
+
+        // A stretch of one sample has no width to draw a band across, so it is just a line from the smallest to the largest
+        if (firstSampleIndex == lastSampleIndex) {
+            double x = horizontalPosition(ticks[firstSampleIndex], plotArea, firstTick, lastTick);
+            gc.strokeLine(x, verticalPosition(minimums[firstSampleIndex], plotArea, axis),
+                    x, verticalPosition(maximums[firstSampleIndex], plotArea, axis));
+            return;
+        }
+
+        int sampleCount = lastSampleIndex - firstSampleIndex + 1;
+        double[] bandX = new double[sampleCount * 2];
+        double[] bandY = new double[sampleCount * 2];
+        for (int offset = 0; offset < sampleCount; offset++) {
+            int sampleIndex = firstSampleIndex + offset;
+            double x = horizontalPosition(ticks[sampleIndex], plotArea, firstTick, lastTick);
+            // Along the largest values going forward, then back along the smallest, to close the band
+            bandX[offset] = x;
+            bandY[offset] = verticalPosition(maximums[sampleIndex], plotArea, axis);
+            bandX[bandX.length - 1 - offset] = x;
+            bandY[bandY.length - 1 - offset] = verticalPosition(minimums[sampleIndex], plotArea, axis);
+        }
+        gc.setFill(bandColor);
+        gc.fillPolygon(bandX, bandY, bandX.length);
+
+        gc.beginPath();
+        gc.moveTo(bandX[0], bandY[0]);
+        for (int offset = 1; offset < sampleCount; offset++) {
+            gc.lineTo(bandX[offset], bandY[offset]);
+        }
+        gc.stroke();
+        gc.beginPath();
+        gc.moveTo(bandX[bandX.length - 1], bandY[bandY.length - 1]);
+        for (int offset = 1; offset < sampleCount; offset++) {
+            gc.lineTo(bandX[bandX.length - 1 - offset], bandY[bandY.length - 1 - offset]);
+        }
+        gc.stroke();
+    }
+
     private void drawHoverReadout(@NotNull GraphicsContext gc, @NotNull PlotArea plotArea, @NotNull Axis primaryAxis,
                                   @Nullable Axis secondaryAxis, double firstTick, double lastTick) {
         if (Double.isNaN(hoverMouseX) || hoverMouseX < plotArea.left() || hoverMouseX > plotArea.right()) return;
@@ -411,7 +563,7 @@ public class TimeSeriesChart extends Region {
             double value = seriesValues[seriesIndex][sampleIndex];
 
             String valueText = Double.isNaN(value) ? "—" : formatTooltipValue(value, style.unitSuffix());
-            lineTexts[seriesIndex] = style.name() + ": " + valueText;
+            lineTexts[seriesIndex] = style.name() + ": " + valueText + describeRangeAt(seriesIndex, sampleIndex, style.unitSuffix());
             widestTextWidth = Math.max(widestTextWidth, TOOLTIP_SWATCH_SIZE + 6 + measureTextWidth(lineTexts[seriesIndex]));
 
             if (!Double.isNaN(value)) {
@@ -477,6 +629,19 @@ public class TimeSeriesChart extends Region {
         return nearestSampleIndex;
     }
 
+    /**
+     * @return The text that follows a series' value in the hover readout when ranges are showing, such as "  (8.2 – 14)",
+     * or an empty string if the series has no range or it isn't known at this sample
+     */
+    private @NotNull String describeRangeAt(int seriesIndex, int sampleIndex, @NotNull String unitSuffix) {
+        if (!showRanges || rangeMinimums[seriesIndex] == null) return "";
+
+        double minimum = rangeMinimums[seriesIndex][sampleIndex];
+        double maximum = rangeMaximums[seriesIndex][sampleIndex];
+        if (Double.isNaN(minimum) || Double.isNaN(maximum)) return "";
+        return "  (" + formatTooltipValue(minimum, unitSuffix) + " – " + formatTooltipValue(maximum, unitSuffix) + ")";
+    }
+
     private double maximumValueOnAxis(boolean secondaryAxis) {
         double maximum = 0;
         for (int seriesIndex = 0; seriesIndex < seriesStyles.size(); seriesIndex++) {
@@ -484,6 +649,13 @@ public class TimeSeriesChart extends Region {
             for (double value : seriesValues[seriesIndex]) {
                 if (value > maximum) {
                     maximum = value;
+                }
+            }
+            if (showRanges && rangeMaximums[seriesIndex] != null) {
+                for (double value : rangeMaximums[seriesIndex]) {
+                    if (value > maximum) {
+                        maximum = value;
+                    }
                 }
             }
         }
@@ -500,6 +672,13 @@ public class TimeSeriesChart extends Region {
             for (double value : seriesValues[seriesIndex]) {
                 if (value > 0 && value < minimum) {
                     minimum = value;
+                }
+            }
+            if (showRanges && rangeMinimums[seriesIndex] != null) {
+                for (double value : rangeMinimums[seriesIndex]) {
+                    if (value > 0 && value < minimum) {
+                        minimum = value;
+                    }
                 }
             }
         }

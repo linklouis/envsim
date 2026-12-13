@@ -29,6 +29,10 @@ public final class AppSettings {
     private static final String MAX_FRAMES_PER_SECOND_KEY = "maxFramesPerSecond";
     /** Each stats chart's Log setting is saved under this, followed by the chart's name. */
     private static final String LOGARITHMIC_CHART_KEY_PREFIX = "logarithmicChart.";
+    /** Each stats chart's Range setting (the min and max lines) is saved under this, followed by the chart's name. */
+    private static final String RANGE_CHART_KEY_PREFIX = "rangeChart.";
+    private static final String CHART_RANGES_SHOWN_BY_DEFAULT_KEY = "chartRangesShownByDefault";
+    private static final boolean DEFAULT_CHART_RANGES_SHOWN = true;
     /** Who controls the difficulty when the settings file doesn't say, or says something this build doesn't know. */
     private static final DifficultyControlMode DEFAULT_DIFFICULTY_CONTROL_MODE = DifficultyControlMode.LEARNING;
 
@@ -113,6 +117,58 @@ public final class AppSettings {
         try {
             Properties properties = loadProperties();
             properties.setProperty(LOGARITHMIC_CHART_KEY_PREFIX + chartName, String.valueOf(logarithmic));
+            storeProperties(properties);
+        } catch (IOException exception) {
+            exception.printStackTrace();
+        }
+    }
+
+    /**
+     * @return Whether stats charts show the smallest and largest value around their averages, for a chart the player
+     * hasn't switched themselves
+     */
+    public static boolean areChartRangesShownByDefault() {
+        String savedChoice = loadProperties().getProperty(CHART_RANGES_SHOWN_BY_DEFAULT_KEY);
+        return (savedChoice != null) ? Boolean.parseBoolean(savedChoice.trim()) : DEFAULT_CHART_RANGES_SHOWN;
+    }
+
+    public static void setChartRangesShownByDefault(boolean shown) {
+        try {
+            Properties properties = loadProperties();
+            properties.setProperty(CHART_RANGES_SHOWN_BY_DEFAULT_KEY, String.valueOf(shown));
+            storeProperties(properties);
+        } catch (IOException exception) {
+            exception.printStackTrace();
+        }
+    }
+
+    /**
+     * @param chartName The chart's name. It must stay the same between launches for the choice to be remembered.
+     * @return Whether the player last left this stats chart showing the smallest and largest values, or the default if they never switched it
+     */
+    public static boolean isChartRangeShown(@NotNull String chartName) {
+        String savedChoice = loadProperties().getProperty(RANGE_CHART_KEY_PREFIX + chartName);
+        return (savedChoice != null) ? Boolean.parseBoolean(savedChoice.trim()) : areChartRangesShownByDefault();
+    }
+
+    public static void setChartRangeShown(@NotNull String chartName, boolean shown) {
+        try {
+            Properties properties = loadProperties();
+            properties.setProperty(RANGE_CHART_KEY_PREFIX + chartName, String.valueOf(shown));
+            storeProperties(properties);
+        } catch (IOException exception) {
+            exception.printStackTrace();
+        }
+    }
+
+    /**
+     * Forgets every switch the player made on the stats charts (Log and Range), so each chart goes back to its default.
+     */
+    public static void resetChartChoices() {
+        try {
+            Properties properties = loadProperties();
+            properties.stringPropertyNames().removeIf(key ->
+                    key.startsWith(LOGARITHMIC_CHART_KEY_PREFIX) || key.startsWith(RANGE_CHART_KEY_PREFIX));
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();
