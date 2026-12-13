@@ -20,15 +20,13 @@ import java.util.concurrent.CompletableFuture;
  * A whole big terrain drawn in detail would be far too large a picture, and too slow to draw. Instead, this keeps a
  * picture of what is on screen plus a margin around it. When the view moves past the margin, zooms a fair amount, or
  * the blend setting changes, a new picture is drawn on another thread, and the old one stays up until it is ready.
- * When zoomed far out, tiles are too small for the blend to show, so nothing is drawn over the plain terrain.
+ * Zoomed out, the picture has fewer pixels than tiles, so it stays about the size of the screen however much it shows.
  * </p>
  * <p>
  * All of its methods must be called on the JavaFX thread.
  * </p>
  */
 public final class TerrainBlendOverlay {
-    /** Below this many screen pixels per tile, the blend is too small to see, so it isn't drawn. */
-    private static final double MIN_SCREEN_PIXELS_PER_TILE = 2;
     /** Past this, the picture is stretched instead of drawn in more detail, so zooming in a long way doesn't make it huge. */
     private static final double MAX_PICTURE_PIXELS_PER_TILE = 12;
     /** How much more than the screen the picture covers on each side, as a share of the screen, so small moves don't need a new one. */
@@ -141,7 +139,6 @@ public final class TerrainBlendOverlay {
             pictureArea = null;
             return;
         }
-        if (screenPixelsPerTile < MIN_SCREEN_PIXELS_PER_TILE) return;
 
         // Only the part of the view that has terrain in it
         double firstX = Math.max(0, visibleFirstTileX);

@@ -129,8 +129,7 @@ public class SettingsContent extends VBox {
 
         return createSetting("Terrain blend",
                 "How far the colors of desert and grass, grass and marsh, and marsh and water reach into each other. "
-                        + "At zero the edges are hard. It only changes how the terrain looks, not how it works, "
-                        + "and only shows once you're zoomed in enough for tiles to be a few pixels across.",
+                        + "At zero the edges are hard. It only changes how the terrain looks, not how it works.",
                 sliderRow);
     }
 
