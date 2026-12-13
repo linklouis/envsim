@@ -12,6 +12,7 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.lang.ref.WeakReference;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicLong;
@@ -252,6 +253,16 @@ public class Agent extends MobileEntity {
     private double jitterRequested = 0;
     private double currentWanderOffset = 0;
     private int biteCooldown = 0;
+
+    /*
+     * LINEAGE
+     * Only used so the inspector can jump from a dead agent to whatever its line became. Both are weak, so a
+     * lineage that has died out can still be garbage collected, and neither is saved.
+     */
+    /** The agent this one was born from, or {@code null} if it wasn't born in this run (it was spawned or loaded from a save). */
+    private @Nullable WeakReference<Agent> parentReference = null;
+    /** The newest child of this agent that hasn't died, or if every child has, the newest child's own newest child, and so on. Written when agents die, which can be off the simulation thread. */
+    private volatile @Nullable WeakReference<Agent> mostRecentChildReference = null;
 
     // COLLISION HANDLING
     private final List<Entity> collisions = new ArrayList<>();
@@ -700,7 +711,9 @@ public class Agent extends MobileEntity {
 
     private void reproduce() {
         energy = Math.min(energy, calculateCloneThreshold() * SINGLE_CLONE_ENERGY_LIMIT) / 2;
-        new Agent(getAgentData().mutate(), environment);
+        Agent child = new Agent(getAgentData().mutate(), environment);
+        child.parentReference = new WeakReference<>(this);
+        mostRecentChildReference = new WeakReference<>(child);
     }
 
 
@@ -836,6 +849,27 @@ public class Agent extends MobileEntity {
         causeOfDeath = cause;
         environment.removeEntity(this);
         alive = false;
+        removeFromLineage();
+    }
+
+    /**
+     * Takes this agent out of the line of most recent children, so the line only ever passes through agents that are still around.
+     * If this agent was its parent's most recent child, the parent's line carries on through this agent's own most recent
+     * child, which now has the parent as its parent too.
+     * Two agents dying on the same tick can occasionally leave a dead agent in the line. That only means the line gets
+     * cut short when that agent is garbage collected.
+     */
+    private void removeFromLineage() {
+        Agent parent = (parentReference != null) ? parentReference.get() : null;
+        if (parent == null) return;
+
+        WeakReference<Agent> parentsMostRecentChildReference = parent.mostRecentChildReference;
+        if (parentsMostRecentChildReference == null || parentsMostRecentChildReference.get() != this) return;
+
+        WeakReference<Agent> myMostRecentChildReference = mostRecentChildReference;
+        Agent myMostRecentChild = (myMostRecentChildReference != null) ? myMostRecentChildReference.get() : null;
+        if (myMostRecentChild != null) myMostRecentChild.parentReference = parentReference;
+        parent.mostRecentChildReference = myMostRecentChildReference;
     }
 
 
@@ -1225,6 +1259,23 @@ public class Agent extends MobileEntity {
 
     public boolean isAlive() {
         return alive;
+    }
+
+    /**
+     * @return The newest agent that is still alive in the line that follows this agent's most recent child, then that
+     * child's most recent child, and so on, or {@code null} if there is none. Lineages aren't saved, so agents from
+     * before a save was loaded don't know their descendants.
+     */
+    public @Nullable Agent findMostRecentLivingDescendant() {
+        Agent mostRecentLivingDescendant = null;
+        WeakReference<Agent> descendantReference = mostRecentChildReference;
+        while (descendantReference != null) {
+            Agent descendant = descendantReference.get();
+            if (descendant == null) break;
+            if (descendant.alive) mostRecentLivingDescendant = descendant;
+            descendantReference = descendant.mostRecentChildReference;
+        }
+        return mostRecentLivingDescendant;
     }
 
     /**
