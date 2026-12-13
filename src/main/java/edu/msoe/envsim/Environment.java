@@ -135,6 +135,8 @@ public class Environment extends Canvas {
     private final Queue<MobileEntity> pendingMobileEntities = new ConcurrentLinkedQueue<>();
     /** Agents spawned from the library while the simulation is running. The simulation thread builds them, see {@link #spawnSelectedAgent}. */
     private final Queue<AgentData> pendingAgentSpawns = new ConcurrentLinkedQueue<>();
+    /** Agents the player asked to kill while the simulation runs. The simulation thread kills them, see {@link #killAgent}. */
+    private final Queue<Agent> pendingAgentKills = new ConcurrentLinkedQueue<>();
     private final Queue<MobileEntity> mobileEntitiesToRemove = new ConcurrentLinkedQueue<>();
 
     /** Drawn from on the JavaFX thread, so changes are made in bulk, once per tick (see {@link #flushPendingStationaryEntities}). */
@@ -450,6 +452,22 @@ public class Environment extends Canvas {
     }
 
     /**
+     * Kills {@code agent} for the player. While the simulation runs, the simulation thread does it at the start of its next step.
+     * Otherwise it is done now, so the agent disappears from the paused world right away.
+     */
+    public void killAgent(@NotNull Agent agent) {
+        if (simRunning) {
+            pendingAgentKills.add(agent);
+            return;
+        }
+        synchronized (pauseLock) {
+            agent.killByPlayer();
+            mobileEntities.remove(agent);
+        }
+        resetCanvas();
+    }
+
+    /**
      * Source: Google Gemini
      * @param terrainX The x position on the terrain to paint to
      * @param terrainY The y position on the terrain to paint to
@@ -668,6 +686,7 @@ public class Environment extends Canvas {
         // Agents born in the last step before the lock was taken are still waiting to be added, and belong to the old world
         pendingMobileEntities.clear();
         pendingAgentSpawns.clear();
+        pendingAgentKills.clear();
         numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
         mobileEntitiesToRemove.clear();
         stationaryEntities.clear();
@@ -971,6 +990,12 @@ public class Environment extends Canvas {
             AgentData agentToSpawn;
             while ((agentToSpawn = pendingAgentSpawns.poll()) != null) {
                 selectAgent(new Agent(agentToSpawn, this));
+            }
+
+            // Killed here for the same reason: an agent's death isn't safe to start from the JavaFX thread while the simulation runs
+            Agent agentToKill;
+            while ((agentToKill = pendingAgentKills.poll()) != null) {
+                agentToKill.killByPlayer();
             }
 
             // Flush newly created entities into main list before iterating

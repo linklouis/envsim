@@ -10,7 +10,8 @@ public enum CauseOfDeath {
     STARVED("ran out of energy"),
     EATEN("was eaten by another agent"),
     POISONED("was poisoned by food"),
-    KILLED_IN_FIGHT("was killed in a fight");
+    KILLED_IN_FIGHT("was killed in a fight"),
+    KILLED_BY_PLAYER("was killed by you");
 
     private final String description;
 

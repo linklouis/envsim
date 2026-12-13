@@ -38,8 +38,8 @@ public class AgentInspectorPane extends VBox {
     private static final int MAX_AGENT_NAME_LENGTH = 80;
 
     @FXML private Label generationHeaderLabel, deadBannerLabel;
-    @FXML private Button unitsButton, followButton;
-    @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel;
+    @FXML private Button unitsButton, followButton, killButton, descendantButton;
+    @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel, biteCooldownLabel;
     @FXML private Label actionLabel, jitterLabel, speedLabel, turnRateLabel, effortLabel, accelerationLabel;
     @FXML private Label maxSpeedLabel, turnSpeedLabel, visionLabel, regenLabel, swimSkillLabel;
     @FXML private Label attackLabel, defenseLabel, fovLabel;
@@ -58,6 +58,8 @@ public class AgentInspectorPane extends VBox {
     private final Runnable onCloseCallback;
     private final Consumer<Agent> onGoToAgentCallback;
     private final Runnable onStopFollowingCallback;
+    private final Consumer<Agent> onKillCallback;
+    private final Consumer<Agent> onGoToDescendantCallback;
     private Agent currentAgent;
     /** Whether the camera is following the inspected agent, as of the last time {@link #showAgent} was called. */
     private boolean following = false;
@@ -68,12 +70,17 @@ public class AgentInspectorPane extends VBox {
      * @param onCloseCallback     Called when the inspector is closed
      * @param onGoToAgentCallback Called with the inspected agent when "Follow" is pressed
      * @param onStopFollowingCallback Called when "Stop Following" is pressed
+     * @param onKillCallback      Called with the inspected agent when "Kill" is pressed
+     * @param onGoToDescendantCallback Called with the dead agent's most recent living descendant when its button is pressed
      */
     public AgentInspectorPane(@Nullable Runnable onCloseCallback, @Nullable Consumer<Agent> onGoToAgentCallback,
-                              @Nullable Runnable onStopFollowingCallback) {
+                              @Nullable Runnable onStopFollowingCallback, @Nullable Consumer<Agent> onKillCallback,
+                              @Nullable Consumer<Agent> onGoToDescendantCallback) {
         this.onCloseCallback = onCloseCallback;
         this.onGoToAgentCallback = onGoToAgentCallback;
         this.onStopFollowingCallback = onStopFollowingCallback;
+        this.onKillCallback = onKillCallback;
+        this.onGoToDescendantCallback = onGoToDescendantCallback;
 
         FXMLLoader loader = new FXMLLoader(getClass().getResource("/edu/msoe/envsim/AgentInspector.fxml"));
         loader.setRoot(this);
@@ -161,6 +168,21 @@ public class AgentInspectorPane extends VBox {
         }
     }
 
+    @FXML
+    private void killCurrentAgent() {
+        if (currentAgent == null || !currentAgent.isAlive()) return;
+
+        if (onKillCallback != null) onKillCallback.accept(currentAgent);
+    }
+
+    @FXML
+    private void goToMostRecentDescendant() {
+        if (currentAgent == null) return;
+
+        Agent mostRecentDescendant = currentAgent.findMostRecentLivingDescendant();
+        if (mostRecentDescendant != null && onGoToDescendantCallback != null) onGoToDescendantCallback.accept(mostRecentDescendant);
+    }
+
     /**
      * @param following Whether the camera is following {@code agent}, which decides if the button follows or stops following
      */
@@ -181,6 +203,17 @@ public class AgentInspectorPane extends VBox {
             deadBannerLabel.setText(causeOfDeath != null ? "This agent " + causeOfDeath.getDescription() : "This agent has died");
         }
 
+        // A living agent can be killed, and a dead one can lead to whatever became of its line
+        killButton.setVisible(!agentIsDead);
+        killButton.setManaged(!agentIsDead);
+        descendantButton.setVisible(agentIsDead);
+        descendantButton.setManaged(agentIsDead);
+        if (agentIsDead) {
+            boolean hasLivingDescendant = agent.findMostRecentLivingDescendant() != null;
+            descendantButton.setDisable(!hasLivingDescendant);
+            descendantButton.setText(hasLivingDescendant ? "Go to Most Recent Descendant" : "No Living Descendants");
+        }
+
         // Vitals
         energyLabel.setText(UnitSystem.formatNumber(data.energy()) + " / " + UnitSystem.formatNumber(agent.calculateCloneThreshold()));
         healthLabel.setText(units.lengthValue(agent.getRadius()) + " / " + units.formatLength(data.size()));
@@ -188,6 +221,8 @@ public class AgentInspectorPane extends VBox {
         terrainLabel.setText(agent.getTerrainType().name());
         actionLabel.setText(agent.getPriority());
         ageLabel.setText(units.formatDuration(agent.getAgeInTicks()));
+        int biteCooldownTicks = agent.getBiteCooldownTicks();
+        biteCooldownLabel.setText(biteCooldownTicks > 0 ? units.formatDuration(biteCooldownTicks) : "Ready");
 
         // Dynamics
         speedLabel.setText(units.formatSpeed(agent.getSpeed()));

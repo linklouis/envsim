@@ -70,6 +70,9 @@
 
                         <Label text="Age:" styleClass="caption-label" GridPane.rowIndex="6" GridPane.columnIndex="0"/>
                         <Label fx:id="ageLabel" styleClass="value-label" GridPane.rowIndex="6" GridPane.columnIndex="1"/>
+
+                        <Label text="Bite Cooldown:" styleClass="caption-label" GridPane.rowIndex="7" GridPane.columnIndex="0"/>
+                        <Label fx:id="biteCooldownLabel" styleClass="value-label" GridPane.rowIndex="7" GridPane.columnIndex="1"/>
                     </GridPane>
                 </VBox>
             </VBox>
@@ -167,9 +170,16 @@
     </ScrollPane>
 
     <!-- Footer Actions -->
-    <HBox spacing="8" style="-fx-padding: 4 0 0 0;">
-        <Button fx:id="followButton" text="Follow" styleClass="sim-button" focusTraversable="false" onAction="#toggleFollowing" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-        <Button text="Save" styleClass="sim-button" focusTraversable="false" onAction="#saveCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-        <Button text="Close" styleClass="sim-button" focusTraversable="false" onAction="#hide" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
-    </HBox>
+    <VBox spacing="6" style="-fx-padding: 4 0 0 0;">
+        <HBox spacing="8">
+            <Button fx:id="followButton" text="Follow" styleClass="sim-button" focusTraversable="false" onAction="#toggleFollowing" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+            <Button text="Save" styleClass="sim-button" focusTraversable="false" onAction="#saveCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+            <Button text="Close" styleClass="sim-button" focusTraversable="false" onAction="#hide" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
+        </HBox>
+        <!-- Only one of these shows at a time: a living agent can be killed, a dead one can lead to its descendants. AgentInspectorPane swaps them -->
+        <Button fx:id="killButton" text="Kill" styleClass="sim-button" focusTraversable="false" onAction="#killCurrentAgent" maxWidth="Infinity"
+                style="-fx-text-fill: #ff8888;"/>
+        <Button fx:id="descendantButton" text="Go to Most Recent Descendant" styleClass="sim-button" focusTraversable="false" onAction="#goToMostRecentDescendant"
+                maxWidth="Infinity" visible="false" managed="false"/>
+    </VBox>
 </fx:root>

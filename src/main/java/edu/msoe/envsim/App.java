@@ -78,7 +78,7 @@ public class App extends Application {
         int viewHeight = 720;
 
         AgentInspectorPane inspectorPane = new AgentInspectorPane(() -> environment.clearSelectedAgent(), agent -> environment.goToAgent(agent),
-                () -> environment.stopFollowing());
+                () -> environment.stopFollowing(), agent -> environment.killAgent(agent), this::goToAgentFromInspector);
         StackPane.setAlignment(inspectorPane, Pos.TOP_RIGHT);
         StackPane.setMargin(inspectorPane, new Insets(15));
         inspectorPane.maximumHeightLimitProperty().bind(stage.heightProperty().subtract(80));
@@ -304,6 +304,14 @@ public class App extends Application {
         if (!agent.isAlive()) return;
 
         statsPane.close();
+        environment.selectAgent(agent);
+        environment.goToAgent(agent);
+    }
+
+    /**
+     * Selects {@code agent} and follows it, so the inspector moves on to it.
+     */
+    private void goToAgentFromInspector(@NotNull Agent agent) {
         environment.selectAgent(agent);
         environment.goToAgent(agent);
     }

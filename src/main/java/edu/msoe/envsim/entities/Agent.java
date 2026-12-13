@@ -1262,6 +1262,21 @@ public class Agent extends MobileEntity {
     }
 
     /**
+     * Kills the agent on the player's say-so. Like any other death, it is removed from the world at the start of the next step,
+     * so while the simulation runs this has to be called by the simulation thread (see {@link Environment#killAgent}).
+     */
+    public void killByPlayer() {
+        die(CauseOfDeath.KILLED_BY_PLAYER);
+    }
+
+    /**
+     * @return How many ticks until the agent can bite again, or 0 if it can bite now. Only used for display.
+     */
+    public int getBiteCooldownTicks() {
+        return biteCooldown;
+    }
+
+    /**
      * @return The newest agent that is still alive in the line that follows this agent's most recent child, then that
      * child's most recent child, and so on, or {@code null} if there is none. Lineages aren't saved, so agents from
      * before a save was loaded don't know their descendants.
