@@ -268,6 +268,13 @@ public class NeuralNetwork implements Serializable {
         return layerSizes;
     }
 
+    /**
+     * @return A copy of every weight and bias, in the order the network stores them. Unlike {@link #getWeights()}, nothing is boxed.
+     */
+    public float @NotNull [] copyWeights() {
+        return weights.clone();
+    }
+
     public List<Float> getWeights() {
         List<Float> list = new ArrayList<>(weights.length);
 

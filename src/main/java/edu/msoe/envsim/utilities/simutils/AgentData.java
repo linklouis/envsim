@@ -10,7 +10,6 @@ import org.jetbrains.annotations.NotNull;
 
 import java.io.*;
 import java.util.Arrays;
-import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 
@@ -95,12 +94,7 @@ public record AgentData(Vector position, Color color, double energy, double maxA
      * </p>
      */
     public float @NotNull [] extractGenome() {
-        List<Float> brainWeights = brain.getWeights();
-        float[] brainGenome = new float[brainWeights.size()];
-        for (int weightIndex = 0; weightIndex < brainGenome.length; weightIndex++) {
-            brainGenome[weightIndex] = brainWeights.get(weightIndex);
-        }
-        float[] brainProjection = SpeciesGenomeMapper.getGenomeProjection(brainGenome);
+        float[] brainProjection = SpeciesGenomeMapper.getGenomeProjection(brain.copyWeights());
 
         // These change by a portion of themselves when they mutate, so a log scale makes a change count the same at any size
         double[] traitsOnLogScale = {maxAcceleration, turnSpeed, size, visionRadius, healthRegenSpeed, attack, defense, fieldOfView};
