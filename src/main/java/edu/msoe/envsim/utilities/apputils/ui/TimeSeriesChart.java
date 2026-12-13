@@ -13,6 +13,7 @@ import javafx.scene.text.TextAlignment;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -251,6 +252,9 @@ public class TimeSeriesChart extends Region {
 
         this.ticks = ticks;
         this.seriesValues = seriesValues;
+        // Ranges from the previous data no longer line up with these ticks, so the caller gives them again with setRanges
+        Arrays.fill(rangeMinimums, null);
+        Arrays.fill(rangeMaximums, null);
         redraw();
     }
 
