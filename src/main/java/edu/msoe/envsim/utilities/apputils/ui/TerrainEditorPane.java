@@ -5,6 +5,7 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.TerrainEditHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
+import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.geometry.Insets;
@@ -151,6 +152,10 @@ public class TerrainEditorPane extends StackPane {
     private @Nullable TerrainEditHistory editHistory = null;
     private @Nullable WritableImage terrainImage = null;
     private @Nullable PixelWriter terrainPixelWriter = null;
+    /** Whether the image is drawn with soft edges between some terrains, which gives it more pixels per tile (see {@link TerrainShading}) */
+    private boolean terrainImageIsShaded = false;
+    /** Set once the player pans or zooms, after which the view is left where they put it when the window changes size */
+    private boolean viewMovedByPlayer = false;
     /** The file the terrain was opened from or last saved to. {@code null} for a terrain that has never been saved. */
     private @Nullable File terrainFile = null;
     private @Nullable File lastSavedFile = null;
@@ -569,8 +574,8 @@ public class TerrainEditorPane extends StackPane {
         canvasHolder.setStyle("-fx-background-color: #151515;");
         canvas.widthProperty().bind(canvasHolder.widthProperty());
         canvas.heightProperty().bind(canvasHolder.heightProperty());
-        canvas.widthProperty().addListener(_ -> redraw());
-        canvas.heightProperty().addListener(_ -> redraw());
+        canvas.widthProperty().addListener(_ -> refitUnlessMovedAndRedraw());
+        canvas.heightProperty().addListener(_ -> refitUnlessMovedAndRedraw());
         HBox.setHgrow(canvasHolder, Priority.ALWAYS);
         setupCanvasMouseEvents();
 
@@ -713,11 +718,14 @@ public class TerrainEditorPane extends StackPane {
         nameField.setText(name);
         statusLabel.setText("");
 
-        terrainImage = new WritableImage(terrainToEdit.getWidth(), terrainToEdit.getHeight());
+        terrainImageIsShaded = AppSettings.isTerrainFadeEnabled();
+        int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
+        terrainImage = new WritableImage(terrainToEdit.getWidth() * pixelsPerTile, terrainToEdit.getHeight() * pixelsPerTile);
         terrainPixelWriter = terrainImage.getPixelWriter();
         refreshTerrainImage();
 
         viewNeedsFitting = true;
+        viewMovedByPlayer = false;
         updateTerrainInfoLabel();
         updateUndoButtons();
         showPage(editorPage);
@@ -776,6 +784,7 @@ public class TerrainEditorPane extends StackPane {
             if (painting) {
                 paintStrokeTo(tileXAt(event.getX()), tileYAt(event.getY()));
             } else if (panning) {
+                viewMovedByPlayer = true;
                 viewOffsetX += event.getX() - lastPanMouseX;
                 viewOffsetY += event.getY() - lastPanMouseY;
                 lastPanMouseX = event.getX();
@@ -804,8 +813,20 @@ public class TerrainEditorPane extends StackPane {
             viewOffsetX = event.getX() - (event.getX() - viewOffsetX) * actualZoomFactor;
             viewOffsetY = event.getY() - (event.getY() - viewOffsetY) * actualZoomFactor;
             viewScale = newViewScale;
+            viewMovedByPlayer = true;
             redraw();
         });
+    }
+
+    /**
+     * The canvas can change size a few times while the editor is being laid out, so a terrain the player hasn't moved
+     * yet is fitted again each time, which leaves it fitted to the screen when the layout settles.
+     */
+    private void refitUnlessMovedAndRedraw() {
+        if (!viewMovedByPlayer) {
+            viewNeedsFitting = true;
+        }
+        redraw();
     }
 
     private void trackMouse(@NotNull MouseEvent event) {
@@ -911,7 +932,19 @@ public class TerrainEditorPane extends StackPane {
 
         editHistory.recordTileBeforeChange(tileX, tileY);
         terrainGrid.set(tileX, tileY, terrainType);
-        terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainType.ordinal()]);
+        drawTile(tileX, tileY);
+    }
+
+    /**
+     * Draws one tile into the image, and the tiles around it too if the image has soft edges, since they share the edge.
+     */
+    private void drawTile(int tileX, int tileY) {
+        if (terrainImageIsShaded) {
+            TerrainShading.paintTiles(terrainPixelWriter, terrainGrid::get, terrainGrid.getWidth(), terrainGrid.getHeight(),
+                    tileX, tileY, tileX, tileY);
+        } else {
+            terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
+        }
     }
 
 
@@ -949,7 +982,7 @@ public class TerrainEditorPane extends StackPane {
             for (int changeIndex = 0; changeIndex < changedTiles.tileCount(); changeIndex++) {
                 int tileX = changedTiles.tileIndices()[changeIndex] / terrainHeight;
                 int tileY = changedTiles.tileIndices()[changeIndex] % terrainHeight;
-                terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
+                drawTile(tileX, tileY);
             }
         }
         unsavedChanges = true;
@@ -967,6 +1000,11 @@ public class TerrainEditorPane extends StackPane {
     private void refreshTerrainImage() {
         int terrainWidth = terrainGrid.getWidth();
         int terrainHeight = terrainGrid.getHeight();
+        if (terrainImageIsShaded) {
+            TerrainShading.paintTiles(terrainPixelWriter, terrainGrid::get, terrainWidth, terrainHeight,
+                    0, 0, terrainWidth - 1, terrainHeight - 1);
+            return;
+        }
         int[] pixels = new int[terrainWidth * terrainHeight];
         for (int tileX = 0; tileX < terrainWidth; tileX++) {
             for (int tileY = 0; tileY < terrainHeight; tileY++) {
@@ -985,6 +1023,7 @@ public class TerrainEditorPane extends StackPane {
         viewOffsetX = (canvas.getWidth() - terrainGrid.getWidth() * viewScale) / 2.0;
         viewOffsetY = (canvas.getHeight() - terrainGrid.getHeight() * viewScale) / 2.0;
         viewNeedsFitting = false;
+        viewMovedByPlayer = false;
     }
 
     private void redraw() {
@@ -1013,9 +1052,12 @@ public class TerrainEditorPane extends StackPane {
         if (endVisibleTileX > firstVisibleTileX && endVisibleTileY > firstVisibleTileY) {
             int visibleTilesWide = endVisibleTileX - firstVisibleTileX;
             int visibleTilesHigh = endVisibleTileY - firstVisibleTileY;
-            gc.setImageSmoothing(false); // Keeps the tiles crisp when scaled up
+            // Smoothing is what turns the few pixels per tile of a shaded image into a gradient, and keeps the tiles crisp otherwise
+            gc.setImageSmoothing(terrainImageIsShaded);
+            int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
             gc.drawImage(terrainImage,
-                    firstVisibleTileX, firstVisibleTileY, visibleTilesWide, visibleTilesHigh,
+                    firstVisibleTileX * pixelsPerTile, firstVisibleTileY * pixelsPerTile,
+                    visibleTilesWide * pixelsPerTile, visibleTilesHigh * pixelsPerTile,
                     viewOffsetX + firstVisibleTileX * viewScale, viewOffsetY + firstVisibleTileY * viewScale,
                     visibleTilesWide * viewScale, visibleTilesHigh * viewScale);
         }

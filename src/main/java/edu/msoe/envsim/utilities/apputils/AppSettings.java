@@ -33,6 +33,10 @@ public final class AppSettings {
     private static final String RANGE_CHART_KEY_PREFIX = "rangeChart.";
     private static final String CHART_RANGES_SHOWN_BY_DEFAULT_KEY = "chartRangesShownByDefault";
     private static final boolean DEFAULT_CHART_RANGES_SHOWN = true;
+    private static final String TERRAIN_FADE_KEY = "terrainFade";
+    private static final boolean DEFAULT_TERRAIN_FADE = true;
+    /** Kept here because the world checks it every frame, which is too often to read the settings file. */
+    private static volatile boolean terrainFadeEnabled = readTerrainFade();
     /** Who controls the difficulty when the settings file doesn't say, or says something this build doesn't know. */
     private static final DifficultyControlMode DEFAULT_DIFFICULTY_CONTROL_MODE = DifficultyControlMode.LEARNING;
 
@@ -117,6 +121,29 @@ public final class AppSettings {
         try {
             Properties properties = loadProperties();
             properties.setProperty(LOGARITHMIC_CHART_KEY_PREFIX + chartName, String.valueOf(logarithmic));
+            storeProperties(properties);
+        } catch (IOException exception) {
+            exception.printStackTrace();
+        }
+    }
+
+    private static boolean readTerrainFade() {
+        String savedChoice = loadProperties().getProperty(TERRAIN_FADE_KEY);
+        return (savedChoice != null) ? Boolean.parseBoolean(savedChoice.trim()) : DEFAULT_TERRAIN_FADE;
+    }
+
+    /**
+     * @return Whether the edges between desert and grass, grass and marsh, and marsh and water are drawn soft instead of hard
+     */
+    public static boolean isTerrainFadeEnabled() {
+        return terrainFadeEnabled;
+    }
+
+    public static void setTerrainFadeEnabled(boolean enabled) {
+        terrainFadeEnabled = enabled;
+        try {
+            Properties properties = loadProperties();
+            properties.setProperty(TERRAIN_FADE_KEY, String.valueOf(enabled));
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();

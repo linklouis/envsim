@@ -8,7 +8,9 @@ import edu.msoe.envsim.utilities.apputils.Clock;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
+import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
+import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -119,6 +121,13 @@ public class Environment extends Canvas {
     private TerrainType[][] terrainData;
     private WritableImage terrainCacheImage;
     private PixelWriter terrainPixelWriter;
+    /** Whether {@link #terrainCacheImage} is drawn with soft edges, which gives it more pixels per tile (see {@link TerrainShading}). */
+    private boolean terrainImageIsShaded = false;
+    /** The tiles that have changed since the image was last brought up to date. Empty when the last is before the first. */
+    private int changedTilesFirstX = Integer.MAX_VALUE;
+    private int changedTilesFirstY = Integer.MAX_VALUE;
+    private int changedTilesLastX = -1;
+    private int changedTilesLastY = -1;
     private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
 
     private final FertilityMap fertilityMap = new FertilityMap(TERRAIN_RESOLUTION_RATIO, FULL_FOOD_TILE_HABITAT_WEIGHT,
@@ -477,7 +486,11 @@ public class Environment extends Canvas {
         if (terrainX >= 0 && terrainX < terrainData.length && terrainY >= 0 && terrainY < terrainData[0].length) {
             terrainData[terrainX][terrainY] = brushType;
             terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY] = (byte) brushType.ordinal();
-            terrainPixelWriter.setColor(terrainX, terrainY, brushType.getColor());
+            // The image is brought up to date together for every tile that changed, the next time the terrain is drawn
+            changedTilesFirstX = Math.min(changedTilesFirstX, terrainX);
+            changedTilesFirstY = Math.min(changedTilesFirstY, terrainY);
+            changedTilesLastX = Math.max(changedTilesLastX, terrainX);
+            changedTilesLastY = Math.max(changedTilesLastY, terrainY);
             terrainEditedSinceFertilityUpdate = true;
         }
     }
@@ -499,8 +512,51 @@ public class Environment extends Canvas {
         terrainHeightInTiles = worldHeight / TERRAIN_RESOLUTION_RATIO;
         terrainData = new TerrainType[terrainWidthInTiles][terrainHeightInTiles];
         terrainOrdinalGrid = new byte[terrainWidthInTiles * terrainHeightInTiles];
-        terrainCacheImage = new WritableImage(terrainWidthInTiles, terrainHeightInTiles);
+        createTerrainImage();
+    }
+
+    /**
+     * Makes a blank terrain image of the kind the settings ask for, and counts every tile as changed so it gets drawn.
+     */
+    private void createTerrainImage() {
+        terrainImageIsShaded = AppSettings.isTerrainFadeEnabled();
+        int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
+        terrainCacheImage = new WritableImage(terrainWidthInTiles * pixelsPerTile, terrainHeightInTiles * pixelsPerTile);
         terrainPixelWriter = terrainCacheImage.getPixelWriter();
+        changedTilesFirstX = 0;
+        changedTilesFirstY = 0;
+        changedTilesLastX = terrainWidthInTiles - 1;
+        changedTilesLastY = terrainHeightInTiles - 1;
+    }
+
+    /**
+     * Draws the tiles that have changed since the last time into the terrain image. Also starts the image over if the
+     * player has since switched soft edges on or off.
+     */
+    private void bringTerrainImageUpToDate() {
+        if (AppSettings.isTerrainFadeEnabled() != terrainImageIsShaded) {
+            createTerrainImage();
+        }
+        if (changedTilesLastX < changedTilesFirstX || changedTilesLastY < changedTilesFirstY) return;
+
+        // A tile that has not been set yet is skipped, and is drawn when it is
+        if (terrainImageIsShaded) {
+            TerrainShading.paintTiles(terrainPixelWriter, (tileX, tileY) -> terrainData[tileX][tileY],
+                    terrainWidthInTiles, terrainHeightInTiles,
+                    changedTilesFirstX, changedTilesFirstY, changedTilesLastX, changedTilesLastY);
+        } else {
+            for (int tileX = changedTilesFirstX; tileX <= changedTilesLastX; tileX++) {
+                for (int tileY = changedTilesFirstY; tileY <= changedTilesLastY; tileY++) {
+                    if (terrainData[tileX][tileY] != null) {
+                        terrainPixelWriter.setColor(tileX, tileY, terrainData[tileX][tileY].getColor());
+                    }
+                }
+            }
+        }
+        changedTilesFirstX = Integer.MAX_VALUE;
+        changedTilesFirstY = Integer.MAX_VALUE;
+        changedTilesLastX = -1;
+        changedTilesLastY = -1;
     }
 
     /**
@@ -888,7 +944,9 @@ public class Environment extends Canvas {
 //        gc.fillRect(0, 0, worldWidth, worldHeight);
 
         // 4. Draw terrain
-        gc.setImageSmoothing(false); // Keeps pixel art/grid lines crisp when scaled up
+        bringTerrainImageUpToDate();
+        // Smoothing is what turns the few pixels per tile of a shaded image into a gradient, and keeps pixel art crisp otherwise
+        gc.setImageSmoothing(terrainImageIsShaded);
         gc.drawImage(terrainCacheImage, 0, 0, terrainWidthInTiles * TERRAIN_RESOLUTION_RATIO, terrainHeightInTiles * TERRAIN_RESOLUTION_RATIO);
 
         if (debugMode) {

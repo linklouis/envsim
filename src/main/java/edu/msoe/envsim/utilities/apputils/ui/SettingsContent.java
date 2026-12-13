@@ -54,7 +54,8 @@ public class SettingsContent extends VBox {
         getChildren().addAll(
                 createCard("DISPLAY",
                         createFrameRateSetting(),
-                        createUnitSystemSetting()),
+                        createUnitSystemSetting(),
+                        createTerrainFadeSetting()),
                 createCard("SIMULATION",
                         createDifficultyControlSetting(),
                         createDefaultTerrainSetting()),
@@ -88,6 +89,14 @@ public class SettingsContent extends VBox {
                 "What lengths, speeds and masses are shown in, here and in the agent inspector. Pixels are what the simulation uses itself.",
                 createChoiceRow(Arrays.asList(UnitSystem.values()), UnitSystem::getDisplayName,
                         AppSettings::getUnitSystem, AppSettings::setUnitSystem));
+    }
+
+    private @NotNull Node createTerrainFadeSetting() {
+        return createSetting("Terrain edges",
+                "Soft blends desert into grass, grass into marsh, and marsh into water, instead of hard tile edges. "
+                        + "It only changes how the terrain looks, not how it works.",
+                createChoiceRow(List.of(true, false), soft -> soft ? "Soft" : "Hard",
+                        AppSettings::isTerrainFadeEnabled, AppSettings::setTerrainFadeEnabled));
     }
 
     private @NotNull Node createDifficultyControlSetting() {
