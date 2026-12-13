@@ -36,6 +36,13 @@ import java.io.IOException;
  * @param genomeSpaceUsedShare  How spread out the agents' brains are compared to how spread out they could possibly be, from 0
  *                              (every agent has the same brain) to 1. Only the brain part of the genome has a largest possible
  *                              spread, so the body traits aren't part of this. {@code NaN} for samples from saves made before it was recorded.
+ * @param sizeRange             The smallest and largest radius of any living agent. Both {@code NaN} for samples from saves made
+ *                              before it was recorded, and so are the other ranges.
+ * @param visionRadiusRange     The smallest and largest vision radius
+ * @param fovRange              The smallest and largest field of view
+ * @param foodPrefConcentrationRange The smallest and largest food preference concentration
+ * @param attackRange           The smallest and largest attack
+ * @param defenseRange          The smallest and largest defense
  */
 public record StatsSample(int tick, int windowTicks, double population, double difficulty, double sizeDifficulty,
                           int birthCount, int deathCount, int predationCount, long totalAgeAtDeath,
@@ -44,7 +51,32 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                           double speciesCount, double largestSpeciesShare, double averageSize,
                           double averageVisionRadius, double averageFOV, double averageFoodPrefConcentration,
                           double averageAttack, double averageDefense, double foodCount,
-                          double geneticSpread, double genomeSpaceUsedShare) {
+                          double geneticSpread, double genomeSpaceUsedShare,
+                          @NotNull ValueRange sizeRange, @NotNull ValueRange visionRadiusRange, @NotNull ValueRange fovRange,
+                          @NotNull ValueRange foodPrefConcentrationRange, @NotNull ValueRange attackRange,
+                          @NotNull ValueRange defenseRange) {
+    /**
+     * The smallest and the largest value of something among the living agents at one moment, which the stats charts
+     * can draw around the average. Both are {@code NaN} if they weren't recorded.
+     */
+    public record ValueRange(double minimum, double maximum) {
+        public static final ValueRange UNKNOWN = new ValueRange(Double.NaN, Double.NaN);
+
+        private @NotNull ValueRange mergedWith(@NotNull ValueRange later, double earlierWeight, double laterWeight) {
+            return new ValueRange(weightedAverageOfKnownValues(minimum, later.minimum, earlierWeight, laterWeight),
+                    weightedAverageOfKnownValues(maximum, later.maximum, earlierWeight, laterWeight));
+        }
+
+        private void writeTo(@NotNull DataOutputStream out) throws IOException {
+            out.writeDouble(minimum);
+            out.writeDouble(maximum);
+        }
+
+        private static @NotNull ValueRange readFrom(@NotNull DataInputStream in) throws IOException {
+            return new ValueRange(in.readDouble(), in.readDouble());
+        }
+    }
+
     /**
      * Rates are shown per this many ticks, since per single tick they would all be tiny fractions.
      */
@@ -130,7 +162,13 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 weightedAverage(averageDefense, later.averageDefense, earlierWeight, laterWeight),
                 weightedAverageOfKnownValues(foodCount, later.foodCount, earlierWeight, laterWeight),
                 weightedAverageOfKnownValues(geneticSpread, later.geneticSpread, earlierWeight, laterWeight),
-                weightedAverageOfKnownValues(genomeSpaceUsedShare, later.genomeSpaceUsedShare, earlierWeight, laterWeight)
+                weightedAverageOfKnownValues(genomeSpaceUsedShare, later.genomeSpaceUsedShare, earlierWeight, laterWeight),
+                sizeRange.mergedWith(later.sizeRange, earlierWeight, laterWeight),
+                visionRadiusRange.mergedWith(later.visionRadiusRange, earlierWeight, laterWeight),
+                fovRange.mergedWith(later.fovRange, earlierWeight, laterWeight),
+                foodPrefConcentrationRange.mergedWith(later.foodPrefConcentrationRange, earlierWeight, laterWeight),
+                attackRange.mergedWith(later.attackRange, earlierWeight, laterWeight),
+                defenseRange.mergedWith(later.defenseRange, earlierWeight, laterWeight)
         );
     }
 
@@ -174,13 +212,19 @@ public record StatsSample(int tick, int windowTicks, double population, double d
         out.writeDouble(foodCount);
         out.writeDouble(geneticSpread);
         out.writeDouble(genomeSpaceUsedShare);
+        sizeRange.writeTo(out);
+        visionRadiusRange.writeTo(out);
+        fovRange.writeTo(out);
+        foodPrefConcentrationRange.writeTo(out);
+        attackRange.writeTo(out);
+        defenseRange.writeTo(out);
     }
 
     /**
      * Reads one sample written by {@link #writeTo(DataOutputStream)} in the current layout.
      */
     public static @NotNull StatsSample readFrom(@NotNull DataInputStream in) throws IOException {
-        return readFrom(in, true, true);
+        return readFrom(in, true, true, true);
     }
 
     /**
@@ -190,8 +234,11 @@ public record StatsSample(int tick, int windowTicks, double population, double d
      * @param hasFoodCount    Whether the sample was written with its food count, which saves from before it was recorded weren't.
      * @param hasGenomeSpread Whether the sample was written with its genetic spread and genome space used,
      *                        which saves from before they were recorded weren't.
+     * @param hasTraitRanges  Whether the sample was written with the smallest and largest value of each trait,
+     *                        which saves from before they were recorded weren't.
      */
-    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in, boolean hasFoodCount, boolean hasGenomeSpread) throws IOException {
+    public static @NotNull StatsSample readFrom(@NotNull DataInputStream in, boolean hasFoodCount, boolean hasGenomeSpread,
+                                                boolean hasTraitRanges) throws IOException {
         return new StatsSample(
                 in.readInt(),
                 in.readInt(),
@@ -217,7 +264,13 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 in.readDouble(),
                 hasFoodCount ? in.readDouble() : Double.NaN,
                 hasGenomeSpread ? in.readDouble() : Double.NaN,
-                hasGenomeSpread ? in.readDouble() : Double.NaN
+                hasGenomeSpread ? in.readDouble() : Double.NaN,
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN
         );
     }
 }

@@ -39,7 +39,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *     <li>Terrain: one byte per tile holding the {@link TerrainType} ordinal, in {@code terrainData[x][y]} order</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
- *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6 and genetic spread from version 7)</li>
+ *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6, genetic spread from version 7 and trait ranges from version 9)</li>
  *     <li>Difficulty knobs: how many, then each knob's name and value</li>
  *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
  * </ol>
@@ -61,7 +61,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 8;
+    public static final int FORMAT_VERSION = 9;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
@@ -72,6 +72,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     private static final int FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS = 6;
     /** Older saves' stats samples don't have a genetic spread, so the genome space chart has a gap where they are. */
     private static final int FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS = 7;
+    /** Older saves' stats samples don't have the smallest and largest value of each trait, so the charts' ranges have a gap where they are. */
+    private static final int FIRST_FORMAT_VERSION_WITH_TRAIT_RANGE_STATS = 9;
     /** Older saves wrote a regrowth timer for every plant. A plant that is eaten is removed now, so newer saves don't have one. */
     private static final int FIRST_FORMAT_VERSION_WITHOUT_FOOD_REGROWTH_TIMER = 8;
 
@@ -289,7 +291,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             }
 
             StatsHistory stats = StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS,
-                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS);
+                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS,
+                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_TRAIT_RANGE_STATS);
 
             Map<String, Double> difficultyKnobValues = readDifficultyKnobValues(in);
 

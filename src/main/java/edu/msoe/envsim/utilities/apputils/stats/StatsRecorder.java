@@ -50,7 +50,27 @@ public class StatsRecorder {
                                   int oldestAge, double averageAge, double averageRadius, double averageVisionRadius,
                                   double averageFOV, double averageFoodPrefConcentration,
                                   double averageAttack, double averageDefense, @Nullable Agent oldestAgent,
-                                  @Nullable Agent earliestGenerationAgent, @Nullable Agent latestGenerationAgent) {
+                                  @Nullable Agent earliestGenerationAgent, @Nullable Agent latestGenerationAgent,
+                                  @NotNull StatsSample.ValueRange sizeRange, @NotNull StatsSample.ValueRange visionRadiusRange,
+                                  @NotNull StatsSample.ValueRange fovRange, @NotNull StatsSample.ValueRange foodPrefConcentrationRange,
+                                  @NotNull StatsSample.ValueRange attackRange, @NotNull StatsSample.ValueRange defenseRange) {
+    }
+
+    /**
+     * Keeps the smallest and largest of the values it is given.
+     */
+    private static final class RangeTracker {
+        private double minimum = Double.POSITIVE_INFINITY;
+        private double maximum = Double.NEGATIVE_INFINITY;
+
+        private void add(double value) {
+            minimum = Math.min(minimum, value);
+            maximum = Math.max(maximum, value);
+        }
+
+        private @NotNull StatsSample.ValueRange toRange() {
+            return (minimum <= maximum) ? new StatsSample.ValueRange(minimum, maximum) : new StatsSample.ValueRange(0, 0);
+        }
     }
 
     private record SpeciesCensus(int speciesCount, double largestSpeciesShare) {
@@ -163,7 +183,9 @@ public class StatsRecorder {
                 speciesCensus.speciesCount(), speciesCensus.largestSpeciesShare(),
                 scan.averageRadius(), scan.averageVisionRadius(), scan.averageFOV(), scan.averageFoodPrefConcentration(),
                 scan.averageAttack(), scan.averageDefense(), foodCount,
-                genomeSpread.geneticSpread(), genomeSpread.genomeSpaceUsedShare());
+                genomeSpread.geneticSpread(), genomeSpread.genomeSpaceUsedShare(),
+                scan.sizeRange(), scan.visionRadiusRange(), scan.fovRange(),
+                scan.foodPrefConcentrationRange(), scan.attackRange(), scan.defenseRange());
 
         samples.add(sample);
         lastSampleTick = tick;
@@ -197,6 +219,12 @@ public class StatsRecorder {
         Agent oldestAgent = null;
         Agent earliestGenerationAgent = null;
         Agent latestGenerationAgent = null;
+        RangeTracker sizeRange = new RangeTracker();
+        RangeTracker visionRadiusRange = new RangeTracker();
+        RangeTracker fovRange = new RangeTracker();
+        RangeTracker foodPrefConcentrationRange = new RangeTracker();
+        RangeTracker attackRange = new RangeTracker();
+        RangeTracker defenseRange = new RangeTracker();
 
         for (MobileEntity entity : mobileEntities) {
             if (entity instanceof Agent agent && agent.isAlive()) {
@@ -224,6 +252,12 @@ public class StatsRecorder {
                 foodPrefConcentrationTotal += agent.getFoodPrefConcentration();
                 attackTotal += agent.getAttack();
                 defenseTotal += agent.getDefense();
+                sizeRange.add(agent.getRadius());
+                visionRadiusRange.add(agent.getVisionRadius());
+                fovRange.add(agent.getFieldOfView());
+                foodPrefConcentrationRange.add(agent.getFoodPrefConcentration());
+                attackRange.add(agent.getAttack());
+                defenseRange.add(agent.getDefense());
 
                 if (random.nextDouble() < speciesKeepProbability) {
                     speciesCandidates.add(agent);
@@ -234,7 +268,9 @@ public class StatsRecorder {
         if (population == 0) {
             return new PopulationScan(0, 0, 0, 0, 0,
                     0, 0, 0, 0, 0,
-                    0, 0, null, null, null);
+                    0, 0, null, null, null,
+                    sizeRange.toRange(), visionRadiusRange.toRange(), fovRange.toRange(),
+                    foodPrefConcentrationRange.toRange(), attackRange.toRange(), defenseRange.toRange());
         }
         return new PopulationScan(population,
                 earliestGenerationAgent.getGeneration(), (double) generationTotal / population,
@@ -243,7 +279,9 @@ public class StatsRecorder {
                 visionSizeTotal / population, fovTotal / population,
                 foodPrefConcentrationTotal / population, attackTotal / population,
                 defenseTotal / population,
-                oldestAgent, earliestGenerationAgent, latestGenerationAgent);
+                oldestAgent, earliestGenerationAgent, latestGenerationAgent,
+                sizeRange.toRange(), visionRadiusRange.toRange(), fovRange.toRange(),
+                foodPrefConcentrationRange.toRange(), attackRange.toRange(), defenseRange.toRange());
     }
 
     /**
