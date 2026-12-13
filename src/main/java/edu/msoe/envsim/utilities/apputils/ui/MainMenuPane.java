@@ -7,7 +7,6 @@ import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainShading;
-import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -20,7 +19,6 @@ import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
-import javafx.scene.image.PixelWriter;
 import javafx.scene.image.WritableImage;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -138,8 +136,6 @@ public class MainMenuPane extends StackPane {
         }
     }
 
-    /** The most tiles a terrain can have and still be drawn with soft edges as the menu's background, to keep the picture small. */
-    private static final int MAX_SHADED_BACKGROUND_TILE_COUNT = 1_000_000;
     /** How much of the background shows through. The rest is a dark layer over it, so the menu stays easy to read. */
     private static final String BACKGROUND_DIMMER_STYLE = "-fx-background-color: rgba(21, 21, 21, 0.62);";
 
@@ -367,21 +363,13 @@ public class MainMenuPane extends StackPane {
             TerrainGrid terrain = TerrainGrid.load(terrainFile);
             int widthInTiles = terrain.getWidth();
             int heightInTiles = terrain.getHeight();
-            boolean shaded = blendRadius > 0 && (long) widthInTiles * heightInTiles <= MAX_SHADED_BACKGROUND_TILE_COUNT;
+            // A pixel per tile, which is about as much detail as the menu shows. A blend radius of zero gives plain tiles.
+            TerrainShading.PictureArea wholeTerrain = new TerrainShading.PictureArea(0, 0, widthInTiles, heightInTiles, widthInTiles, heightInTiles);
+            int[] pixels = TerrainShading.render(terrain::get, widthInTiles, heightInTiles, wholeTerrain,
+                    0, 0, widthInTiles, heightInTiles, blendRadius);
 
-            int pixelsPerTile = shaded ? TerrainShading.PIXELS_PER_TILE : 1;
-            WritableImage picture = new WritableImage(widthInTiles * pixelsPerTile, heightInTiles * pixelsPerTile);
-            PixelWriter writer = picture.getPixelWriter();
-            if (shaded) {
-                TerrainShading.paintTiles(writer, terrain::get, widthInTiles, heightInTiles, 0, 0, widthInTiles - 1, heightInTiles - 1, blendRadius);
-            } else {
-                for (int tileX = 0; tileX < widthInTiles; tileX++) {
-                    for (int tileY = 0; tileY < heightInTiles; tileY++) {
-                        TerrainType terrainType = terrain.get(tileX, tileY);
-                        writer.setColor(tileX, tileY, terrainType.getColor());
-                    }
-                }
-            }
+            WritableImage picture = new WritableImage(widthInTiles, heightInTiles);
+            picture.getPixelWriter().setPixels(0, 0, widthInTiles, heightInTiles, PixelFormat.getIntArgbInstance(), pixels, 0, widthInTiles);
             return picture;
         } catch (IOException | RuntimeException exception) {
             return null;

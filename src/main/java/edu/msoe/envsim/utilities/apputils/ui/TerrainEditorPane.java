@@ -5,7 +5,6 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.TerrainEditHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
-import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.geometry.Insets;
@@ -152,9 +151,13 @@ public class TerrainEditorPane extends StackPane {
     private @Nullable TerrainEditHistory editHistory = null;
     private @Nullable WritableImage terrainImage = null;
     private @Nullable PixelWriter terrainPixelWriter = null;
-    /** Whether the image is drawn with soft edges between some terrains, which gives it more pixels per tile (see {@link TerrainShading}) */
-    private boolean terrainImageIsShaded = false;
-    private double terrainImageBlendRadius = 0;
+    /** Draws the blended edges between terrains over the plain terrain image, for the part of the terrain on screen */
+    private final TerrainBlendOverlay terrainBlendOverlay = new TerrainBlendOverlay(this::redraw);
+    /** The tiles changed since the blend was last told. Empty when the last is before the first. */
+    private int changedTilesFirstX = Integer.MAX_VALUE;
+    private int changedTilesFirstY = Integer.MAX_VALUE;
+    private int changedTilesLastX = -1;
+    private int changedTilesLastY = -1;
     /** Set once the player pans or zooms, after which the view is left where they put it when the window changes size */
     private boolean viewMovedByPlayer = false;
     /** The file the terrain was opened from or last saved to. {@code null} for a terrain that has never been saved. */
@@ -319,6 +322,7 @@ public class TerrainEditorPane extends StackPane {
         editHistory = null;
         terrainImage = null;
         terrainPixelWriter = null;
+        terrainBlendOverlay.setTerrain(null, 0, 0);
         terrainFile = null;
         unsavedChanges = false;
         painting = false;
@@ -719,12 +723,14 @@ public class TerrainEditorPane extends StackPane {
         nameField.setText(name);
         statusLabel.setText("");
 
-        terrainImageBlendRadius = AppSettings.getTerrainBlendRadius();
-        terrainImageIsShaded = terrainImageBlendRadius > 0;
-        int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
-        terrainImage = new WritableImage(terrainToEdit.getWidth() * pixelsPerTile, terrainToEdit.getHeight() * pixelsPerTile);
+        terrainImage = new WritableImage(terrainToEdit.getWidth(), terrainToEdit.getHeight());
         terrainPixelWriter = terrainImage.getPixelWriter();
         refreshTerrainImage();
+        terrainBlendOverlay.setTerrain(terrainToEdit::get, terrainToEdit.getWidth(), terrainToEdit.getHeight());
+        changedTilesFirstX = Integer.MAX_VALUE;
+        changedTilesFirstY = Integer.MAX_VALUE;
+        changedTilesLastX = -1;
+        changedTilesLastY = -1;
 
         viewNeedsFitting = true;
         viewMovedByPlayer = false;
@@ -938,15 +944,18 @@ public class TerrainEditorPane extends StackPane {
     }
 
     /**
-     * Draws one tile into the image, and the tiles around it too if the image has soft edges, since they share the edge.
+     * Draws one tile into the image. The blend is told about it, along with every other changed tile, the next time the canvas is drawn.
      */
     private void drawTile(int tileX, int tileY) {
-        if (terrainImageIsShaded) {
-            TerrainShading.paintTiles(terrainPixelWriter, terrainGrid::get, terrainGrid.getWidth(), terrainGrid.getHeight(),
-                    tileX, tileY, tileX, tileY, terrainImageBlendRadius);
-        } else {
-            terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
-        }
+        terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
+        markTilesChanged(tileX, tileY, tileX, tileY);
+    }
+
+    private void markTilesChanged(int firstTileX, int firstTileY, int lastTileX, int lastTileY) {
+        changedTilesFirstX = Math.min(changedTilesFirstX, firstTileX);
+        changedTilesFirstY = Math.min(changedTilesFirstY, firstTileY);
+        changedTilesLastX = Math.max(changedTilesLastX, lastTileX);
+        changedTilesLastY = Math.max(changedTilesLastY, lastTileY);
     }
 
 
@@ -1002,11 +1011,7 @@ public class TerrainEditorPane extends StackPane {
     private void refreshTerrainImage() {
         int terrainWidth = terrainGrid.getWidth();
         int terrainHeight = terrainGrid.getHeight();
-        if (terrainImageIsShaded) {
-            TerrainShading.paintTiles(terrainPixelWriter, terrainGrid::get, terrainWidth, terrainHeight,
-                    0, 0, terrainWidth - 1, terrainHeight - 1, terrainImageBlendRadius);
-            return;
-        }
+        markTilesChanged(0, 0, terrainWidth - 1, terrainHeight - 1);
         int[] pixels = new int[terrainWidth * terrainHeight];
         for (int tileX = 0; tileX < terrainWidth; tileX++) {
             for (int tileY = 0; tileY < terrainHeight; tileY++) {
@@ -1054,15 +1059,22 @@ public class TerrainEditorPane extends StackPane {
         if (endVisibleTileX > firstVisibleTileX && endVisibleTileY > firstVisibleTileY) {
             int visibleTilesWide = endVisibleTileX - firstVisibleTileX;
             int visibleTilesHigh = endVisibleTileY - firstVisibleTileY;
-            // Smoothing is what turns the few pixels per tile of a shaded image into a gradient, and keeps the tiles crisp otherwise
-            gc.setImageSmoothing(terrainImageIsShaded);
-            int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
+            gc.setImageSmoothing(false); // Keeps the tiles crisp when scaled up
             gc.drawImage(terrainImage,
-                    firstVisibleTileX * pixelsPerTile, firstVisibleTileY * pixelsPerTile,
-                    visibleTilesWide * pixelsPerTile, visibleTilesHigh * pixelsPerTile,
+                    firstVisibleTileX, firstVisibleTileY, visibleTilesWide, visibleTilesHigh,
                     viewOffsetX + firstVisibleTileX * viewScale, viewOffsetY + firstVisibleTileY * viewScale,
                     visibleTilesWide * viewScale, visibleTilesHigh * viewScale);
         }
+
+        // The blended edges, drawn over the plain terrain for the part of it on screen
+        terrainBlendOverlay.tilesChanged(changedTilesFirstX, changedTilesFirstY, changedTilesLastX, changedTilesLastY);
+        changedTilesFirstX = Integer.MAX_VALUE;
+        changedTilesFirstY = Integer.MAX_VALUE;
+        changedTilesLastX = -1;
+        changedTilesLastY = -1;
+        terrainBlendOverlay.draw(gc, -viewOffsetX / viewScale, -viewOffsetY / viewScale,
+                canvasWidth / viewScale, canvasHeight / viewScale, viewScale, viewOffsetX, viewOffsetY, viewScale);
+        gc.setImageSmoothing(false);
 
         gc.setStroke(TERRAIN_BORDER_COLOR);
         gc.setLineWidth(1);

@@ -9,6 +9,7 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.ui.TerrainBlendOverlay;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
@@ -121,10 +122,10 @@ public class Environment extends Canvas {
     private TerrainType[][] terrainData;
     private WritableImage terrainCacheImage;
     private PixelWriter terrainPixelWriter;
-    /** Whether {@link #terrainCacheImage} is drawn with soft edges, which gives it more pixels per tile (see {@link TerrainShading}). */
-    private boolean terrainImageIsShaded = false;
-    /** The blend radius {@link #terrainCacheImage} was drawn with (see {@link AppSettings#getTerrainBlendRadius()}) */
-    private double terrainImageBlendRadius = 0;
+    /** Draws the blended edges between terrains over the plain terrain image, for the part of the world on screen */
+    private final TerrainBlendOverlay terrainBlendOverlay = new TerrainBlendOverlay(() -> {
+        // The world is redrawn every frame, so the new picture shows up on its own
+    });
     /** The tiles that have changed since the image was last brought up to date. Empty when the last is before the first. */
     private int changedTilesFirstX = Integer.MAX_VALUE;
     private int changedTilesFirstY = Integer.MAX_VALUE;
@@ -518,14 +519,14 @@ public class Environment extends Canvas {
     }
 
     /**
-     * Makes a blank terrain image of the kind the settings ask for, and counts every tile as changed so it gets drawn.
+     * Makes a blank terrain image, one pixel per tile, and counts every tile as changed so it gets drawn.
      */
     private void createTerrainImage() {
-        terrainImageBlendRadius = AppSettings.getTerrainBlendRadius();
-        terrainImageIsShaded = terrainImageBlendRadius > 0;
-        int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
-        terrainCacheImage = new WritableImage(terrainWidthInTiles * pixelsPerTile, terrainHeightInTiles * pixelsPerTile);
+        terrainCacheImage = new WritableImage(terrainWidthInTiles, terrainHeightInTiles);
         terrainPixelWriter = terrainCacheImage.getPixelWriter();
+        // Read from other threads while the blend is drawn, so it gets this array, which is never swapped for another
+        TerrainType[][] terrainForBlend = terrainData;
+        terrainBlendOverlay.setTerrain((tileX, tileY) -> terrainForBlend[tileX][tileY], terrainWidthInTiles, terrainHeightInTiles);
         changedTilesFirstX = 0;
         changedTilesFirstY = 0;
         changedTilesLastX = terrainWidthInTiles - 1;
@@ -533,29 +534,27 @@ public class Environment extends Canvas {
     }
 
     /**
-     * Draws the tiles that have changed since the last time into the terrain image. Also starts the image over if the
-     * player has since switched soft edges on or off.
+     * Draws the tiles that have changed since the last time into the terrain image, and lets the blend know about them.
      */
     private void bringTerrainImageUpToDate() {
-        if (AppSettings.getTerrainBlendRadius() != terrainImageBlendRadius) {
-            createTerrainImage();
-        }
         if (changedTilesLastX < changedTilesFirstX || changedTilesLastY < changedTilesFirstY) return;
 
-        // A tile that has not been set yet is skipped, and is drawn when it is
-        if (terrainImageIsShaded) {
-            TerrainShading.paintTiles(terrainPixelWriter, (tileX, tileY) -> terrainData[tileX][tileY],
-                    terrainWidthInTiles, terrainHeightInTiles,
-                    changedTilesFirstX, changedTilesFirstY, changedTilesLastX, changedTilesLastY, terrainImageBlendRadius);
-        } else {
-            for (int tileX = changedTilesFirstX; tileX <= changedTilesLastX; tileX++) {
-                for (int tileY = changedTilesFirstY; tileY <= changedTilesLastY; tileY++) {
-                    if (terrainData[tileX][tileY] != null) {
-                        terrainPixelWriter.setColor(tileX, tileY, terrainData[tileX][tileY].getColor());
-                    }
+        // All at once, which is much faster than a pixel at a time. A tile that has not been set yet is left transparent.
+        int changedWidth = changedTilesLastX - changedTilesFirstX + 1;
+        int changedHeight = changedTilesLastY - changedTilesFirstY + 1;
+        int[] pixels = new int[changedWidth * changedHeight];
+        for (int tileX = changedTilesFirstX; tileX <= changedTilesLastX; tileX++) {
+            for (int tileY = changedTilesFirstY; tileY <= changedTilesLastY; tileY++) {
+                TerrainType terrainType = terrainData[tileX][tileY];
+                if (terrainType != null) {
+                    pixels[(tileY - changedTilesFirstY) * changedWidth + (tileX - changedTilesFirstX)] = TerrainShading.argbColorOf(terrainType);
                 }
             }
         }
+        terrainPixelWriter.setPixels(changedTilesFirstX, changedTilesFirstY, changedWidth, changedHeight,
+                PixelFormat.getIntArgbInstance(), pixels, 0, changedWidth);
+        terrainBlendOverlay.tilesChanged(changedTilesFirstX, changedTilesFirstY, changedTilesLastX, changedTilesLastY);
+
         changedTilesFirstX = Integer.MAX_VALUE;
         changedTilesFirstY = Integer.MAX_VALUE;
         changedTilesLastX = -1;
@@ -948,9 +947,14 @@ public class Environment extends Canvas {
 
         // 4. Draw terrain
         bringTerrainImageUpToDate();
-        // Smoothing is what turns the few pixels per tile of a shaded image into a gradient, and keeps pixel art crisp otherwise
-        gc.setImageSmoothing(terrainImageIsShaded);
+        gc.setImageSmoothing(false); // Keeps pixel art/grid lines crisp when scaled up
         gc.drawImage(terrainCacheImage, 0, 0, terrainWidthInTiles * TERRAIN_RESOLUTION_RATIO, terrainHeightInTiles * TERRAIN_RESOLUTION_RATIO);
+        // The blended edges, drawn over the plain terrain for the part of the world on screen
+        terrainBlendOverlay.draw(gc,
+                -translateX / scale / TERRAIN_RESOLUTION_RATIO, -translateY / scale / TERRAIN_RESOLUTION_RATIO,
+                getWidth() / scale / TERRAIN_RESOLUTION_RATIO, getHeight() / scale / TERRAIN_RESOLUTION_RATIO,
+                scale * TERRAIN_RESOLUTION_RATIO, 0, 0, TERRAIN_RESOLUTION_RATIO);
+        gc.setImageSmoothing(false);
 
         if (debugMode) {
             drawFertilityOverlay();
