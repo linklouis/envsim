@@ -33,10 +33,12 @@ public final class AppSettings {
     private static final String RANGE_CHART_KEY_PREFIX = "rangeChart.";
     private static final String CHART_RANGES_SHOWN_BY_DEFAULT_KEY = "chartRangesShownByDefault";
     private static final boolean DEFAULT_CHART_RANGES_SHOWN = true;
-    private static final String TERRAIN_FADE_KEY = "terrainFade";
-    private static final boolean DEFAULT_TERRAIN_FADE = true;
+    private static final String TERRAIN_BLEND_RADIUS_KEY = "terrainBlendRadius";
+    /** How many tiles away a tile's color reaches when terrain edges are blended. The first version of the blend used 1. */
+    public static final double MAX_TERRAIN_BLEND_RADIUS = 8;
+    public static final double DEFAULT_TERRAIN_BLEND_RADIUS = 3;
     /** Kept here because the world checks it every frame, which is too often to read the settings file. */
-    private static volatile boolean terrainFadeEnabled = readTerrainFade();
+    private static volatile double terrainBlendRadius = readTerrainBlendRadius();
     /** Who controls the difficulty when the settings file doesn't say, or says something this build doesn't know. */
     private static final DifficultyControlMode DEFAULT_DIFFICULTY_CONTROL_MODE = DifficultyControlMode.LEARNING;
 
@@ -127,23 +129,29 @@ public final class AppSettings {
         }
     }
 
-    private static boolean readTerrainFade() {
-        String savedChoice = loadProperties().getProperty(TERRAIN_FADE_KEY);
-        return (savedChoice != null) ? Boolean.parseBoolean(savedChoice.trim()) : DEFAULT_TERRAIN_FADE;
+    private static double readTerrainBlendRadius() {
+        String savedChoice = loadProperties().getProperty(TERRAIN_BLEND_RADIUS_KEY);
+        if (savedChoice == null) return DEFAULT_TERRAIN_BLEND_RADIUS;
+        try {
+            return Math.clamp(Double.parseDouble(savedChoice.trim()), 0, MAX_TERRAIN_BLEND_RADIUS);
+        } catch (NumberFormatException exception) {
+            return DEFAULT_TERRAIN_BLEND_RADIUS;
+        }
     }
 
     /**
-     * @return Whether the edges between desert and grass, grass and marsh, and marsh and water are drawn soft instead of hard
+     * @return How many tiles away the color of a tile reaches, which decides how softly the edges between desert and grass,
+     * grass and marsh, and marsh and water are drawn. Zero draws them as hard edges.
      */
-    public static boolean isTerrainFadeEnabled() {
-        return terrainFadeEnabled;
+    public static double getTerrainBlendRadius() {
+        return terrainBlendRadius;
     }
 
-    public static void setTerrainFadeEnabled(boolean enabled) {
-        terrainFadeEnabled = enabled;
+    public static void setTerrainBlendRadius(double radius) {
+        terrainBlendRadius = Math.clamp(radius, 0, MAX_TERRAIN_BLEND_RADIUS);
         try {
             Properties properties = loadProperties();
-            properties.setProperty(TERRAIN_FADE_KEY, String.valueOf(enabled));
+            properties.setProperty(TERRAIN_BLEND_RADIUS_KEY, String.valueOf(terrainBlendRadius));
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();

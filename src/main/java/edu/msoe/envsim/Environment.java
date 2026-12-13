@@ -123,6 +123,8 @@ public class Environment extends Canvas {
     private PixelWriter terrainPixelWriter;
     /** Whether {@link #terrainCacheImage} is drawn with soft edges, which gives it more pixels per tile (see {@link TerrainShading}). */
     private boolean terrainImageIsShaded = false;
+    /** The blend radius {@link #terrainCacheImage} was drawn with (see {@link AppSettings#getTerrainBlendRadius()}) */
+    private double terrainImageBlendRadius = 0;
     /** The tiles that have changed since the image was last brought up to date. Empty when the last is before the first. */
     private int changedTilesFirstX = Integer.MAX_VALUE;
     private int changedTilesFirstY = Integer.MAX_VALUE;
@@ -519,7 +521,8 @@ public class Environment extends Canvas {
      * Makes a blank terrain image of the kind the settings ask for, and counts every tile as changed so it gets drawn.
      */
     private void createTerrainImage() {
-        terrainImageIsShaded = AppSettings.isTerrainFadeEnabled();
+        terrainImageBlendRadius = AppSettings.getTerrainBlendRadius();
+        terrainImageIsShaded = terrainImageBlendRadius > 0;
         int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
         terrainCacheImage = new WritableImage(terrainWidthInTiles * pixelsPerTile, terrainHeightInTiles * pixelsPerTile);
         terrainPixelWriter = terrainCacheImage.getPixelWriter();
@@ -534,7 +537,7 @@ public class Environment extends Canvas {
      * player has since switched soft edges on or off.
      */
     private void bringTerrainImageUpToDate() {
-        if (AppSettings.isTerrainFadeEnabled() != terrainImageIsShaded) {
+        if (AppSettings.getTerrainBlendRadius() != terrainImageBlendRadius) {
             createTerrainImage();
         }
         if (changedTilesLastX < changedTilesFirstX || changedTilesLastY < changedTilesFirstY) return;
@@ -543,7 +546,7 @@ public class Environment extends Canvas {
         if (terrainImageIsShaded) {
             TerrainShading.paintTiles(terrainPixelWriter, (tileX, tileY) -> terrainData[tileX][tileY],
                     terrainWidthInTiles, terrainHeightInTiles,
-                    changedTilesFirstX, changedTilesFirstY, changedTilesLastX, changedTilesLastY);
+                    changedTilesFirstX, changedTilesFirstY, changedTilesLastX, changedTilesLastY, terrainImageBlendRadius);
         } else {
             for (int tileX = changedTilesFirstX; tileX <= changedTilesLastX; tileX++) {
                 for (int tileY = changedTilesFirstY; tileY <= changedTilesLastY; tileY++) {

@@ -151,7 +151,7 @@ public class MainMenuPane extends StackPane {
     private final ImageView backgroundView = new ImageView();
     private @Nullable String backgroundTerrainName = null;
     private long backgroundTerrainModifiedTime = 0;
-    private boolean backgroundHasSoftEdges = false;
+    private double backgroundBlendRadius = 0;
 
     private final List<VBox> pages = new ArrayList<>();
     private final VBox homePage;
@@ -341,19 +341,19 @@ public class MainMenuPane extends StackPane {
         String terrainName = AppSettings.getDefaultTerrainName();
         File terrainFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
         long modifiedTime = terrainFile.lastModified();
-        boolean softEdges = AppSettings.isTerrainFadeEnabled();
+        double blendRadius = AppSettings.getTerrainBlendRadius();
         if (terrainName.equals(backgroundTerrainName) && modifiedTime == backgroundTerrainModifiedTime
-                && softEdges == backgroundHasSoftEdges) return;
+                && blendRadius == backgroundBlendRadius) return;
 
         backgroundTerrainName = terrainName;
         backgroundTerrainModifiedTime = modifiedTime;
-        backgroundHasSoftEdges = softEdges;
+        backgroundBlendRadius = blendRadius;
         CompletableFuture
-                .supplyAsync(() -> drawBackground(terrainFile, softEdges))
+                .supplyAsync(() -> drawBackground(terrainFile, blendRadius))
                 .thenAccept(background -> Platform.runLater(() -> {
                     // Only the newest request counts, in case the default changed while this one was loading
                     if (!terrainName.equals(backgroundTerrainName)) return;
-                    backgroundView.setSmooth(softEdges);
+                    backgroundView.setSmooth(blendRadius > 0);
                     backgroundView.setImage(background);
                     fitBackgroundToMenu();
                 }));
@@ -362,18 +362,18 @@ public class MainMenuPane extends StackPane {
     /**
      * @return A picture of the terrain with a pixel (or a few, if its edges are soft) for each tile, or {@code null} if it can't be read
      */
-    private static @Nullable Image drawBackground(@NotNull File terrainFile, boolean softEdges) {
+    private static @Nullable Image drawBackground(@NotNull File terrainFile, double blendRadius) {
         try {
             TerrainGrid terrain = TerrainGrid.load(terrainFile);
             int widthInTiles = terrain.getWidth();
             int heightInTiles = terrain.getHeight();
-            boolean shaded = softEdges && (long) widthInTiles * heightInTiles <= MAX_SHADED_BACKGROUND_TILE_COUNT;
+            boolean shaded = blendRadius > 0 && (long) widthInTiles * heightInTiles <= MAX_SHADED_BACKGROUND_TILE_COUNT;
 
             int pixelsPerTile = shaded ? TerrainShading.PIXELS_PER_TILE : 1;
             WritableImage picture = new WritableImage(widthInTiles * pixelsPerTile, heightInTiles * pixelsPerTile);
             PixelWriter writer = picture.getPixelWriter();
             if (shaded) {
-                TerrainShading.paintTiles(writer, terrain::get, widthInTiles, heightInTiles, 0, 0, widthInTiles - 1, heightInTiles - 1);
+                TerrainShading.paintTiles(writer, terrain::get, widthInTiles, heightInTiles, 0, 0, widthInTiles - 1, heightInTiles - 1, blendRadius);
             } else {
                 for (int tileX = 0; tileX < widthInTiles; tileX++) {
                     for (int tileY = 0; tileY < heightInTiles; tileY++) {

@@ -154,6 +154,7 @@ public class TerrainEditorPane extends StackPane {
     private @Nullable PixelWriter terrainPixelWriter = null;
     /** Whether the image is drawn with soft edges between some terrains, which gives it more pixels per tile (see {@link TerrainShading}) */
     private boolean terrainImageIsShaded = false;
+    private double terrainImageBlendRadius = 0;
     /** Set once the player pans or zooms, after which the view is left where they put it when the window changes size */
     private boolean viewMovedByPlayer = false;
     /** The file the terrain was opened from or last saved to. {@code null} for a terrain that has never been saved. */
@@ -718,7 +719,8 @@ public class TerrainEditorPane extends StackPane {
         nameField.setText(name);
         statusLabel.setText("");
 
-        terrainImageIsShaded = AppSettings.isTerrainFadeEnabled();
+        terrainImageBlendRadius = AppSettings.getTerrainBlendRadius();
+        terrainImageIsShaded = terrainImageBlendRadius > 0;
         int pixelsPerTile = terrainImageIsShaded ? TerrainShading.PIXELS_PER_TILE : 1;
         terrainImage = new WritableImage(terrainToEdit.getWidth() * pixelsPerTile, terrainToEdit.getHeight() * pixelsPerTile);
         terrainPixelWriter = terrainImage.getPixelWriter();
@@ -941,7 +943,7 @@ public class TerrainEditorPane extends StackPane {
     private void drawTile(int tileX, int tileY) {
         if (terrainImageIsShaded) {
             TerrainShading.paintTiles(terrainPixelWriter, terrainGrid::get, terrainGrid.getWidth(), terrainGrid.getHeight(),
-                    tileX, tileY, tileX, tileY);
+                    tileX, tileY, tileX, tileY, terrainImageBlendRadius);
         } else {
             terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
         }
@@ -1002,7 +1004,7 @@ public class TerrainEditorPane extends StackPane {
         int terrainHeight = terrainGrid.getHeight();
         if (terrainImageIsShaded) {
             TerrainShading.paintTiles(terrainPixelWriter, terrainGrid::get, terrainWidth, terrainHeight,
-                    0, 0, terrainWidth - 1, terrainHeight - 1);
+                    0, 0, terrainWidth - 1, terrainHeight - 1, terrainImageBlendRadius);
             return;
         }
         int[] pixels = new int[terrainWidth * terrainHeight];

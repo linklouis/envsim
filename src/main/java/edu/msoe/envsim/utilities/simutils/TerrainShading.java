@@ -14,7 +14,7 @@ import org.jetbrains.annotations.Nullable;
  * </p>
  * <p>
  * A terrain that is shaded is drawn into an image that has {@link #PIXELS_PER_TILE} pixels along each side of every tile,
- * instead of one pixel per tile. Each of those pixels takes some of the color of the tile it is nearest to across the edge.
+ * instead of one pixel per tile. Each of those pixels averages the colors of the tiles near it.
  * </p>
  */
 public final class TerrainShading {
@@ -23,9 +23,6 @@ public final class TerrainShading {
 
     /** Each terrain type's color as an ARGB number, by ordinal. */
     private static final int[] TERRAIN_COLORS_ARGB = createTerrainColors();
-
-    /** How far into a tile, on each of its {@link #PIXELS_PER_TILE} pixels, the color of the neighbor reaches. Never more than a half. */
-    private static final double[] NEIGHBOR_SHARES = createNeighborShares();
 
     /** Gives {@link #paintTiles} the terrain of each tile. */
     @FunctionalInterface
@@ -52,7 +49,12 @@ public final class TerrainShading {
     }
 
     /**
-     * Draws some tiles, and the tiles next to them, which are the only others their change can reach, into a shaded image.
+     * Draws some tiles, and the tiles around them that their change can reach, into a shaded image.
+     * <p>
+     * Each pixel is the average of the colors of the tiles near it, with the nearest counting most. A tile only counts
+     * with its own color if it is a kind that fades with the pixel's tile, otherwise it counts as the pixel's tile. So
+     * a tile that no fading terrain is near is just its own color.
+     * </p>
      *
      * @param writer         Writes to an image that is {@link #PIXELS_PER_TILE} times as wide and tall as the terrain is in tiles
      * @param source         Where to find the terrain of each tile
@@ -62,40 +64,54 @@ public final class TerrainShading {
      * @param firstChangedY  The first row of changed tiles
      * @param lastChangedX   The last column of changed tiles
      * @param lastChangedY   The last row of changed tiles
+     * @param blendRadius    How far, in tiles, the colors of tiles reach. A radius of 1 blends only between neighboring tiles.
      */
     public static void paintTiles(@NotNull PixelWriter writer, @NotNull TileSource source, int widthInTiles, int heightInTiles,
-                                  int firstChangedX, int firstChangedY, int lastChangedX, int lastChangedY) {
-        int firstTileX = Math.max(0, firstChangedX - 1);
-        int firstTileY = Math.max(0, firstChangedY - 1);
-        int lastTileX = Math.min(widthInTiles - 1, lastChangedX + 1);
-        int lastTileY = Math.min(heightInTiles - 1, lastChangedY + 1);
+                                  int firstChangedX, int firstChangedY, int lastChangedX, int lastChangedY, double blendRadius) {
+        // Tiles farther than the radius have no say in a tile's color, so a change can only reach that far
+        int reach = (int) Math.ceil(blendRadius) + 1;
+        int firstTileX = Math.max(0, firstChangedX - reach);
+        int firstTileY = Math.max(0, firstChangedY - reach);
+        int lastTileX = Math.min(widthInTiles - 1, lastChangedX + reach);
+        int lastTileY = Math.min(heightInTiles - 1, lastChangedY + reach);
         if (lastTileX < firstTileX || lastTileY < firstTileY) return;
 
         int blockWidth = (lastTileX - firstTileX + 1) * PIXELS_PER_TILE;
         int blockHeight = (lastTileY - firstTileY + 1) * PIXELS_PER_TILE;
         int[] pixels = new int[blockWidth * blockHeight];
 
+        int windowRadius = (int) Math.ceil(blendRadius);
+        int windowSize = 2 * windowRadius + 1;
+        double[] weightsX = new double[windowSize];
+        double[] weightsY = new double[windowSize];
+        TerrainType[][] window = new TerrainType[windowSize][windowSize];
+
         for (int tileY = firstTileY; tileY <= lastTileY; tileY++) {
             for (int tileX = firstTileX; tileX <= lastTileX; tileX++) {
                 TerrainType ownType = source.typeAt(tileX, tileY);
                 if (ownType == null) continue;
 
-                TerrainType[] neighborsAlongX = {fadingNeighbor(source, ownType, tileX - 1, tileY, widthInTiles, heightInTiles),
-                        fadingNeighbor(source, ownType, tileX + 1, tileY, widthInTiles, heightInTiles)};
-                TerrainType[] neighborsAlongY = {fadingNeighbor(source, ownType, tileX, tileY - 1, widthInTiles, heightInTiles),
-                        fadingNeighbor(source, ownType, tileX, tileY + 1, widthInTiles, heightInTiles)};
+                // The terrain around the tile that blends with it, and whether there is any
+                boolean anyBlendingTile = false;
+                for (int windowY = 0; windowY < windowSize; windowY++) {
+                    for (int windowX = 0; windowX < windowSize; windowX++) {
+                        TerrainType neighborType = null;
+                        int neighborX = tileX + windowX - windowRadius;
+                        int neighborY = tileY + windowY - windowRadius;
+                        if (neighborX >= 0 && neighborX < widthInTiles && neighborY >= 0 && neighborY < heightInTiles) {
+                            neighborType = source.typeAt(neighborX, neighborY);
+                        }
+                        window[windowY][windowX] = neighborType;
+                        if (neighborType != null && fadesBetween(ownType, neighborType)) anyBlendingTile = true;
+                    }
+                }
 
+                int ownColor = TERRAIN_COLORS_ARGB[ownType.ordinal()];
                 for (int pixelY = 0; pixelY < PIXELS_PER_TILE; pixelY++) {
                     for (int pixelX = 0; pixelX < PIXELS_PER_TILE; pixelX++) {
-                        int color = TERRAIN_COLORS_ARGB[ownType.ordinal()];
-                        // The first half of the tile is nearer the neighbor before it, and the second half the one after
-                        TerrainType neighborX = neighborsAlongX[pixelX < PIXELS_PER_TILE / 2 ? 0 : 1];
-                        if (neighborX != null) {
-                            color = blend(color, TERRAIN_COLORS_ARGB[neighborX.ordinal()], NEIGHBOR_SHARES[pixelX]);
-                        }
-                        TerrainType neighborY = neighborsAlongY[pixelY < PIXELS_PER_TILE / 2 ? 0 : 1];
-                        if (neighborY != null) {
-                            color = blend(color, TERRAIN_COLORS_ARGB[neighborY.ordinal()], NEIGHBOR_SHARES[pixelY]);
+                        int color = ownColor;
+                        if (anyBlendingTile) {
+                            color = blendedColor(ownType, window, windowRadius, pixelX, pixelY, blendRadius, weightsX, weightsY);
                         }
                         int blockX = (tileX - firstTileX) * PIXELS_PER_TILE + pixelX;
                         int blockY = (tileY - firstTileY) * PIXELS_PER_TILE + pixelY;
@@ -109,38 +125,41 @@ public final class TerrainShading {
     }
 
     /**
-     * @return The neighbor's terrain if the edge with it is drawn soft, or {@code null} if it isn't, or there is no neighbor
+     * The color of one pixel of a tile: the average of the tiles around it, nearest counting most, and none counting from the radius on.
      */
-    private static @Nullable TerrainType fadingNeighbor(@NotNull TileSource source, @NotNull TerrainType ownType, int neighborX,
-                                                        int neighborY, int widthInTiles, int heightInTiles) {
-        if (neighborX < 0 || neighborX >= widthInTiles || neighborY < 0 || neighborY >= heightInTiles) return null;
-
-        TerrainType neighborType = source.typeAt(neighborX, neighborY);
-        return (neighborType != null && fadesBetween(ownType, neighborType)) ? neighborType : null;
-    }
-
-    private static int blend(int ownColor, int neighborColor, double neighborShare) {
-        int alpha = 0xFF000000;
-        int red = blendChannel(ownColor >> 16, neighborColor >> 16, neighborShare);
-        int green = blendChannel(ownColor >> 8, neighborColor >> 8, neighborShare);
-        int blue = blendChannel(ownColor, neighborColor, neighborShare);
-        return alpha | (red << 16) | (green << 8) | blue;
-    }
-
-    private static int blendChannel(int ownChannel, int neighborChannel, double neighborShare) {
-        int own = ownChannel & 0xFF;
-        int neighbor = neighborChannel & 0xFF;
-        return (int) Math.round(own + (neighbor - own) * neighborShare);
-    }
-
-    private static double @NotNull [] createNeighborShares() {
-        double[] shares = new double[PIXELS_PER_TILE];
-        for (int pixel = 0; pixel < PIXELS_PER_TILE; pixel++) {
-            double positionInTile = (pixel + 0.5) / PIXELS_PER_TILE;
-            // Half at the very edge, where both sides are the same color, and none from the middle of the tile
-            shares[pixel] = Math.abs(positionInTile - 0.5);
+    private static int blendedColor(@NotNull TerrainType ownType, TerrainType @NotNull [][] window, int windowRadius,
+                                    int pixelX, int pixelY, double blendRadius, double @NotNull [] weightsX, double @NotNull [] weightsY) {
+        // Where the pixel is within its tile, from 0 to 1
+        double positionX = (pixelX + 0.5) / PIXELS_PER_TILE;
+        double positionY = (pixelY + 0.5) / PIXELS_PER_TILE;
+        for (int offset = -windowRadius; offset <= windowRadius; offset++) {
+            // The distance from the pixel to the middle of the tile that is that many tiles over
+            weightsX[offset + windowRadius] = Math.max(0, 1 - Math.abs(offset + 0.5 - positionX) / blendRadius);
+            weightsY[offset + windowRadius] = Math.max(0, 1 - Math.abs(offset + 0.5 - positionY) / blendRadius);
         }
-        return shares;
+
+        double totalWeight = 0;
+        double red = 0;
+        double green = 0;
+        double blue = 0;
+        for (int windowY = 0; windowY < window.length; windowY++) {
+            for (int windowX = 0; windowX < window.length; windowX++) {
+                TerrainType neighborType = window[windowY][windowX];
+                double weight = weightsX[windowX] * weightsY[windowY];
+                if (neighborType == null || weight <= 0) continue;
+
+                // Terrain that doesn't fade into this tile's counts as this tile's own, so it keeps its hard edge
+                TerrainType shownType = fadesBetween(ownType, neighborType) ? neighborType : ownType;
+                int shownColor = TERRAIN_COLORS_ARGB[shownType.ordinal()];
+                red += weight * ((shownColor >> 16) & 0xFF);
+                green += weight * ((shownColor >> 8) & 0xFF);
+                blue += weight * (shownColor & 0xFF);
+                totalWeight += weight;
+            }
+        }
+        if (totalWeight <= 0) return TERRAIN_COLORS_ARGB[ownType.ordinal()];
+        return 0xFF000000 | ((int) Math.round(red / totalWeight) << 16) | ((int) Math.round(green / totalWeight) << 8)
+                | (int) Math.round(blue / totalWeight);
     }
 
     private static int @NotNull [] createTerrainColors() {

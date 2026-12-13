@@ -4,10 +4,13 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
+import javafx.scene.control.Slider;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import org.jetbrains.annotations.NotNull;
@@ -18,6 +21,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -92,11 +96,38 @@ public class SettingsContent extends VBox {
     }
 
     private @NotNull Node createTerrainFadeSetting() {
-        return createSetting("Terrain edges",
-                "Soft blends desert into grass, grass into marsh, and marsh into water, instead of hard tile edges. "
-                        + "It only changes how the terrain looks, not how it works.",
-                createChoiceRow(List.of(true, false), soft -> soft ? "Soft" : "Hard",
-                        AppSettings::isTerrainFadeEnabled, AppSettings::setTerrainFadeEnabled));
+        Slider blendSlider = new Slider(0, AppSettings.MAX_TERRAIN_BLEND_RADIUS, AppSettings.getTerrainBlendRadius());
+        blendSlider.setBlockIncrement(0.5);
+        blendSlider.setMajorTickUnit(1);
+        blendSlider.setMinorTickCount(1);
+        blendSlider.setSnapToTicks(true);
+        blendSlider.setFocusTraversable(false);
+        HBox.setHgrow(blendSlider, Priority.ALWAYS);
+
+        Label blendValueLabel = new Label();
+        blendValueLabel.getStyleClass().add("value-label");
+        blendValueLabel.setMinWidth(70);
+        Runnable showBlendValue = () -> blendValueLabel.setText(
+                blendSlider.getValue() <= 0 ? "Off" : String.format(Locale.US, "%.1f tiles", blendSlider.getValue()));
+        showBlendValue.run();
+        blendSlider.valueProperty().addListener((_, _, newValue) -> {
+            AppSettings.setTerrainBlendRadius(newValue.doubleValue());
+            showBlendValue.run();
+        });
+        refreshers.add(() -> {
+            blendSlider.setValue(AppSettings.getTerrainBlendRadius());
+            showBlendValue.run();
+        });
+
+        Button resetButton = createButton("Reset", () -> blendSlider.setValue(AppSettings.DEFAULT_TERRAIN_BLEND_RADIUS));
+        HBox sliderRow = new HBox(10, blendSlider, blendValueLabel, resetButton);
+        sliderRow.setAlignment(Pos.CENTER_LEFT);
+
+        return createSetting("Terrain blend",
+                "How far the colors of desert and grass, grass and marsh, and marsh and water reach into each other. "
+                        + "At zero the edges are hard. It only changes how the terrain looks, not how it works. "
+                        + "Very large terrains take a moment longer to draw at high values.",
+                sliderRow);
     }
 
     private @NotNull Node createDifficultyControlSetting() {
