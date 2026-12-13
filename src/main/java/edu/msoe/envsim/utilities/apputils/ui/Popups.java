@@ -90,13 +90,26 @@ public final class Popups {
      */
     public static @NotNull Optional<String> chooseOne(@NotNull String title, @NotNull String header,
                                                       @NotNull String prompt, @NotNull List<String> choices) {
+        return chooseOne(title, header, prompt, choices, null);
+    }
+
+    /**
+     * Like {@link #chooseOne(String, String, String, List)}, except that {@code initiallyChosen} starts out picked, if it is one of the choices.
+     */
+    public static @NotNull Optional<String> chooseOne(@NotNull String title, @NotNull String header, @NotNull String prompt,
+                                                      @NotNull List<String> choices, @Nullable String initiallyChosen) {
         Label promptLabel = createLabel(prompt, "caption-label");
         ListView<String> choiceList = new ListView<>();
         choiceList.getItems().addAll(choices);
         choiceList.getStyleClass().add("popup-list");
         choiceList.setPrefHeight(Math.min(choices.size(), MOST_LIST_ROWS_SHOWN) * LIST_ROW_HEIGHT + 4);
         choiceList.setFixedCellSize(LIST_ROW_HEIGHT);
-        choiceList.getSelectionModel().selectFirst();
+        if (initiallyChosen != null && choices.contains(initiallyChosen)) {
+            choiceList.getSelectionModel().select(initiallyChosen);
+            choiceList.scrollTo(initiallyChosen);
+        } else {
+            choiceList.getSelectionModel().selectFirst();
+        }
         VBox body = new VBox(8, promptLabel, choiceList);
 
         Dialog<ButtonType> dialog = createDialog(title, header, body, ButtonType.OK, ButtonType.CANCEL);

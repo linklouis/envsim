@@ -142,6 +142,7 @@ public class MainMenuPane extends StackPane {
     private final VBox savePage;
     private final VBox loadPage;
     private final VBox settingsPage;
+    private final SettingsContent settingsContent = new SettingsContent();
 
     private final Button resumeButton;
     private final Button saveGameButton;
@@ -169,7 +170,6 @@ public class MainMenuPane extends StackPane {
     private boolean busy = false;
     /** Whether the menu was opened straight onto the Save Game page, so Back returns to the game instead of the home page. */
     private boolean savePageOpenedDirectly = false;
-    private final List<Button> frameRateButtons = new ArrayList<>();
     private File selectedTerrainFile = null;
 
     /**
@@ -267,29 +267,9 @@ public class MainMenuPane extends StackPane {
 
         // ---- Settings page ----
         Label settingsTitleLabel = createPageTitle("Settings");
-        Label frameRatePromptLabel = createCaption("Maximum frame rate (frames per second)");
-
-        HBox frameRateRow = new HBox(8);
-        frameRateRow.setAlignment(Pos.CENTER);
-        for (int maxFramesPerSecond : AppSettings.MAX_FRAMES_PER_SECOND_CHOICES) {
-            Button frameRateButton = createSmallButton(String.valueOf(maxFramesPerSecond),
-                    () -> AppSettings.setMaxFramesPerSecond(maxFramesPerSecond));
-            frameRateButtons.add(frameRateButton);
-            frameRateRow.getChildren().add(frameRateButton);
-        }
-        AppSettings.maxFramesPerSecondProperty().addListener((_, _, _) -> updateFrameRateButtons());
-        updateFrameRateButtons();
-
-        Label frameRateHintLabel = createCaption("The world can't be drawn more than 60 times a second, so these are the limits "
-                + "that divide evenly into 60. A lower limit leaves more of the computer to the simulation.");
-        frameRateHintLabel.setWrapText(true);
-
-        VBox settingsSpacer = new VBox();
-        VBox.setVgrow(settingsSpacer, Priority.ALWAYS);
         Button settingsBackButton = createSmallButton("Back", this::showHomePage);
 
-        settingsPage = createDialogPage(settingsTitleLabel, frameRatePromptLabel, frameRateRow, frameRateHintLabel,
-                settingsSpacer, createButtonRow(settingsBackButton));
+        settingsPage = createDialogPage(settingsTitleLabel, createScrollPane(settingsContent), createButtonRow(settingsBackButton));
 
         pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage));
         getChildren().addAll(pages);
@@ -405,6 +385,7 @@ public class MainMenuPane extends StackPane {
 
     private void showSettingsPage() {
         showPage(settingsPage);
+        settingsContent.refresh();
     }
 
     private void showLoadPage() {
@@ -991,18 +972,6 @@ public class MainMenuPane extends StackPane {
     private static void markAsPrimary(@NotNull Button button) {
         button.getStyleClass().remove("sim-button");
         button.getStyleClass().add("selected-button");
-    }
-
-    private static void setSelectedStyle(@NotNull Button button, boolean selected) {
-        button.getStyleClass().removeAll("sim-button", "selected-button");
-        button.getStyleClass().add(selected ? "selected-button" : "sim-button");
-    }
-
-    private void updateFrameRateButtons() {
-        for (int buttonIndex = 0; buttonIndex < frameRateButtons.size(); buttonIndex++) {
-            boolean isSelected = (AppSettings.MAX_FRAMES_PER_SECOND_CHOICES.get(buttonIndex) == AppSettings.getMaxFramesPerSecond());
-            setSelectedStyle(frameRateButtons.get(buttonIndex), isSelected);
-        }
     }
 
     private static @NotNull Button createMenuButton(@NotNull String text, @NotNull Runnable action) {
