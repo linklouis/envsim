@@ -108,7 +108,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     /**
      * @param foodTypeIndex Which food type this is (its ordinal in the Food's type enum)
      */
-    public record FoodState(double x, double y, double maxSize, double radius, int foodTypeIndex, int regrowthTimer) {
+    public record FoodState(double x, double y, double maxSize, double radius, int foodTypeIndex) {
     }
 
     /**

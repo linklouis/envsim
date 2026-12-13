@@ -1,5 +1,6 @@
-package edu.msoe.envsim.entities;
+package edu.msoe.envsim.utilities.apputils;
 
+import edu.msoe.envsim.entities.Agent;
 import org.jetbrains.annotations.NotNull;
 
 /**

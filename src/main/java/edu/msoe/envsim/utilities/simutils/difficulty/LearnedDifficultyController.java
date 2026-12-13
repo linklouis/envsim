@@ -101,8 +101,6 @@ public final class LearnedDifficultyController {
     /** How quickly the quality shown in the telemetry follows the newest quality. */
     private static final double QUALITY_AVERAGING = 0.02;
 
-    private int intervalsUnder100 = 0;
-
     private enum Phase {
         /** Not controlling anything: nothing is running, or it finished, or every agent died. */
         IDLE,
@@ -268,17 +266,6 @@ public final class LearnedDifficultyController {
      */
 
     private void decideAndApply(double @NotNull [] observation, @NotNull WorldSummary summary) {
-        if (summary.population() < 80) {
-            if (intervalsUnder100 > 300) {
-                System.out.println("Under 100 agents for too long. Stopping sim to avoid bad updates");
-                System.exit(1);
-            } else {
-                intervalsUnder100++;
-            }
-        } else {
-            intervalsUnder100 = 0;
-        }
-
         ActorCriticPolicy.Decision decision = policy.decide(observation, mode.isTraining(), random);
         double[] appliedActions = limitActions(decision.rawActions(), summary);
 

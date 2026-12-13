@@ -1,6 +1,7 @@
 package edu.msoe.envsim.entities;
 
 import edu.msoe.envsim.Environment;
+import edu.msoe.envsim.utilities.apputils.CauseOfDeath;
 import edu.msoe.envsim.utilities.other.*;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.*;
@@ -597,12 +598,12 @@ public class Agent extends MobileEntity {
             throw e;
         }
         // A plant that's eaten down to nothing dies, and new ones grow wherever the soil is good (see Environment#growNewFood)
-        if (food.getRadius() <= 0) environment.removeEntity(food);
+        if (food.getRadius() <= 0) environment.removeEntity(food); // TODO: Move this into getEaten()?
 
         if (energyGained > 0) {
             energy += energyGained;
         } else {
-            setRadius(getRadius() + getRadius() * energyGained * 0.75); // TODO:Constant/hyperparameter
+            setRadius(getRadius() + energyGained * 0.75); // TODO:Constant/hyperparameter
         }
     }
 

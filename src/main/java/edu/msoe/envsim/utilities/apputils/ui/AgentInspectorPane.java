@@ -1,7 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.entities.Agent;
-import edu.msoe.envsim.entities.CauseOfDeath;
+import edu.msoe.envsim.utilities.apputils.CauseOfDeath;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;

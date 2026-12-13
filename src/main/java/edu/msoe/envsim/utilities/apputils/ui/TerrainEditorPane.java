@@ -3,7 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
-import edu.msoe.envsim.utilities.simutils.TerrainEditHistory;
+import edu.msoe.envsim.utilities.apputils.TerrainEditHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;

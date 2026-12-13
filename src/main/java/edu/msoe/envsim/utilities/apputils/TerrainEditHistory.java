@@ -1,5 +1,7 @@
-package edu.msoe.envsim.utilities.simutils;
+package edu.msoe.envsim.utilities.apputils;
 
+import edu.msoe.envsim.utilities.simutils.TerrainGrid;
+import edu.msoe.envsim.utilities.simutils.TerrainType;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
