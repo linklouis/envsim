@@ -110,9 +110,13 @@ public class SettingsContent extends VBox {
         Runnable showBlendValue = () -> blendValueLabel.setText(
                 blendSlider.getValue() <= 0 ? "Off" : String.format(Locale.US, "%.1f tiles", blendSlider.getValue()));
         showBlendValue.run();
-        blendSlider.valueProperty().addListener((_, _, newValue) -> {
-            AppSettings.setTerrainBlendRadius(newValue.doubleValue());
+        // Redrawing every terrain at each step of a drag would be slow, so the blend only changes once the slider is let go
+        blendSlider.valueProperty().addListener((_, _, _) -> {
             showBlendValue.run();
+            if (!blendSlider.isValueChanging()) AppSettings.setTerrainBlendRadius(blendSlider.getValue());
+        });
+        blendSlider.valueChangingProperty().addListener((_, _, isChanging) -> {
+            if (!isChanging) AppSettings.setTerrainBlendRadius(blendSlider.getValue());
         });
         refreshers.add(() -> {
             blendSlider.setValue(AppSettings.getTerrainBlendRadius());
