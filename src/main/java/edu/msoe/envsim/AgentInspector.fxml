@@ -178,7 +178,7 @@
             <Button text="Close" styleClass="sim-button" focusTraversable="false" onAction="#hide" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
         </HBox>
         <!-- Only one of these shows at a time: a living agent can be killed, a dead one can lead to its descendants. AgentInspectorPane swaps them -->
-        <Button fx:id="killButton" text="Kill" styleClass="sim-button" focusTraversable="false" onAction="#killCurrentAgent" maxWidth="Infinity"
+        <Button fx:id="killButton" text="Kill  (K)" styleClass="sim-button" focusTraversable="false" onAction="#killCurrentAgent" maxWidth="Infinity"
                 style="-fx-text-fill: #ff8888;"/>
         <Button fx:id="descendantButton" text="Go to Most Recent Descendant" styleClass="sim-button" focusTraversable="false" onAction="#goToMostRecentDescendant"
                 maxWidth="Infinity" visible="false" managed="false"/>

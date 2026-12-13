@@ -456,6 +456,13 @@ public class App extends Application {
                     environment.resetCamera(environment.getWidth());
                     event.consume();
                 }
+                case KeyCode.K -> {
+                    Agent selectedAgent = environment.getSelectedAgent();
+                    if (selectedAgent != null && selectedAgent.isAlive()) {
+                        environment.killAgent(selectedAgent);
+                        event.consume();
+                    }
+                }
                 case KeyCode.DIGIT1 -> selectTerrainWithHotkey(event, 0);
                 case KeyCode.DIGIT2 -> selectTerrainWithHotkey(event, 1);
                 case KeyCode.DIGIT3 -> selectTerrainWithHotkey(event, 2);
