@@ -230,7 +230,7 @@ public class AgentInspectorPane extends VBox {
         turnRateLabel.setText(units.formatTurnRate(Math.abs(agent.getTurnRate())));
         effortLabel.setText(UnitSystem.formatNumber(agent.getMovementEffort()));
         jitterLabel.setText(UnitSystem.formatNumber(agent.getJitterRequested()));
-        headingCompass.draw(agent.getHeadingAngle(), agent.getWanderPull(), agent.getJitterRequested());
+        headingCompass.draw(agent.getHeadingAngle(), agent.getWanderPull(), agent.getJitterRequested(), agent.getRequestedTurnFraction());
         wanderLabel.setText(describeWanderPull(agent.getWanderPull()));
 
         // Attributes

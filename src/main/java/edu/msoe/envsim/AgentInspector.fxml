@@ -108,8 +108,9 @@
                         <VBox alignment="CENTER_LEFT" spacing="3">
                             <Label text="Heading (solid)" styleClass="caption-label" style="-fx-text-fill: #88c0d0;"/>
                             <Label text="Wander pull (dashed)" styleClass="caption-label" style="-fx-text-fill: #ebcb8b;"/>
+                            <Label text="Requested turn (dot)" styleClass="caption-label" style="-fx-text-fill: #a3be8c;"/>
                             <Label fx:id="wanderLabel" styleClass="value-label"/>
-                            <Label text="Faded when the brain is ignoring it" styleClass="caption-label" wrapText="true"
+                            <Label text="Wander is faded when the brain is ignoring it, and can't pull past the ticks" styleClass="caption-label" wrapText="true"
                                    style="-fx-font-size: 10px; -fx-font-weight: normal;"/>
                         </VBox>
                     </HBox>

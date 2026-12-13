@@ -14,6 +14,8 @@ import org.jetbrains.annotations.NotNull;
  *     <li>The dashed arrow is the wander's pull. Pointing the same way as the heading means no pull, and a quarter
  *         turn to either side means the wander is pulling as hard as it can. It fades the less the agent's brain is
  *         listening to the wander.</li>
+ *     <li>The two short colored ticks on the ring are as far to either side as the wander can pull.</li>
+ *     <li>The dot on the ring is the turn the agent is asking for right now, on the same scale as the wander.</li>
  * </ul>
  */
 public class HeadingCompass extends Canvas {
@@ -31,11 +33,16 @@ public class HeadingCompass extends Canvas {
     /** Even a wander the brain ignores completely stays faintly visible, so it is clear where it would pull. */
     private static final double MIN_WANDER_OPACITY = 0.2;
 
+    private static final double WANDER_LIMIT_TICK_LENGTH = TICK_LENGTH + 3;
+    private static final double WANDER_LIMIT_OPACITY = 0.5;
+    private static final double REQUESTED_TURN_DOT_RADIUS = 3.5;
+
     private static final Color RING_COLOR = Color.web("#444444");
     private static final Color TICK_COLOR = Color.web("#666666");
     private static final Color CENTER_DOT_COLOR = Color.web("#cccccc");
     public static final Color HEADING_COLOR = Color.web("#88c0d0");
     public static final Color WANDER_COLOR = Color.web("#ebcb8b");
+    public static final Color REQUESTED_TURN_COLOR = Color.web("#a3be8c");
 
     /**
      * Needed so the compass can be created from FXML.
@@ -52,8 +59,9 @@ public class HeadingCompass extends Canvas {
      * @param headingAngle Which way the agent faces, in radians, from {@link Agent#getHeadingAngle()}
      * @param wanderPull   Which way and how hard the wander is pulling, from -1 to 1, from {@link Agent#getWanderPull()}
      * @param wanderWeight How much the agent's brain is following the wander, from 0 (not at all) to 1 (completely)
+     * @param requestedTurn The turn the agent is asking for, from -1 to 1, from {@link Agent#getRequestedTurnFraction()}
      */
-    public void draw(double headingAngle, double wanderPull, double wanderWeight) {
+    public void draw(double headingAngle, double wanderPull, double wanderWeight, double requestedTurn) {
         GraphicsContext gc = getGraphicsContext2D();
         double width = getWidth();
         double height = getHeight();
@@ -65,6 +73,7 @@ public class HeadingCompass extends Canvas {
         if (radius <= 0) return;
 
         drawDial(gc, centerX, centerY, radius);
+        drawWanderLimitTicks(gc, centerX, centerY, radius, headingAngle);
 
         double wanderAngle = headingAngle + Math.clamp(wanderPull, -1.0, 1.0) * FULL_WANDER_PULL_ANGLE;
         double wanderOpacity = MIN_WANDER_OPACITY + (1 - MIN_WANDER_OPACITY) * Math.clamp(wanderWeight, 0.0, 1.0);
@@ -72,6 +81,12 @@ public class HeadingCompass extends Canvas {
         drawArrow(gc, centerX, centerY, wanderAngle, radius * WANDER_ARROW_LENGTH_SHARE,
                 WANDER_COLOR.deriveColor(0, 1, 1, wanderOpacity));
         drawArrow(gc, centerX, centerY, headingAngle, radius - 2, HEADING_COLOR);
+
+        double requestedTurnAngle = headingAngle + Math.clamp(requestedTurn, -1.0, 1.0) * FULL_WANDER_PULL_ANGLE;
+        gc.setFill(REQUESTED_TURN_COLOR);
+        gc.fillOval(centerX + radius * Math.cos(requestedTurnAngle) - REQUESTED_TURN_DOT_RADIUS,
+                centerY + radius * Math.sin(requestedTurnAngle) - REQUESTED_TURN_DOT_RADIUS,
+                REQUESTED_TURN_DOT_RADIUS * 2, REQUESTED_TURN_DOT_RADIUS * 2);
 
         gc.setFill(CENTER_DOT_COLOR);
         gc.fillOval(centerX - CENTER_DOT_RADIUS, centerY - CENTER_DOT_RADIUS, CENTER_DOT_RADIUS * 2, CENTER_DOT_RADIUS * 2);
@@ -90,6 +105,22 @@ public class HeadingCompass extends Canvas {
                     centerY + (radius - TICK_LENGTH) * Math.sin(tickAngle),
                     centerX + radius * Math.cos(tickAngle),
                     centerY + radius * Math.sin(tickAngle));
+        }
+    }
+
+    /**
+     * Marks the furthest the wander can pull to either side of the heading, so a dashed arrow at the edge of its range is easy to see.
+     */
+    private static void drawWanderLimitTicks(@NotNull GraphicsContext gc, double centerX, double centerY, double radius,
+                                             double headingAngle) {
+        gc.setStroke(WANDER_COLOR.deriveColor(0, 1, 1, WANDER_LIMIT_OPACITY));
+        gc.setLineWidth(2);
+        for (int side = -1; side <= 1; side += 2) {
+            double limitAngle = headingAngle + side * FULL_WANDER_PULL_ANGLE;
+            gc.strokeLine(centerX + (radius - WANDER_LIMIT_TICK_LENGTH) * Math.cos(limitAngle),
+                    centerY + (radius - WANDER_LIMIT_TICK_LENGTH) * Math.sin(limitAngle),
+                    centerX + radius * Math.cos(limitAngle),
+                    centerY + radius * Math.sin(limitAngle));
         }
     }
 

@@ -1224,6 +1224,15 @@ public class Agent extends MobileEntity {
         return currentWanderOffset / MAX_WANDER_ANGLE;
     }
 
+    /**
+     * @return How far the agent is asking to turn this tick, from -1 (as hard as it can one way) to 1 (as hard as it can
+     * the other), which is its brain's turn and its random wander blended together. Positive turns the same way as a
+     * positive wander pull. Only used for display.
+     */
+    public double getRequestedTurnFraction() {
+        return (turnSpeed > 0) ? Math.clamp(decision.turn() / turnSpeed, -1.0, 1.0) : 0;
+    }
+
     public static double getSizeDifficulty() {
         return sizeDifficultyFactor;
     }
