@@ -338,7 +338,7 @@ public class MainMenuPane extends StackPane {
         String terrainName = AppSettings.getDefaultTerrainName();
         File terrainFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
         long modifiedTime = terrainFile.lastModified();
-        TerrainBlendRadii blendRadii = AppSettings.getTerrainBlendRadii();
+        TerrainBlendRadii blendRadii = AppSettings.getEffectiveTerrainBlendRadii();
         if (terrainName.equals(backgroundTerrainName) && modifiedTime == backgroundTerrainModifiedTime
                 && blendRadii.equals(backgroundBlendRadii)) return;
 

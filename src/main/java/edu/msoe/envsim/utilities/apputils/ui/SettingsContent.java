@@ -41,6 +41,8 @@ public class SettingsContent extends VBox {
     private static final String CARD_STYLE = "-fx-background-color: rgba(40, 40, 40, 0.6); -fx-background-radius: 6; "
             + "-fx-border-color: #444; -fx-border-radius: 6; -fx-padding: 14;";
     private static final String HINT_STYLE = "-fx-font-size: 11px; -fx-font-weight: normal;";
+    /** How wide the names in front of the terrain blend sliders are, so the sliders line up */
+    private static final double PAIR_LABEL_WIDTH = 110;
     private static final String NAME_STYLE = "-fx-font-size: 13px; -fx-font-weight: bold;";
     private static final File TERRAIN_DIRECTORY = new File("environments");
     private static final String TERRAIN_EXTENSION = ".terrain";
@@ -98,69 +100,119 @@ public class SettingsContent extends VBox {
     }
 
     /**
-     * A slider for every pair of terrain types, for how far they blend into each other, and a button to put them all back.
+     * An overall blend amount, then for every pair of terrain types, how far they blend into each other and how round
+     * their meeting is, and a button to put them all back.
      */
     private @NotNull Node createTerrainBlendSettings() {
-        VBox pairRows = new VBox(6);
-        List<Slider> pairSliders = new ArrayList<>();
-        List<TerrainBlendRadii.Pair> pairs = TerrainBlendRadii.allPairs();
-        for (TerrainBlendRadii.Pair pair : pairs) {
-            Slider pairSlider = createBlendSlider(pair, pairRows);
-            pairSliders.add(pairSlider);
+        List<Runnable> resetters = new ArrayList<>();
+
+        Slider amountSlider = createSettingSlider(0, AppSettings.MAX_TERRAIN_BLEND_AMOUNT, 0.05,
+                AppSettings::getTerrainBlendAmount, AppSettings::setTerrainBlendAmount,
+                amount -> String.format(Locale.US, "%.0f%%", amount * 100));
+        resetters.add(() -> amountSlider.setValue(AppSettings.DEFAULT_TERRAIN_BLEND_AMOUNT));
+        HBox amountRow = createLabeledRow("Overall", amountSlider);
+
+        // Column headings over the two sliders of each pair
+        Label reachHeading = createColumnHeading("Reach");
+        Label roundnessHeading = createColumnHeading("Roundness");
+        Region labelSpace = new Region();
+        labelSpace.setMinWidth(PAIR_LABEL_WIDTH);
+        HBox headings = new HBox(10, labelSpace, reachHeading, roundnessHeading);
+        HBox.setHgrow(reachHeading, Priority.ALWAYS);
+        HBox.setHgrow(roundnessHeading, Priority.ALWAYS);
+
+        VBox rows = new VBox(6, amountRow, headings);
+        for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs()) {
+            TerrainType first = pair.first();
+            TerrainType second = pair.second();
+            Slider reachSlider = createSettingSlider(0, AppSettings.MAX_TERRAIN_BLEND_RADIUS, 0.5,
+                    () -> AppSettings.getTerrainBlendRadii().between(first, second),
+                    radius -> AppSettings.setTerrainBlendRadius(first, second, radius),
+                    radius -> radius <= 0 ? "Hard edge" : String.format(Locale.US, "%.1f tiles", radius));
+            Slider roundnessSlider = createSettingSlider(0, 1, 0.05,
+                    () -> AppSettings.getTerrainBlendRadii().roundnessBetween(first, second),
+                    roundness -> AppSettings.setTerrainBlendRoundness(first, second, roundness),
+                    roundness -> String.format(Locale.US, "%.0f%%", roundness * 100));
+            resetters.add(() -> {
+                reachSlider.setValue(AppSettings.blendsByDefault(first, second) ? AppSettings.DEFAULT_TERRAIN_BLEND_RADIUS : 0);
+                roundnessSlider.setValue(AppSettings.defaultBlendRoundness(first, second));
+            });
+            rows.getChildren().add(createLabeledRow(terrainName(first) + " – " + terrainName(second), reachSlider, roundnessSlider));
         }
 
-        Button resetButton = createButton("Reset All", () -> {
-            for (int pairIndex = 0; pairIndex < pairs.size(); pairIndex++) {
-                TerrainBlendRadii.Pair pair = pairs.get(pairIndex);
-                boolean blends = AppSettings.blendsByDefault(pair.first(), pair.second());
-                pairSliders.get(pairIndex).setValue(blends ? AppSettings.DEFAULT_TERRAIN_BLEND_RADIUS : 0);
-            }
-        });
-
+        Button resetButton = createButton("Reset All", () -> resetters.forEach(Runnable::run));
         return createSetting("Terrain blend",
-                "How many tiles each pair of terrains reaches into each other where they meet. At zero the edge is hard. "
-                        + "It only changes how the terrain looks, not how it works.",
-                pairRows, resetButton);
+                "Overall scales every pair's reach at once. Reach is how many tiles a pair of terrains reaches into each "
+                        + "other where they meet, and zero is a hard edge. Roundness is how they meet: at 0% they reach into "
+                        + "each other in ragged patches and islands, and at 100% they meet along a smooth, rounded edge that "
+                        + "fades from one to the other. It only changes how the terrain looks, not how it works.",
+                rows, resetButton);
     }
 
-    private @NotNull Slider createBlendSlider(@NotNull TerrainBlendRadii.Pair pair, @NotNull VBox pairRows) {
-        Label pairLabel = new Label(terrainName(pair.first()) + " – " + terrainName(pair.second()));
-        pairLabel.getStyleClass().add("caption-label");
-        pairLabel.setMinWidth(120);
+    /**
+     * A row with a name on the left, then each slider followed by the label showing its value.
+     * {@link #createSettingSlider} hangs each value label on its slider's user data.
+     */
+    private static @NotNull HBox createLabeledRow(@NotNull String name, @NotNull Slider... sliders) {
+        Label nameLabel = new Label(name);
+        nameLabel.getStyleClass().add("caption-label");
+        nameLabel.setMinWidth(PAIR_LABEL_WIDTH);
 
-        Slider blendSlider = new Slider(0, AppSettings.MAX_TERRAIN_BLEND_RADIUS,
-                AppSettings.getTerrainBlendRadii().between(pair.first(), pair.second()));
-        blendSlider.setBlockIncrement(0.5);
-        blendSlider.setMajorTickUnit(1);
-        blendSlider.setMinorTickCount(1);
-        blendSlider.setSnapToTicks(true);
-        blendSlider.setFocusTraversable(false);
-        HBox.setHgrow(blendSlider, Priority.ALWAYS);
+        HBox row = new HBox(10, nameLabel);
+        for (Slider slider : sliders) {
+            HBox sliderWithValue = new HBox(8, slider, (Label) slider.getUserData());
+            sliderWithValue.setAlignment(Pos.CENTER_LEFT);
+            HBox.setHgrow(slider, Priority.ALWAYS);
+            HBox.setHgrow(sliderWithValue, Priority.ALWAYS);
+            // Every column the same width, so the sliders line up under their headings
+            sliderWithValue.setPrefWidth(0);
+            row.getChildren().add(sliderWithValue);
+        }
+        row.setAlignment(Pos.CENTER_LEFT);
+        return row;
+    }
+
+    private static @NotNull Label createColumnHeading(@NotNull String text) {
+        Label heading = new Label(text);
+        heading.getStyleClass().add("caption-label");
+        heading.setStyle(HINT_STYLE);
+        heading.setMaxWidth(Double.MAX_VALUE);
+        heading.setPrefWidth(0);
+        return heading;
+    }
+
+    /**
+     * A slider for a number setting, with a label showing its value, which is kept in the slider's user data.
+     * Redrawing the terrain at each step of a drag would be slow, so the setting only changes once the slider is let go.
+     */
+    private @NotNull Slider createSettingSlider(double minimum, double maximum, double step, @NotNull Supplier<Double> currentValue,
+                                                @NotNull Consumer<Double> onChosen, @NotNull Function<Double, String> describe) {
+        Slider slider = new Slider(minimum, maximum, currentValue.get());
+        slider.setBlockIncrement(step);
+        slider.setMajorTickUnit(step);
+        slider.setMinorTickCount(0);
+        slider.setSnapToTicks(true);
+        slider.setFocusTraversable(false);
 
         Label valueLabel = new Label();
         valueLabel.getStyleClass().add("value-label");
         valueLabel.setMinWidth(70);
-        Runnable showValue = () -> valueLabel.setText(
-                blendSlider.getValue() <= 0 ? "Hard edge" : String.format(Locale.US, "%.1f tiles", blendSlider.getValue()));
+        slider.setUserData(valueLabel);
+
+        Runnable showValue = () -> valueLabel.setText(describe.apply(slider.getValue()));
         showValue.run();
-        Runnable saveValue = () -> AppSettings.setTerrainBlendRadius(pair.first(), pair.second(), blendSlider.getValue());
-        // Redrawing the terrain at each step of a drag would be slow, so the blend only changes once the slider is let go
-        blendSlider.valueProperty().addListener((_, _, _) -> {
+        slider.valueProperty().addListener((_, _, _) -> {
             showValue.run();
-            if (!blendSlider.isValueChanging()) saveValue.run();
+            if (!slider.isValueChanging()) onChosen.accept(slider.getValue());
         });
-        blendSlider.valueChangingProperty().addListener((_, _, isChanging) -> {
-            if (!isChanging) saveValue.run();
+        slider.valueChangingProperty().addListener((_, _, isChanging) -> {
+            if (!isChanging) onChosen.accept(slider.getValue());
         });
         refreshers.add(() -> {
-            blendSlider.setValue(AppSettings.getTerrainBlendRadii().between(pair.first(), pair.second()));
+            slider.setValue(currentValue.get());
             showValue.run();
         });
-
-        HBox row = new HBox(10, pairLabel, blendSlider, valueLabel);
-        row.setAlignment(Pos.CENTER_LEFT);
-        pairRows.getChildren().add(row);
-        return blendSlider;
+        return slider;
     }
 
     private static @NotNull String terrainName(@NotNull TerrainType terrainType) {

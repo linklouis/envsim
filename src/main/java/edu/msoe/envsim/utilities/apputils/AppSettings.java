@@ -43,8 +43,17 @@ public final class AppSettings {
     /** How many tiles away a tile's color reaches when terrain edges are blended. The first version of the blend used 1. */
     public static final double MAX_TERRAIN_BLEND_RADIUS = 20;
     public static final double DEFAULT_TERRAIN_BLEND_RADIUS = 3;
-    /** Kept here because the world checks it every frame, which is too often to read the settings file. */
+    /** Each pair of terrains' blend roundness is saved under this, followed by the two types. */
+    private static final String TERRAIN_BLEND_ROUNDNESS_KEY = "terrainBlendRoundness";
+    /** The overall blend amount, which every pair's radius is multiplied by, is saved under this. */
+    private static final String TERRAIN_BLEND_AMOUNT_KEY = "terrainBlendAmount";
+    public static final double MAX_TERRAIN_BLEND_AMOUNT = 3;
+    public static final double DEFAULT_TERRAIN_BLEND_AMOUNT = 1;
+    /** The radius and roundness of each pair, as the player set them. Kept here because the world checks it every frame, which is too often to read the settings file. */
     private static volatile TerrainBlendRadii terrainBlendRadii = readTerrainBlendRadii();
+    private static volatile double terrainBlendAmount = readTerrainBlendAmount();
+    /** {@link #terrainBlendRadii} with the overall blend amount applied, which is what gets drawn */
+    private static volatile TerrainBlendRadii effectiveTerrainBlendRadii = terrainBlendRadii.scaledBy(terrainBlendAmount);
     /** Who controls the difficulty when the settings file doesn't say, or says something this build doesn't know. */
     private static final DifficultyControlMode DEFAULT_DIFFICULTY_CONTROL_MODE = DifficultyControlMode.LEARNING;
 
@@ -145,8 +154,39 @@ public final class AppSettings {
             double defaultRadius = blendsByDefault(pair.first(), pair.second()) ? oldSingleRadius : 0;
             double radius = parseBlendRadius(properties.getProperty(terrainBlendRadiusKey(pair.first(), pair.second())), defaultRadius);
             radii = radii.with(pair.first(), pair.second(), radius);
+
+            double roundness = parseDouble(properties.getProperty(terrainBlendRoundnessKey(pair.first(), pair.second())),
+                    defaultBlendRoundness(pair.first(), pair.second()), 0, 1);
+            radii = radii.withRoundness(pair.first(), pair.second(), roundness);
         }
         return radii;
+    }
+
+    private static double readTerrainBlendAmount() {
+        return parseDouble(loadProperties().getProperty(TERRAIN_BLEND_AMOUNT_KEY), DEFAULT_TERRAIN_BLEND_AMOUNT, 0, MAX_TERRAIN_BLEND_AMOUNT);
+    }
+
+    private static double parseDouble(String savedChoice, double defaultValue, double minimum, double maximum) {
+        if (savedChoice == null) return defaultValue;
+        try {
+            return Math.clamp(Double.parseDouble(savedChoice.trim()), minimum, maximum);
+        } catch (NumberFormatException exception) {
+            return defaultValue;
+        }
+    }
+
+    private static @NotNull String terrainBlendRoundnessKey(@NotNull TerrainType first, @NotNull TerrainType second) {
+        return terrainBlendRadiusKey(first, second).replace(TERRAIN_BLEND_RADIUS_KEY, TERRAIN_BLEND_ROUNDNESS_KEY);
+    }
+
+    /**
+     * @return How round two terrains' meeting is when the player hasn't chosen. Water meets dry land (grass or desert)
+     * along a smooth shoreline, and every other pair reaches into each other in patches.
+     */
+    public static double defaultBlendRoundness(@NotNull TerrainType first, @NotNull TerrainType second) {
+        boolean oneIsWater = (first == TerrainType.WATER || second == TerrainType.WATER);
+        boolean oneIsMarsh = (first == TerrainType.MARSH || second == TerrainType.MARSH);
+        return (oneIsWater && !oneIsMarsh) ? 1 : 0;
     }
 
     private static double parseBlendRadius(String savedChoice, double defaultRadius) {
@@ -180,7 +220,8 @@ public final class AppSettings {
     }
 
     /**
-     * @return How many tiles away each pair of terrains reaches into each other where they meet. Zero is a hard edge.
+     * @return How many tiles away each pair of terrains reaches into each other where they meet (zero is a hard edge),
+     * and how round their meeting is, as the player set them. See {@link #getEffectiveTerrainBlendRadii()} for what gets drawn.
      */
     public static @NotNull TerrainBlendRadii getTerrainBlendRadii() {
         return terrainBlendRadii;
@@ -189,9 +230,44 @@ public final class AppSettings {
     public static void setTerrainBlendRadius(@NotNull TerrainType first, @NotNull TerrainType second, double radius) {
         double clampedRadius = Math.clamp(radius, 0, MAX_TERRAIN_BLEND_RADIUS);
         terrainBlendRadii = terrainBlendRadii.with(first, second, clampedRadius);
+        effectiveTerrainBlendRadii = terrainBlendRadii.scaledBy(terrainBlendAmount);
+        saveProperty(terrainBlendRadiusKey(first, second), String.valueOf(clampedRadius));
+    }
+
+    public static void setTerrainBlendRoundness(@NotNull TerrainType first, @NotNull TerrainType second, double roundness) {
+        double clampedRoundness = Math.clamp(roundness, 0, 1);
+        terrainBlendRadii = terrainBlendRadii.withRoundness(first, second, clampedRoundness);
+        effectiveTerrainBlendRadii = terrainBlendRadii.scaledBy(terrainBlendAmount);
+        saveProperty(terrainBlendRoundnessKey(first, second), String.valueOf(clampedRoundness));
+    }
+
+    /**
+     * @return What every pair's blend radius is multiplied by. 1 draws them as set.
+     */
+    public static double getTerrainBlendAmount() {
+        return terrainBlendAmount;
+    }
+
+    public static void setTerrainBlendAmount(double amount) {
+        terrainBlendAmount = Math.clamp(amount, 0, MAX_TERRAIN_BLEND_AMOUNT);
+        effectiveTerrainBlendRadii = terrainBlendRadii.scaledBy(terrainBlendAmount);
+        saveProperty(TERRAIN_BLEND_AMOUNT_KEY, String.valueOf(terrainBlendAmount));
+    }
+
+    /**
+     * @return Each pair's blend with the overall blend amount applied, which is what the terrain should be drawn with
+     */
+    public static @NotNull TerrainBlendRadii getEffectiveTerrainBlendRadii() {
+        return effectiveTerrainBlendRadii;
+    }
+
+    /**
+     * Saves one setting. If the file can't be written, the setting just isn't remembered, like the others that save themselves.
+     */
+    private static void saveProperty(@NotNull String key, @NotNull String value) {
         try {
             Properties properties = loadProperties();
-            properties.setProperty(terrainBlendRadiusKey(first, second), String.valueOf(clampedRadius));
+            properties.setProperty(key, value);
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();

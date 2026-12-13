@@ -41,6 +41,8 @@ public final class TerrainShading {
     private static final double NOISE_STRETCH = 2.2;
     /** How wide the soft rim of each patch is. Small enough that the patches read as shapes, not as a blur. */
     private static final double PATCH_EDGE_SOFTNESS = 0.06;
+    /** How wide the fade is for a fully round pair: across most of the blend radius on each side of the edge. */
+    private static final double ROUND_EDGE_SOFTNESS = 0.8;
     /** How much of each pixel's color is the smooth average of the terrain around it, rather than its patch's color. */
     private static final double GRADIENT_SHARE = 0.2;
     /** The smallest number of tile rows in a strip that one thread draws. Strips share their edges, so they shouldn't be too thin. */
@@ -297,11 +299,21 @@ public final class TerrainShading {
 
                 // Zero right at the edge between the two, down to -1 this pair's blend radius into this pixel's own terrain
                 double nearness = (evenedOut(amount) - ownCloseness) * reach / (pairRadius + 1);
-                // Past where even the strongest noise could win, which saves working the noise out
-                if (nearness <= -1 - 2 * NOISE_STRENGTH) continue;
 
-                // Both sides of an edge work this out the same way, only negated, so patches carry on smoothly across tiles
-                double claim = nearness + NOISE_STRENGTH * (noiseAt(u, v, type, pairRadius) - noiseAt(u, v, ownType, pairRadius));
+                // A round pair has no noise, so its edge is the smooth shape of the blur, and it fades across a wide rim
+                // instead of a thin one. Ragged pairs are all noise and thin rims.
+                double roundness = radii.roundnessBetween(ownType, type);
+                double noiseStrength = NOISE_STRENGTH * (1 - roundness);
+                double edgeSoftness = PATCH_EDGE_SOFTNESS + (ROUND_EDGE_SOFTNESS - PATCH_EDGE_SOFTNESS) * roundness;
+                // Past where even the strongest noise could win, which saves working the noise out
+                if (nearness <= -1 - 2 * noiseStrength - edgeSoftness) continue;
+
+                // Both sides of an edge work this out the same way, only negated, so patches carry on smoothly across tiles.
+                // It is measured in rim widths, so pairs with different rims can be compared.
+                double noise = (noiseStrength > 0)
+                        ? noiseAt(u, v, type, pairRadius, roundness) - noiseAt(u, v, ownType, pairRadius, roundness)
+                        : 0;
+                double claim = (nearness + noiseStrength * noise) / edgeSoftness;
                 if (claim > winningClaim) {
                     winningClaim = claim;
                     winningType = type;
@@ -324,7 +336,7 @@ public final class TerrainShading {
             blue += ownWeight * (ownColor & 0xFF);
 
             // Where the claim is almost even with the pixel's own terrain, the colors are mixed, which smooths the rim of each patch
-            double winnerShare = smoothStep(-PATCH_EDGE_SOFTNESS, PATCH_EDGE_SOFTNESS, winningClaim);
+            double winnerShare = smoothStep(-1, 1, winningClaim);
             int winningColor = TERRAIN_COLORS_ARGB[winningType];
             return 0xFF000000
                     | (mixChannel(ownColor >> 16, winningColor >> 16, winnerShare, red / totalWeight) << 16)
@@ -342,15 +354,18 @@ public final class TerrainShading {
          * @return Noise from -1 to 1 that changes smoothly across the terrain: big blobs about the size of the blend,
          * with smaller ones on them for ragged edges. Each terrain type has its own.
          */
-        private double noiseAt(double u, double v, int terrainType, double pairRadius) {
+        private double noiseAt(double u, double v, int terrainType, double pairRadius, double roundness) {
             int seed = NOISE_SEED + terrainType * 0x9E3779B1;
             // The blobs are sized for the pair's blend, so a narrow blend gets small, ragged patches and a wide one big ones
             double largeSize = Math.max(0.8, (pairRadius + 1) * 0.8);
             double mediumSize = largeSize * 0.4;
             double fineSize = Math.max(0.5, largeSize * 0.15);
+            // Rounder pairs lose the smaller blobs, which are what make edges ragged
+            double detailWeight = 1 - roundness;
             double combined = 0.55 * valueNoise(u / largeSize, v / largeSize, seed)
-                    + 0.3 * valueNoise(u / mediumSize, v / mediumSize, seed + 1)
-                    + 0.15 * valueNoise(u / fineSize, v / fineSize, seed + 2);
+                    + detailWeight * 0.3 * valueNoise(u / mediumSize, v / mediumSize, seed + 1)
+                    + detailWeight * 0.15 * valueNoise(u / fineSize, v / fineSize, seed + 2);
+            combined /= 0.55 + detailWeight * 0.45;
             return Math.clamp((combined * 2 - 1) * NOISE_STRETCH, -1, 1);
         }
     }

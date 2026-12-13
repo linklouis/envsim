@@ -134,7 +134,7 @@ public final class TerrainBlendOverlay {
     public void draw(@NotNull GraphicsContext gc, double visibleFirstTileX, double visibleFirstTileY,
                      double visibleTilesWide, double visibleTilesHigh, double screenPixelsPerTile,
                      double originX, double originY, double drawnTileSize) {
-        TerrainBlendRadii blendRadii = AppSettings.getTerrainBlendRadii();
+        TerrainBlendRadii blendRadii = AppSettings.getEffectiveTerrainBlendRadii();
         if (source == null || blendRadii.largest() <= 0) {
             picture = null;
             pictureArea = null;
