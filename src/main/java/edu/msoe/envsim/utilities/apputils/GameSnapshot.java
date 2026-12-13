@@ -39,8 +39,8 @@ import java.util.concurrent.ThreadLocalRandom;
  *     <li>Terrain: one byte per tile holding the {@link TerrainType} ordinal, in {@code terrainData[x][y]} order</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
- *     <li>Stats: the {@link StatsHistory} the stats screen draws (version 2 and later, with food counts from version 6 and genetic spread from version 7)</li>
- *     <li>Difficulty knobs: how many, then each knob's name and value (version 3 and later)</li>
+ *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6 and genetic spread from version 7)</li>
+ *     <li>Difficulty knobs: how many, then each knob's name and value</li>
  *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
  * </ol>
  * <p>
@@ -62,11 +62,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
     public static final int FORMAT_VERSION = 8;
-    /** Version 1 saves have no birth ticks and no stats history, so they load with agents at age 0 and fresh charts. */
-    public static final int MIN_SUPPORTED_FORMAT_VERSION = 1;
-    private static final int FIRST_FORMAT_VERSION_WITH_STATS = 2;
-    /** Older saves don't have the knob values, so the knobs they don't have are left as the new game had them. */
-    private static final int FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS = 3;
+    /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
+    public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
     private static final int FIRST_FORMAT_VERSION_WITH_FERTILITY = 4;
     /** Older saves wrote their agents' food preferences without a count; {@link AgentData#readFrom(DataInputStream, int)} reads those. */
@@ -287,19 +284,14 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                 Vector velocity = new Vector(in.readDouble(), in.readDouble());
                 double speed = in.readDouble();
                 double wanderOffset = in.readDouble();
-                // Older saves didn't record when agents were born, so their agents start counting their age from the save
-                int birthTick = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_STATS) ? in.readInt() : header.tick();
+                int birthTick = in.readInt();
                 agents.add(new AgentState(data, health, direction, velocity, speed, wanderOffset, birthTick));
             }
 
-            // Older saves have no history, so the charts start fresh from the loaded game
-            StatsHistory stats = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_STATS)
-                    ? StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS,
-                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS)
-                    : StatsHistory.EMPTY;
+            StatsHistory stats = StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS,
+                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS);
 
-            Map<String, Double> difficultyKnobValues = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_DIFFICULTY_KNOBS)
-                    ? readDifficultyKnobValues(in) : Map.of();
+            Map<String, Double> difficultyKnobValues = readDifficultyKnobValues(in);
 
             FertilityState fertility = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FERTILITY)
                     ? readFertilityState(in, header) : new FertilityState(ThreadLocalRandom.current().nextLong(), null);
