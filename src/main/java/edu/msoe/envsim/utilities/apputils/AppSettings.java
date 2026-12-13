@@ -1,5 +1,7 @@
 package edu.msoe.envsim.utilities.apputils;
 
+import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
+import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
@@ -33,12 +35,16 @@ public final class AppSettings {
     private static final String RANGE_CHART_KEY_PREFIX = "rangeChart.";
     private static final String CHART_RANGES_SHOWN_BY_DEFAULT_KEY = "chartRangesShownByDefault";
     private static final boolean DEFAULT_CHART_RANGES_SHOWN = true;
+    /**
+     * Each pair of terrains' blend radius is saved under this, followed by the two types, like {@code terrainBlendRadius.DESERT.STANDARD}.
+     * Without the types, it is the single radius the blend had before each pair got its own.
+     */
     private static final String TERRAIN_BLEND_RADIUS_KEY = "terrainBlendRadius";
     /** How many tiles away a tile's color reaches when terrain edges are blended. The first version of the blend used 1. */
-    public static final double MAX_TERRAIN_BLEND_RADIUS = 8;
+    public static final double MAX_TERRAIN_BLEND_RADIUS = 20;
     public static final double DEFAULT_TERRAIN_BLEND_RADIUS = 3;
     /** Kept here because the world checks it every frame, which is too often to read the settings file. */
-    private static volatile double terrainBlendRadius = readTerrainBlendRadius();
+    private static volatile TerrainBlendRadii terrainBlendRadii = readTerrainBlendRadii();
     /** Who controls the difficulty when the settings file doesn't say, or says something this build doesn't know. */
     private static final DifficultyControlMode DEFAULT_DIFFICULTY_CONTROL_MODE = DifficultyControlMode.LEARNING;
 
@@ -129,29 +135,63 @@ public final class AppSettings {
         }
     }
 
-    private static double readTerrainBlendRadius() {
-        String savedChoice = loadProperties().getProperty(TERRAIN_BLEND_RADIUS_KEY);
-        if (savedChoice == null) return DEFAULT_TERRAIN_BLEND_RADIUS;
+    private static @NotNull TerrainBlendRadii readTerrainBlendRadii() {
+        Properties properties = loadProperties();
+        // A settings file from before each pair had its own radius gives its one radius to the pairs that blended then
+        double oldSingleRadius = parseBlendRadius(properties.getProperty(TERRAIN_BLEND_RADIUS_KEY), DEFAULT_TERRAIN_BLEND_RADIUS);
+
+        TerrainBlendRadii radii = TerrainBlendRadii.none();
+        for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs()) {
+            double defaultRadius = blendsByDefault(pair.first(), pair.second()) ? oldSingleRadius : 0;
+            double radius = parseBlendRadius(properties.getProperty(terrainBlendRadiusKey(pair.first(), pair.second())), defaultRadius);
+            radii = radii.with(pair.first(), pair.second(), radius);
+        }
+        return radii;
+    }
+
+    private static double parseBlendRadius(String savedChoice, double defaultRadius) {
+        if (savedChoice == null) return defaultRadius;
         try {
             return Math.clamp(Double.parseDouble(savedChoice.trim()), 0, MAX_TERRAIN_BLEND_RADIUS);
         } catch (NumberFormatException exception) {
-            return DEFAULT_TERRAIN_BLEND_RADIUS;
+            return defaultRadius;
         }
     }
 
-    /**
-     * @return How many tiles away the color of a tile reaches, which decides how softly the edges between desert and grass,
-     * grass and marsh, and marsh and water are drawn. Zero draws them as hard edges.
-     */
-    public static double getTerrainBlendRadius() {
-        return terrainBlendRadius;
+    private static @NotNull String terrainBlendRadiusKey(@NotNull TerrainType first, @NotNull TerrainType second) {
+        // Always in ordinal order, so either way round finds the same setting
+        TerrainType lower = (first.ordinal() < second.ordinal()) ? first : second;
+        TerrainType higher = (lower == first) ? second : first;
+        return TERRAIN_BLEND_RADIUS_KEY + "." + lower.name() + "." + higher.name();
     }
 
-    public static void setTerrainBlendRadius(double radius) {
-        terrainBlendRadius = Math.clamp(radius, 0, MAX_TERRAIN_BLEND_RADIUS);
+    /**
+     * @return Whether two terrains blend when the player hasn't chosen: the ones that look like they'd fade into each other
+     */
+    public static boolean blendsByDefault(@NotNull TerrainType first, @NotNull TerrainType second) {
+        return isPair(first, second, TerrainType.DESERT, TerrainType.STANDARD)
+                || isPair(first, second, TerrainType.STANDARD, TerrainType.MARSH)
+                || isPair(first, second, TerrainType.MARSH, TerrainType.WATER);
+    }
+
+    private static boolean isPair(@NotNull TerrainType first, @NotNull TerrainType second,
+                                  @NotNull TerrainType oneSide, @NotNull TerrainType otherSide) {
+        return (first == oneSide && second == otherSide) || (first == otherSide && second == oneSide);
+    }
+
+    /**
+     * @return How many tiles away each pair of terrains reaches into each other where they meet. Zero is a hard edge.
+     */
+    public static @NotNull TerrainBlendRadii getTerrainBlendRadii() {
+        return terrainBlendRadii;
+    }
+
+    public static void setTerrainBlendRadius(@NotNull TerrainType first, @NotNull TerrainType second, double radius) {
+        double clampedRadius = Math.clamp(radius, 0, MAX_TERRAIN_BLEND_RADIUS);
+        terrainBlendRadii = terrainBlendRadii.with(first, second, clampedRadius);
         try {
             Properties properties = loadProperties();
-            properties.setProperty(TERRAIN_BLEND_RADIUS_KEY, String.valueOf(terrainBlendRadius));
+            properties.setProperty(terrainBlendRadiusKey(first, second), String.valueOf(clampedRadius));
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();

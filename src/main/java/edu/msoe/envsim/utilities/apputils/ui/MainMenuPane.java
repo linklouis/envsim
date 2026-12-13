@@ -6,6 +6,7 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
+import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
 import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
@@ -147,7 +148,7 @@ public class MainMenuPane extends StackPane {
     private final ImageView backgroundView = new ImageView();
     private @Nullable String backgroundTerrainName = null;
     private long backgroundTerrainModifiedTime = 0;
-    private double backgroundBlendRadius = 0;
+    private @Nullable TerrainBlendRadii backgroundBlendRadii = null;
 
     private final List<VBox> pages = new ArrayList<>();
     private final VBox homePage;
@@ -337,19 +338,19 @@ public class MainMenuPane extends StackPane {
         String terrainName = AppSettings.getDefaultTerrainName();
         File terrainFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
         long modifiedTime = terrainFile.lastModified();
-        double blendRadius = AppSettings.getTerrainBlendRadius();
+        TerrainBlendRadii blendRadii = AppSettings.getTerrainBlendRadii();
         if (terrainName.equals(backgroundTerrainName) && modifiedTime == backgroundTerrainModifiedTime
-                && blendRadius == backgroundBlendRadius) return;
+                && blendRadii.equals(backgroundBlendRadii)) return;
 
         backgroundTerrainName = terrainName;
         backgroundTerrainModifiedTime = modifiedTime;
-        backgroundBlendRadius = blendRadius;
+        backgroundBlendRadii = blendRadii;
         CompletableFuture
-                .supplyAsync(() -> drawBackground(terrainFile, blendRadius))
+                .supplyAsync(() -> drawBackground(terrainFile, blendRadii))
                 .thenAccept(background -> Platform.runLater(() -> {
                     // Only the newest request counts, in case the default changed while this one was loading
                     if (!terrainName.equals(backgroundTerrainName)) return;
-                    backgroundView.setSmooth(blendRadius > 0);
+                    backgroundView.setSmooth(blendRadii.largest() > 0);
                     backgroundView.setImage(background);
                     fitBackgroundToMenu();
                 }));
@@ -358,7 +359,7 @@ public class MainMenuPane extends StackPane {
     /**
      * @return A picture of the terrain with a pixel (or a few, if its edges are soft) for each tile, or {@code null} if it can't be read
      */
-    private static @Nullable Image drawBackground(@NotNull File terrainFile, double blendRadius) {
+    private static @Nullable Image drawBackground(@NotNull File terrainFile, @NotNull TerrainBlendRadii blendRadii) {
         try {
             TerrainGrid terrain = TerrainGrid.load(terrainFile);
             int widthInTiles = terrain.getWidth();
@@ -366,7 +367,7 @@ public class MainMenuPane extends StackPane {
             // A pixel per tile, which is about as much detail as the menu shows. A blend radius of zero gives plain tiles.
             TerrainShading.PictureArea wholeTerrain = new TerrainShading.PictureArea(0, 0, widthInTiles, heightInTiles, widthInTiles, heightInTiles);
             int[] pixels = TerrainShading.render(terrain::get, widthInTiles, heightInTiles, wholeTerrain,
-                    0, 0, widthInTiles, heightInTiles, blendRadius);
+                    0, 0, widthInTiles, heightInTiles, blendRadii);
 
             WritableImage picture = new WritableImage(widthInTiles, heightInTiles);
             picture.getPixelWriter().setPixels(0, 0, widthInTiles, heightInTiles, PixelFormat.getIntArgbInstance(), pixels, 0, widthInTiles);

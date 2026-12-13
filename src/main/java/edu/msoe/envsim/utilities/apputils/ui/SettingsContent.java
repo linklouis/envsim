@@ -2,6 +2,8 @@ package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
+import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
+import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -59,7 +61,7 @@ public class SettingsContent extends VBox {
                 createCard("DISPLAY",
                         createFrameRateSetting(),
                         createUnitSystemSetting(),
-                        createTerrainFadeSetting()),
+                        createTerrainBlendSettings()),
                 createCard("SIMULATION",
                         createDifficultyControlSetting(),
                         createDefaultTerrainSetting()),
@@ -95,8 +97,39 @@ public class SettingsContent extends VBox {
                         AppSettings::getUnitSystem, AppSettings::setUnitSystem));
     }
 
-    private @NotNull Node createTerrainFadeSetting() {
-        Slider blendSlider = new Slider(0, AppSettings.MAX_TERRAIN_BLEND_RADIUS, AppSettings.getTerrainBlendRadius());
+    /**
+     * A slider for every pair of terrain types, for how far they blend into each other, and a button to put them all back.
+     */
+    private @NotNull Node createTerrainBlendSettings() {
+        VBox pairRows = new VBox(6);
+        List<Slider> pairSliders = new ArrayList<>();
+        List<TerrainBlendRadii.Pair> pairs = TerrainBlendRadii.allPairs();
+        for (TerrainBlendRadii.Pair pair : pairs) {
+            Slider pairSlider = createBlendSlider(pair, pairRows);
+            pairSliders.add(pairSlider);
+        }
+
+        Button resetButton = createButton("Reset All", () -> {
+            for (int pairIndex = 0; pairIndex < pairs.size(); pairIndex++) {
+                TerrainBlendRadii.Pair pair = pairs.get(pairIndex);
+                boolean blends = AppSettings.blendsByDefault(pair.first(), pair.second());
+                pairSliders.get(pairIndex).setValue(blends ? AppSettings.DEFAULT_TERRAIN_BLEND_RADIUS : 0);
+            }
+        });
+
+        return createSetting("Terrain blend",
+                "How many tiles each pair of terrains reaches into each other where they meet. At zero the edge is hard. "
+                        + "It only changes how the terrain looks, not how it works.",
+                pairRows, resetButton);
+    }
+
+    private @NotNull Slider createBlendSlider(@NotNull TerrainBlendRadii.Pair pair, @NotNull VBox pairRows) {
+        Label pairLabel = new Label(terrainName(pair.first()) + " – " + terrainName(pair.second()));
+        pairLabel.getStyleClass().add("caption-label");
+        pairLabel.setMinWidth(120);
+
+        Slider blendSlider = new Slider(0, AppSettings.MAX_TERRAIN_BLEND_RADIUS,
+                AppSettings.getTerrainBlendRadii().between(pair.first(), pair.second()));
         blendSlider.setBlockIncrement(0.5);
         blendSlider.setMajorTickUnit(1);
         blendSlider.setMinorTickCount(1);
@@ -104,33 +137,39 @@ public class SettingsContent extends VBox {
         blendSlider.setFocusTraversable(false);
         HBox.setHgrow(blendSlider, Priority.ALWAYS);
 
-        Label blendValueLabel = new Label();
-        blendValueLabel.getStyleClass().add("value-label");
-        blendValueLabel.setMinWidth(70);
-        Runnable showBlendValue = () -> blendValueLabel.setText(
-                blendSlider.getValue() <= 0 ? "Off" : String.format(Locale.US, "%.1f tiles", blendSlider.getValue()));
-        showBlendValue.run();
-        // Redrawing every terrain at each step of a drag would be slow, so the blend only changes once the slider is let go
+        Label valueLabel = new Label();
+        valueLabel.getStyleClass().add("value-label");
+        valueLabel.setMinWidth(70);
+        Runnable showValue = () -> valueLabel.setText(
+                blendSlider.getValue() <= 0 ? "Hard edge" : String.format(Locale.US, "%.1f tiles", blendSlider.getValue()));
+        showValue.run();
+        Runnable saveValue = () -> AppSettings.setTerrainBlendRadius(pair.first(), pair.second(), blendSlider.getValue());
+        // Redrawing the terrain at each step of a drag would be slow, so the blend only changes once the slider is let go
         blendSlider.valueProperty().addListener((_, _, _) -> {
-            showBlendValue.run();
-            if (!blendSlider.isValueChanging()) AppSettings.setTerrainBlendRadius(blendSlider.getValue());
+            showValue.run();
+            if (!blendSlider.isValueChanging()) saveValue.run();
         });
         blendSlider.valueChangingProperty().addListener((_, _, isChanging) -> {
-            if (!isChanging) AppSettings.setTerrainBlendRadius(blendSlider.getValue());
+            if (!isChanging) saveValue.run();
         });
         refreshers.add(() -> {
-            blendSlider.setValue(AppSettings.getTerrainBlendRadius());
-            showBlendValue.run();
+            blendSlider.setValue(AppSettings.getTerrainBlendRadii().between(pair.first(), pair.second()));
+            showValue.run();
         });
 
-        Button resetButton = createButton("Reset", () -> blendSlider.setValue(AppSettings.DEFAULT_TERRAIN_BLEND_RADIUS));
-        HBox sliderRow = new HBox(10, blendSlider, blendValueLabel, resetButton);
-        sliderRow.setAlignment(Pos.CENTER_LEFT);
+        HBox row = new HBox(10, pairLabel, blendSlider, valueLabel);
+        row.setAlignment(Pos.CENTER_LEFT);
+        pairRows.getChildren().add(row);
+        return blendSlider;
+    }
 
-        return createSetting("Terrain blend",
-                "How far the colors of desert and grass, grass and marsh, and marsh and water reach into each other. "
-                        + "At zero the edges are hard. It only changes how the terrain looks, not how it works.",
-                sliderRow);
+    private static @NotNull String terrainName(@NotNull TerrainType terrainType) {
+        return switch (terrainType) {
+            case DESERT -> "Desert";
+            case STANDARD -> "Grass";
+            case MARSH -> "Marsh";
+            case WATER -> "Water";
+        };
     }
 
     private @NotNull Node createDifficultyControlSetting() {

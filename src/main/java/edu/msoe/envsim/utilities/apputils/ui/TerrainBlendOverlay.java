@@ -1,6 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
 import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import edu.msoe.envsim.utilities.simutils.TerrainShading.PictureArea;
 import edu.msoe.envsim.utilities.simutils.TerrainShading.TileSource;
@@ -47,7 +48,7 @@ public final class TerrainBlendOverlay {
 
     private @Nullable WritableImage picture = null;
     private @Nullable PictureArea pictureArea = null;
-    private double pictureBlendRadius = 0;
+    private TerrainBlendRadii pictureBlendRadii = TerrainBlendRadii.none();
     private double pictureDetail = 0;
     /** False after an edit too big to patch, when the picture no longer matches the terrain and mustn't be shown. */
     private boolean pictureMatchesTerrain = false;
@@ -95,7 +96,7 @@ public final class TerrainBlendOverlay {
         if (picture == null || pictureArea == null || source == null || !pictureMatchesTerrain) return;
 
         // A tile's terrain reaches this far, and the pixels between tile middles look one tile further
-        int reach = (int) Math.ceil(pictureBlendRadius) + 2;
+        int reach = (int) Math.ceil(pictureBlendRadii.largest()) + 2;
         double pixelsPerTileX = pictureArea.pixelsPerTileX();
         double pixelsPerTileY = pictureArea.pixelsPerTileY();
         int firstPixelX = Math.max(0, (int) Math.floor((firstTileX - reach - pictureArea.firstTileX()) * pixelsPerTileX));
@@ -112,7 +113,7 @@ public final class TerrainBlendOverlay {
             return;
         }
         int[] pixels = TerrainShading.render(source, terrainWidthInTiles, terrainHeightInTiles, pictureArea,
-                firstPixelX, firstPixelY, pixelsWide, pixelsHigh, pictureBlendRadius);
+                firstPixelX, firstPixelY, pixelsWide, pixelsHigh, pictureBlendRadii);
         picture.getPixelWriter().setPixels(firstPixelX, firstPixelY, pixelsWide, pixelsHigh,
                 PixelFormat.getIntArgbInstance(), pixels, 0, pixelsWide);
     }
@@ -133,8 +134,8 @@ public final class TerrainBlendOverlay {
     public void draw(@NotNull GraphicsContext gc, double visibleFirstTileX, double visibleFirstTileY,
                      double visibleTilesWide, double visibleTilesHigh, double screenPixelsPerTile,
                      double originX, double originY, double drawnTileSize) {
-        double blendRadius = AppSettings.getTerrainBlendRadius();
-        if (source == null || blendRadius <= 0) {
+        TerrainBlendRadii blendRadii = AppSettings.getTerrainBlendRadii();
+        if (source == null || blendRadii.largest() <= 0) {
             picture = null;
             pictureArea = null;
             return;
@@ -149,12 +150,12 @@ public final class TerrainBlendOverlay {
 
         double wantedDetail = Math.pow(DETAIL_STEP, Math.round(Math.log(Math.min(screenPixelsPerTile, MAX_PICTURE_PIXELS_PER_TILE)) / Math.log(DETAIL_STEP)));
         boolean pictureSuitsView = picture != null && pictureArea != null && pictureMatchesTerrain
-                && pictureBlendRadius == blendRadius && pictureDetail == wantedDetail
+                && pictureBlendRadii.equals(blendRadii) && pictureDetail == wantedDetail
                 && firstX >= pictureArea.firstTileX() && firstY >= pictureArea.firstTileY()
                 && endX <= pictureArea.firstTileX() + pictureArea.tilesWide()
                 && endY <= pictureArea.firstTileY() + pictureArea.tilesHigh();
         if (!pictureSuitsView && !drawingNewPicture) {
-            startDrawingPicture(firstX, firstY, endX, endY, wantedDetail, blendRadius);
+            startDrawingPicture(firstX, firstY, endX, endY, wantedDetail, blendRadii);
         }
 
         if (picture != null && pictureArea != null && pictureMatchesTerrain) {
@@ -165,7 +166,8 @@ public final class TerrainBlendOverlay {
         }
     }
 
-    private void startDrawingPicture(double firstX, double firstY, double endX, double endY, double detail, double blendRadius) {
+    private void startDrawingPicture(double firstX, double firstY, double endX, double endY, double detail,
+                                     @NotNull TerrainBlendRadii blendRadii) {
         double marginX = (endX - firstX) * MARGIN_SHARE;
         double marginY = (endY - firstY) * MARGIN_SHARE;
         int firstTileX = (int) Math.floor(Math.max(0, firstX - marginX));
@@ -193,25 +195,25 @@ public final class TerrainBlendOverlay {
 
         CompletableFuture
                 .supplyAsync(() -> TerrainShading.render(sourceToDraw, widthInTiles, heightInTiles, area,
-                        0, 0, area.pixelsWide(), area.pixelsHigh(), blendRadius))
+                        0, 0, area.pixelsWide(), area.pixelsHigh(), blendRadii))
                 .whenComplete((pixels, error) -> Platform.runLater(() -> {
                     drawingNewPicture = false;
                     if (error != null) {
                         error.printStackTrace();
                     } else if (versionToDraw == terrainVersion) {
-                        showNewPicture(area, pixels, blendRadius, detail);
+                        showNewPicture(area, pixels, blendRadii, detail);
                     }
                     onPictureReady.run();
                 }));
     }
 
-    private void showNewPicture(@NotNull PictureArea area, int @NotNull [] pixels, double blendRadius, double detail) {
+    private void showNewPicture(@NotNull PictureArea area, int @NotNull [] pixels, @NotNull TerrainBlendRadii blendRadii, double detail) {
         WritableImage newPicture = new WritableImage(area.pixelsWide(), area.pixelsHigh());
         newPicture.getPixelWriter().setPixels(0, 0, area.pixelsWide(), area.pixelsHigh(),
                 PixelFormat.getIntArgbInstance(), pixels, 0, area.pixelsWide());
         picture = newPicture;
         pictureArea = area;
-        pictureBlendRadius = blendRadius;
+        pictureBlendRadii = blendRadii;
         pictureDetail = detail;
         pictureMatchesTerrain = true;
         // Anything edited while it was being drawn may not be in it

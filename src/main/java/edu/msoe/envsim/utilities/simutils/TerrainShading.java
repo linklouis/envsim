@@ -7,8 +7,8 @@ import org.jetbrains.annotations.Nullable;
 import java.util.stream.IntStream;
 
 /**
- * Draws pictures of terrain where some kinds of terrain blend into each other: desert and grass, grass and marsh, and
- * marsh and water. Every other pair (water against grass, say) keeps a hard edge.
+ * Draws pictures of terrain where kinds of terrain blend into each other. Each pair of terrain types has its own blend
+ * radius (see {@link TerrainBlendRadii}), and a pair with none keeps a hard edge.
  * <p>
  * This is only how the terrain looks. Which tile is which type, and everything the simulation does with it, stays the same.
  * </p>
@@ -30,8 +30,6 @@ public final class TerrainShading {
     private static final int TERRAIN_TYPE_COUNT = TERRAIN_TYPES.length;
     /** Each terrain type's color as an ARGB number, by ordinal. */
     private static final int[] TERRAIN_COLORS_ARGB = createTerrainColors();
-    /** {@code FADES[first][second]} is whether the edge between those two terrain ordinals blends. */
-    private static final boolean[][] FADES = createFadingPairs();
     private static final byte NO_TILE = -1;
 
     /**
@@ -87,13 +85,6 @@ public final class TerrainShading {
     }
 
     /**
-     * @return Whether the edge between these two kinds of terrain blends
-     */
-    public static boolean fadesBetween(@NotNull TerrainType first, @NotNull TerrainType second) {
-        return FADES[first.ordinal()][second.ordinal()];
-    }
-
-    /**
      * Draws part of a picture of the terrain. A whole picture is drawn by asking for all of its pixels, and a picture
      * whose terrain changed can be patched by drawing just the pixels near the change.
      *
@@ -102,17 +93,17 @@ public final class TerrainShading {
      * @param firstPixelY The row of the picture's pixels to start drawing at
      * @param pixelsWide  How many columns of pixels to draw
      * @param pixelsHigh  How many rows of pixels to draw
-     * @param blendRadius How many tiles away a tile's terrain reaches into the terrain around it. Zero draws hard edges.
+     * @param radii       How many tiles each pair of terrains reaches into each other. Zero draws a hard edge.
      * @return One ARGB color per pixel drawn, row by row. Tiles that haven't been set are transparent.
      */
     public static int @NotNull [] render(@NotNull TileSource source, int terrainWidthInTiles, int terrainHeightInTiles,
                                          @NotNull PictureArea area, int firstPixelX, int firstPixelY,
-                                         int pixelsWide, int pixelsHigh, double blendRadius) {
+                                         int pixelsWide, int pixelsHigh, @NotNull TerrainBlendRadii radii) {
         int[] pixels = new int[pixelsWide * pixelsHigh];
         if (pixelsWide <= 0 || pixelsHigh <= 0) return pixels;
 
         Strip.Setup setup = new Strip.Setup(source, terrainWidthInTiles, terrainHeightInTiles, area, firstPixelX, pixelsWide,
-                Math.max(0, blendRadius), pixels);
+                radii, pixels);
         int kernelRadius = setup.kernel().length / 2;
         int stripPixelRows = Math.max(1, (int) Math.ceil(Math.max(MIN_STRIP_TILE_ROWS, 4 * (kernelRadius + 1)) * area.pixelsPerTileY()));
         int stripCount = (pixelsHigh + stripPixelRows - 1) / stripPixelRows;
@@ -133,12 +124,13 @@ public final class TerrainShading {
     private static final class Strip {
         /** What every strip of one picture shares. */
         private record Setup(@NotNull TileSource source, int terrainWidthInTiles, int terrainHeightInTiles,
-                             @NotNull PictureArea area, int firstPixelX, int pixelsWide, double blendRadius,
-                             int @NotNull [] pixels, float @NotNull [] kernel, double kernelTotal, double largeNoiseSize) {
+                             @NotNull PictureArea area, int firstPixelX, int pixelsWide, @NotNull TerrainBlendRadii radii,
+                             int @NotNull [] pixels, float @NotNull [] kernel, double kernelTotal) {
             Setup(@NotNull TileSource source, int terrainWidthInTiles, int terrainHeightInTiles, @NotNull PictureArea area,
-                  int firstPixelX, int pixelsWide, double blendRadius, int @NotNull [] pixels) {
-                this(source, terrainWidthInTiles, terrainHeightInTiles, area, firstPixelX, pixelsWide, blendRadius, pixels,
-                        createKernel(blendRadius), totalOf(createKernel(blendRadius)), Math.max(0.8, (blendRadius + 1) * 0.8));
+                  int firstPixelX, int pixelsWide, @NotNull TerrainBlendRadii radii, int @NotNull [] pixels) {
+                // The blur reaches as far as the widest blend, and each pair scales it down to its own radius
+                this(source, terrainWidthInTiles, terrainHeightInTiles, area, firstPixelX, pixelsWide, radii, pixels,
+                        createKernel(radii.largest()), totalOf(createKernel(radii.largest())));
             }
         }
 
@@ -158,8 +150,6 @@ public final class TerrainShading {
         private float[][] amountsAround;
         /** The terrain of each of those tiles, {@link #NO_TILE} outside the terrain */
         private byte[] centerTypes;
-        /** How much of each terrain type is around the pixel being colored. Only used by one pixel at a time. */
-        private final double[] amountsAtPixel = new double[TERRAIN_TYPE_COUNT];
 
         private Strip(@NotNull Setup setup, int firstPictureRow, int firstOutputRow, int rowCount) {
             this.setup = setup;
@@ -271,7 +261,8 @@ public final class TerrainShading {
             if (ownType == NO_TILE) return 0;
 
             int ownColor = TERRAIN_COLORS_ARGB[ownType];
-            if (setup.blendRadius() <= 0) return ownColor;
+            TerrainBlendRadii radii = setup.radii();
+            if (radii.largest() <= 0) return ownColor;
 
             // Between the middles of the four tiles nearest the pixel
             double centerX = u - 0.5 - firstCenterX;
@@ -283,60 +274,62 @@ public final class TerrainShading {
             int topLeft = topRow * centersWide + leftColumn;
             int bottomLeft = topLeft + centersWide;
 
-            // The terrains this pixel can show are its own tile's and the ones that blend with it. Every other terrain is
-            // left out, so the edges with them stay where the tiles say.
-            boolean anyBlendingTerrainNearby = false;
-            double totalAmount = 0;
+            // How close the pixel is to its own terrain's edges, from 0.5 right at an edge to 1 a blend radius away
+            double ownCloseness = evenedOut(amountAt(amountsAround[ownType], topLeft, bottomLeft, shareRight, shareBottom) / setup.kernelTotal());
+            double reach = radii.largest() + 1;
+
+            // Each terrain that blends with this pixel's own one makes a claim on it, by how close its edge is, measured
+            // against how far that pair blends, give or take noise. Terrains that don't blend with this one are left out,
+            // so the edges with them stay where the tiles say.
+            int winningType = -1;
+            double winningClaim = Double.NEGATIVE_INFINITY;
+            double neighborWeight = 0;
             double red = 0;
             double green = 0;
             double blue = 0;
             for (int type = 0; type < TERRAIN_TYPE_COUNT; type++) {
-                amountsAtPixel[type] = 0;
-                if (type != ownType && !FADES[ownType][type]) continue;
+                if (type == ownType) continue;
+                double pairRadius = radii.between(ownType, type);
+                if (pairRadius <= 0) continue;
 
-                // From 1 deep inside that terrain down to 0 a blend radius away from it
                 double amount = amountAt(amountsAround[type], topLeft, bottomLeft, shareRight, shareBottom) / setup.kernelTotal();
                 if (amount <= 0) continue;
 
-                amountsAtPixel[type] = amount;
-                if (type != ownType) anyBlendingTerrainNearby = true;
-                int color = TERRAIN_COLORS_ARGB[type];
-                red += amount * ((color >> 16) & 0xFF);
-                green += amount * ((color >> 8) & 0xFF);
-                blue += amount * (color & 0xFF);
-                totalAmount += amount;
-            }
-            if (!anyBlendingTerrainNearby) return ownColor;
+                // Zero right at the edge between the two, down to -1 this pair's blend radius into this pixel's own terrain
+                double nearness = (evenedOut(amount) - ownCloseness) * reach / (pairRadius + 1);
+                // Past where even the strongest noise could win, which saves working the noise out
+                if (nearness <= -1 - 2 * NOISE_STRENGTH) continue;
 
-            // Each terrain's claim on the pixel is how much of it is around, give or take its own noise. The strongest
-            // claim wins. Every pixel uses the same rule whichever tile it is in, so patches carry on smoothly across tiles.
-            int winningType = ownType;
-            double winningClaim = Double.NEGATIVE_INFINITY;
-            int runnerUpType = ownType;
-            double runnerUpClaim = Double.NEGATIVE_INFINITY;
-            for (int type = 0; type < TERRAIN_TYPE_COUNT; type++) {
-                if (amountsAtPixel[type] <= 0) continue;
-
-                double claim = evenedOut(amountsAtPixel[type]) + NOISE_STRENGTH * noiseAt(u, v, type);
+                // Both sides of an edge work this out the same way, only negated, so patches carry on smoothly across tiles
+                double claim = nearness + NOISE_STRENGTH * (noiseAt(u, v, type, pairRadius) - noiseAt(u, v, ownType, pairRadius));
                 if (claim > winningClaim) {
-                    runnerUpType = winningType;
-                    runnerUpClaim = winningClaim;
-                    winningType = type;
                     winningClaim = claim;
-                } else if (claim > runnerUpClaim) {
-                    runnerUpType = type;
-                    runnerUpClaim = claim;
+                    winningType = type;
                 }
-            }
 
-            // Where two claims are almost even, the colors are mixed, which smooths the rim of each patch
-            double winnerShare = smoothStep(-PATCH_EDGE_SOFTNESS, PATCH_EDGE_SOFTNESS, winningClaim - runnerUpClaim);
+                // A smooth share for the color gradient: a half at the edge, nothing a blend radius in
+                double gradientShare = 0.5 * Math.max(0, 1 + nearness);
+                int color = TERRAIN_COLORS_ARGB[type];
+                red += gradientShare * ((color >> 16) & 0xFF);
+                green += gradientShare * ((color >> 8) & 0xFF);
+                blue += gradientShare * (color & 0xFF);
+                neighborWeight += gradientShare;
+            }
+            if (winningType < 0) return ownColor;
+
+            double ownWeight = Math.max(0, 1 - neighborWeight);
+            double totalWeight = ownWeight + neighborWeight;
+            red += ownWeight * ((ownColor >> 16) & 0xFF);
+            green += ownWeight * ((ownColor >> 8) & 0xFF);
+            blue += ownWeight * (ownColor & 0xFF);
+
+            // Where the claim is almost even with the pixel's own terrain, the colors are mixed, which smooths the rim of each patch
+            double winnerShare = smoothStep(-PATCH_EDGE_SOFTNESS, PATCH_EDGE_SOFTNESS, winningClaim);
             int winningColor = TERRAIN_COLORS_ARGB[winningType];
-            int runnerUpColor = TERRAIN_COLORS_ARGB[runnerUpType];
             return 0xFF000000
-                    | (mixChannel(runnerUpColor >> 16, winningColor >> 16, winnerShare, red / totalAmount) << 16)
-                    | (mixChannel(runnerUpColor >> 8, winningColor >> 8, winnerShare, green / totalAmount) << 8)
-                    | mixChannel(runnerUpColor, winningColor, winnerShare, blue / totalAmount);
+                    | (mixChannel(ownColor >> 16, winningColor >> 16, winnerShare, red / totalWeight) << 16)
+                    | (mixChannel(ownColor >> 8, winningColor >> 8, winnerShare, green / totalWeight) << 8)
+                    | mixChannel(ownColor, winningColor, winnerShare, blue / totalWeight);
         }
 
         private double amountAt(float @NotNull [] amounts, int topLeft, int bottomLeft, double shareRight, double shareBottom) {
@@ -349,9 +342,10 @@ public final class TerrainShading {
          * @return Noise from -1 to 1 that changes smoothly across the terrain: big blobs about the size of the blend,
          * with smaller ones on them for ragged edges. Each terrain type has its own.
          */
-        private double noiseAt(double u, double v, int terrainType) {
+        private double noiseAt(double u, double v, int terrainType, double pairRadius) {
             int seed = NOISE_SEED + terrainType * 0x9E3779B1;
-            double largeSize = setup.largeNoiseSize();
+            // The blobs are sized for the pair's blend, so a narrow blend gets small, ragged patches and a wide one big ones
+            double largeSize = Math.max(0.8, (pairRadius + 1) * 0.8);
             double mediumSize = largeSize * 0.4;
             double fineSize = Math.max(0.5, largeSize * 0.15);
             double combined = 0.55 * valueNoise(u / largeSize, v / largeSize, seed)
@@ -432,19 +426,6 @@ public final class TerrainShading {
         }
         // The blur goes along rows, then along columns, so a tile surrounded by its own terrain adds up to this squared
         return total * total;
-    }
-
-    private static boolean @NotNull [] @NotNull [] createFadingPairs() {
-        boolean[][] fades = new boolean[TERRAIN_TYPE_COUNT][TERRAIN_TYPE_COUNT];
-        TerrainType[][] fadingPairs = {
-                {TerrainType.DESERT, TerrainType.STANDARD},
-                {TerrainType.STANDARD, TerrainType.MARSH},
-                {TerrainType.MARSH, TerrainType.WATER}};
-        for (TerrainType[] pair : fadingPairs) {
-            fades[pair[0].ordinal()][pair[1].ordinal()] = true;
-            fades[pair[1].ordinal()][pair[0].ordinal()] = true;
-        }
-        return fades;
     }
 
     private static int @NotNull [] createTerrainColors() {
