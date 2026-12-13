@@ -26,7 +26,6 @@ public class Food extends StationaryEntity {
     private static final int FOOD_TYPE_COUNT = FoodType.values().length;
 
     private final double maxSize;
-    private int regrowthTimer = 0;
     private final FoodType foodType;
 
     /**
@@ -45,7 +44,7 @@ public class Food extends StationaryEntity {
                         .growsOn(TerrainType.MARSH, 1.0)
                         .growsOn(TerrainType.DESERT, 0.1)
                         .build(),
-                700, 500, 10, 45),
+                700, 10, 45),
         RASPBERRY(new Color(0.6, 0.05, 0.18, 1),
                 FoodHabitat.builder()
                         .growsOn(TerrainType.STANDARD, 1.0)
@@ -53,7 +52,7 @@ public class Food extends StationaryEntity {
                         .growsAlongWaterOn(TerrainType.DESERT, 10.0)
                         .withWaterEdgeShape(2, 5)
                         .build(),
-                300, 700, 8, 30),
+                300, 8, 30),
         REEDS(new Color(0.2, 0.35, 0.2, 1),
                 FoodHabitat.builder()
                         .growsOn(TerrainType.MARSH, 1.0)
@@ -61,28 +60,27 @@ public class Food extends StationaryEntity {
                         .growsAlongWaterOn(TerrainType.DESERT, 15.0)
                         .withWaterEdgeShape(1, 1)
                         .build(),
-                150, 150, 6, 15),
+                150, 6, 15),
         CACTUS(new Color(0.3, 0.45, 0.22, 1),
                 FoodHabitat.builder()
                         .growsOn(TerrainType.DESERT, 0.5)
                         .build(),
-                500, 200, 12, 60),
+                500, 12, 60),
         SEAWEED(new Color(0.0003, 0.25, 0.1608, 1),
                 FoodHabitat.builder()
                         .growsOn(TerrainType.WATER, 1.0)
                         .build(),
-                300, 200, 12, 30),
+                300, 12, 30),
         KELP(new Color(0.2, 0.5, 0.16, 1),
                 FoodHabitat.builder()
                         .growsOn(TerrainType.WATER, 1.0)
                         .build(),
-                100, 500, 6, 50);
+                100, 6, 50);
 
         private final String displayName;
         private final Color color;
         private final FoodHabitat foodHabitat;
         private final double growthRatePerTick;
-        private final int regrowthTicks;
         private final double smallestMaxSize;
         private final double largestMaxSize;
 
@@ -90,16 +88,14 @@ public class Food extends StationaryEntity {
          * @param color              The color this food is drawn in
          * @param foodHabitat        Where this food grows
          * @param ticksToGrowHalfway How many ticks it takes to grow half the way to its max size. Smaller is faster.
-         * @param regrowthTicks      How many ticks it waits after being eaten completely before it starts growing back
          * @param smallestMaxSize    The smallest max size a new piece of this food can have
          * @param largestMaxSize     The largest max size a new piece of this food can have
          */
-        FoodType(final Color color,  final FoodHabitat foodHabitat, final int ticksToGrowHalfway, final int regrowthTicks, final double smallestMaxSize, final double largestMaxSize) {
+        FoodType(final Color color,  final FoodHabitat foodHabitat, final int ticksToGrowHalfway, final double smallestMaxSize, final double largestMaxSize) {
             this.displayName = name().charAt(0) + name().substring(1).toLowerCase();   // CARROT becomes Carrot
             this.color = color;
             this.foodHabitat = foodHabitat;
             this.growthRatePerTick = 1 - Math.pow(0.5, 1.0 / ticksToGrowHalfway);
-            this.regrowthTicks = regrowthTicks;
             this.smallestMaxSize = smallestMaxSize;
             this.largestMaxSize = largestMaxSize;
         }
@@ -126,10 +122,6 @@ public class Food extends StationaryEntity {
 
         public double getGrowthRatePerTick() {
             return growthRatePerTick;
-        }
-
-        public int getRegrowthTicks() {
-            return regrowthTicks;
         }
 
         public double getSmallestMaxSize() {
@@ -162,6 +154,12 @@ public class Food extends StationaryEntity {
         private static final double INEQUALITY_PENALTY_WEIGHT = 0.65;
 
         private static final double MIN_PREFERENCE_CONCENTRATION = 0.3;
+
+        /**
+         * A preference mutates by a portion of itself, but of at least this much. Without it, a preference that has fallen
+         * to nearly 0 could only change by a tiny amount at a time, and a lineage that lost a food could never get it back.
+         */
+        private static final double SMALLEST_VALUE_MUTATED_FROM = 0.05;
 
         public FoodPreference {
             if (preferences.length != FOOD_TYPE_COUNT) {
@@ -207,7 +205,7 @@ public class Food extends StationaryEntity {
         }
 
         private double mutateOne(double value, double mutationSize) {
-            double change = value * (ThreadLocalRandom.current().nextDouble() - 0.5) * mutationSize;
+            double change = Math.max(value, SMALLEST_VALUE_MUTATED_FROM) * (ThreadLocalRandom.current().nextDouble() - 0.5) * mutationSize;
             return Math.clamp(value + change, 0, 1);
         }
 
@@ -388,17 +386,16 @@ public class Food extends StationaryEntity {
     }
 
     /**
-     * Recreates a piece of food exactly as it was saved: same type, current size and regrowth progress.
+     * Recreates a piece of food exactly as it was saved: same type and current size.
      *
      * @param foodTypeIndex The food type's ordinal, as returned by {@link #getFoodTypeIndex()}
      */
-    public Food(Vector position, double maxSize, double radius, int foodTypeIndex, int regrowthTimer, @NotNull Environment env) {
+    public Food(Vector position, double maxSize, double radius, int foodTypeIndex, @NotNull Environment env) {
         FoodType foodType = FoodType.values()[foodTypeIndex];
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.maxSize = maxSize;
         setRadius(Math.clamp(radius, 0, maxSize));
-        this.regrowthTimer = regrowthTimer;
     }
 
     /**
@@ -443,7 +440,7 @@ public class Food extends StationaryEntity {
     }
 
     public @NotNull FoodState captureState() {
-        return new FoodState(x(), y(), maxSize, getRadius(), getFoodTypeIndex(), regrowthTimer);
+        return new FoodState(x(), y(), maxSize, getRadius(), getFoodTypeIndex());
     }
 
     /**
@@ -466,10 +463,6 @@ public class Food extends StationaryEntity {
 
     @Override
     public void parallelStep() {
-        if (regrowthTimer > 0) {
-            regrowthTimer--;
-            return;
-        }
         double r = getRadius();
         if (r >= maxSize) return;
         r += foodType.getGrowthRatePerTick() * (maxSize - r);
@@ -495,10 +488,6 @@ public class Food extends StationaryEntity {
             System.out.println(currentRadius);
             System.out.println(radiusRemoved);
             throw e;
-        }
-
-        if (getRadius() <= 0) {
-            regrowthTimer = foodType.getRegrowthTicks();
         }
     }
 

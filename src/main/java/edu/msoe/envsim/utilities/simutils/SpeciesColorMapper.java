@@ -25,28 +25,35 @@ public class SpeciesColorMapper {
      * Calculates base species color (Hue & Saturation at constant lightness) from explicit genetic parameters.
      */
     public static @NotNull Color getBaseSpeciesColor(float @NotNull [] genome) {
-        getOrCreateMatrix(genome.length);
-        float[] rgb = getSpeciesRGB(genome, projectionMatrix);
+        float[][] matrix = getOrCreateMatrix(genome.length);
+        float[] rgb = getSpeciesRGB(genome, matrix);
         return Color.color(rgb[0], rgb[1], rgb[2]);
     }
 
-    private static void getOrCreateMatrix(int numInputs) {
-        if (projectionMatrix == null || projectionMatrix[0].length != numInputs) {
+    private static float @NotNull [] @NotNull [] getOrCreateMatrix(int numInputs) {
+        // Read once, so a matrix that another thread swaps in later can't change which one this call uses
+        float[][] matrix = projectionMatrix;
+        if (matrix == null || matrix[0].length != numInputs) {
             synchronized (SpeciesColorMapper.class) {
-                if (projectionMatrix == null || projectionMatrix[0].length != numInputs) {
-                    initializeMatrix(numInputs);
+                matrix = projectionMatrix;
+                if (matrix == null || matrix[0].length != numInputs) {
+                    matrix = createMatrix(numInputs);
+                    projectionMatrix = matrix;
                 }
             }
         }
+        return matrix;
     }
 
-    private static void initializeMatrix(int numInputs) {
-        projectionMatrix = new float[2][numInputs];
+    private static float @NotNull [] @NotNull [] createMatrix(int numInputs) {
+        // Filled in completely before it is published, so another thread can never see it half filled
+        float[][] matrix = new float[2][numInputs];
         Random random = new Random(SEED);
         for (int i = 0; i < numInputs; i++) {
-            projectionMatrix[0][i] = (float) (random.nextGaussian() * 0.4);
-            projectionMatrix[1][i] = (float) (random.nextGaussian() * 0.4);
+            matrix[0][i] = (float) (random.nextGaussian() * 0.4);
+            matrix[1][i] = (float) (random.nextGaussian() * 0.4);
         }
+        return matrix;
     }
 
     private static float @NotNull [] getSpeciesRGB(float @NotNull [] genome, float[][] projectionMatrix) {

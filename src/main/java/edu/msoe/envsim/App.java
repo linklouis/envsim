@@ -54,6 +54,8 @@ public class App extends Application {
     private boolean saveInProgress = false;
     /** The newest save. Each save waits for the one before it to finish, so two saves can never write the same file at once. */
     private CompletableFuture<Void> latestSave = CompletableFuture.completedFuture(null);
+    /** Whether the player has asked to quit, so a second request while a save is being finished doesn't start over. */
+    private boolean quitRequested = false;
 
     private ControlPanel controlPanel;
 
@@ -149,7 +151,10 @@ public class App extends Application {
         environment.heightProperty().bind(scene.heightProperty().subtract(
                 Bindings.when(telemetryPanel.managedProperty()).then(telemetryPanel.heightProperty()).otherwise(0)));
         stage.setTitle("EnvSim");
-        stage.setOnCloseRequest(_ -> quit());
+        stage.setOnCloseRequest(event -> {
+            event.consume();   // quit() closes the window itself, once it is safe to
+            quit();
+        });
         stage.show();
 
         setupKeyboardInputs(scene, environment);
@@ -304,6 +309,19 @@ public class App extends Application {
     }
 
     private void quit() {
+        if (quitRequested) return;
+        quitRequested = true;
+
+        // A save is written on another thread, so exiting now would lose the new save and leave a half-written temporary file behind
+        if (saveInProgress) {
+            loadingPane.show("Finishing the save...");
+            latestSave.whenCompleteAsync((_, _) -> exitApplication(), Platform::runLater);
+        } else {
+            exitApplication();
+        }
+    }
+
+    private void exitApplication() {
         Platform.exit();
         System.exit(0);
     }
@@ -493,6 +511,9 @@ public class App extends Application {
                     }
                 }
         );
+        environment.setOnSimulationFailed(error -> showErrorPopup("Simulation Stopped",
+                "Something went wrong, so the simulation was paused. Saving the game now may still work.",
+                MainMenuPane.describeError(error)));
     }
 
     private void showErrorPopup(String titleText, String headerText, String contentText) {

@@ -61,7 +61,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 7;
+    public static final int FORMAT_VERSION = 8;
     /** Version 1 saves have no birth ticks and no stats history, so they load with agents at age 0 and fresh charts. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 1;
     private static final int FIRST_FORMAT_VERSION_WITH_STATS = 2;
@@ -75,6 +75,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     private static final int FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS = 6;
     /** Older saves' stats samples don't have a genetic spread, so the genome space chart has a gap where they are. */
     private static final int FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS = 7;
+    /** Older saves wrote a regrowth timer for every plant. A plant that is eaten is removed now, so newer saves don't have one. */
+    private static final int FIRST_FORMAT_VERSION_WITHOUT_FOOD_REGROWTH_TIMER = 8;
 
     /** Spells "ENVS". Lets us reject files that aren't saves at all. */
     private static final int MAGIC_NUMBER = 0x454E5653;
@@ -172,7 +174,6 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                     out.writeDouble(food.maxSize());
                     out.writeDouble(food.radius());
                     out.writeInt(food.foodTypeIndex());
-                    out.writeInt(food.regrowthTimer());
                 }
 
                 for (AgentState agent : snapshot.agents()) {
@@ -268,11 +269,13 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                 double maxSize = in.readDouble();
                 double radius = in.readDouble();
                 int foodTypeIndex = in.readInt();
-                int regrowthTimer = in.readInt();
+                if (header.formatVersion() < FIRST_FORMAT_VERSION_WITHOUT_FOOD_REGROWTH_TIMER) {
+                    in.readInt();   // The regrowth timer, which nothing uses anymore
+                }
                 if (foodTypeIndex < 0 || foodTypeIndex >= foodTypeCount) {
                     throw new IOException("Corrupt save file: unknown food type " + foodTypeIndex + ".");
                 }
-                foods.add(new FoodState(x, y, maxSize, radius, foodTypeIndex, regrowthTimer));
+                foods.add(new FoodState(x, y, maxSize, radius, foodTypeIndex));
             }
 
             List<AgentState> agents = new ArrayList<>(Math.min(header.agentCount(), MAX_INITIAL_LIST_CAPACITY));

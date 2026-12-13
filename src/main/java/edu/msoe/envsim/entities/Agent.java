@@ -112,9 +112,16 @@ public class Agent extends MobileEntity {
      */
     private static final int TURN_COST_EXPONENT = 2;
     /**
-     * The factor the Agents' turn choice is raised to when calculating the energy cost.
+     * The turn, in degrees per tick, that {@link #ENERGY_COST_OF_REFERENCE_TURN} is the cost of.
+     * 180 is the largest turn speed an agent starts with.
      */
-    private static final double TURN_COST = 0.04;
+    private static final double REFERENCE_TURN_DEGREES = 180;
+    /**
+     * The energy it costs to turn {@link #REFERENCE_TURN_DEGREES} in one tick, which is about what full thrust costs an agent of
+     * average acceleration. Smaller turns cost less, by {@link #TURN_COST_EXPONENT}. Keeps turning on the same scale as thrust
+     * and the passive costs, instead of dwarfing them.
+     */
+    private static final double ENERGY_COST_OF_REFERENCE_TURN = 0.5;
     /**
      * The number of energy points it costs an Agent to attack per attack point
      */
@@ -518,7 +525,7 @@ public class Agent extends MobileEntity {
 
     private void move(double turnAmount, double thrustEffort) {
         double energyCostOfMoving = SPEED_COST * Math.pow(thrustEffort, EFFORT_COST_EXPONENT)
-                + TURN_COST * Math.pow(turnAmount, TURN_COST_EXPONENT);
+                + ENERGY_COST_OF_REFERENCE_TURN * Math.pow(Math.abs(turnAmount) / REFERENCE_TURN_DEGREES, TURN_COST_EXPONENT);
         changeEnergy(-energyCostOfMoving);
 
         if (!alive) return;

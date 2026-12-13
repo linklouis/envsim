@@ -239,6 +239,9 @@ public class Environment extends Canvas {
     private volatile Agent selectedAgent;
     private boolean followingSelected = false;
 
+    /** Told, on the JavaFX thread, when the simulation hits an error and stops itself. Set by the App. */
+    private volatile @Nullable Consumer<Throwable> onSimulationFailed = null;
+
     private final Runnable onSimModeStart;
     private final Runnable onEditModeStart;
 
@@ -533,7 +536,15 @@ public class Environment extends Canvas {
                     }
                 }
 
-                simulationStep();
+                try {
+                    simulationStep();
+                } catch (Throwable error) {
+                    // Otherwise this thread would die quietly, leaving a world that looks like it is running but never moves
+                    error.printStackTrace();
+                    pauseSimulation();
+                    Consumer<Throwable> failureListener = onSimulationFailed;
+                    if (failureListener != null) Platform.runLater(() -> failureListener.accept(error));
+                }
             }
         });
         simulationThread.start();
@@ -779,7 +790,7 @@ public class Environment extends Canvas {
             // Food looks up the terrain it sits on when it is created, so the terrain has to be restored first
             for (GameSnapshot.FoodState food : snapshot.foods()) {
                 new Food(new Vector(food.x(), food.y()), food.maxSize(), food.radius(),
-                        food.foodTypeIndex(), food.regrowthTimer(), this);
+                        food.foodTypeIndex(), this);
             }
             for (GameSnapshot.AgentState agentState : snapshot.agents()) {
                 Agent.restore(agentState, this);
@@ -1637,6 +1648,10 @@ public class Environment extends Canvas {
 
     public void setBrush(TerrainType newBrush) {
         this.currentBrush = newBrush;
+    }
+
+    public void setOnSimulationFailed(@NotNull Consumer<Throwable> onSimulationFailed) {
+        this.onSimulationFailed = onSimulationFailed;
     }
 
     public void setMaxSimUpdateRate(double maxSimUpdateRate) {
