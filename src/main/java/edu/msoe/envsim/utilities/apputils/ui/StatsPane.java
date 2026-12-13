@@ -11,6 +11,7 @@ import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
+import javafx.scene.Node;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
@@ -20,6 +21,7 @@ import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -42,7 +44,9 @@ import java.util.function.ToDoubleFunction;
  */
 public class StatsPane extends StackPane {
     private static final double REFRESH_INTERVAL_MILLIS = 500;
-    private static final double CARD_WIDTH = 180;
+    /** Cards share the row's width evenly, but never get narrower than this. A row that can't fit them all wraps. */
+    private static final double MIN_CARD_WIDTH = 150;
+    private static final double CARD_GAP = 10;
     private static final String CARD_STYLE = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555; "
             + "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 10 14;";
 
@@ -113,6 +117,8 @@ public class StatsPane extends StackPane {
         private StatCard(@NotNull String caption, @Nullable Consumer<Agent> onGoToAgent) {
             Label captionLabel = new Label(caption);
             captionLabel.getStyleClass().add("telemetry-category-label");
+            // A narrow card puts long captions like EARLIEST GENERATION on two lines instead of cutting them off
+            captionLabel.setWrapText(true);
 
             valueLabel.getStyleClass().add("title-label");
             valueLabel.setStyle("-fx-font-size: 22px;");
@@ -123,8 +129,6 @@ public class StatsPane extends StackPane {
 
             node = new VBox(4, captionLabel, valueLabel, detailLabel);
             node.setStyle(CARD_STYLE);
-            node.setMinWidth(CARD_WIDTH);
-            node.setPrefWidth(CARD_WIDTH);
 
             if (onGoToAgent != null) {
                 goToButton = new Button("Go to agent");
@@ -203,9 +207,10 @@ public class StatsPane extends StackPane {
                 + "compares them, on the same sample of agents as the species count.\n\nThe spread is how far apart two random "
                 + "agents typically are, measured in species limits. Above 1x, two random agents are usually different species."));
 
-        FlowPane cardsRow = new FlowPane(10, 10);
+        FlowPane cardsRow = new FlowPane(CARD_GAP, CARD_GAP);
         cardsRow.getChildren().addAll(populationCard.node(), sizeCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),
                 oldestAgentCard.node(), speciesCard.node(), genomeSpaceCard.node());
+        cardsRow.widthProperty().addListener((_, _, rowWidth) -> fitCardsToRow(cardsRow, rowWidth.doubleValue()));
 
         // ---- Charts ----
         populationChart = new TimeSeriesChart(List.of(
@@ -458,6 +463,26 @@ public class StatsPane extends StackPane {
     /*
      * Building blocks:
      */
+
+    /**
+     * Sizes the cards so they fill the row's width. As many as fit at {@link #MIN_CARD_WIDTH} or wider go on each line,
+     * and they all get the same width, so a row that has to wrap still lines up.
+     */
+    private static void fitCardsToRow(@NotNull FlowPane cardsRow, double rowWidth) {
+        int cardCount = cardsRow.getChildren().size();
+        if (cardCount == 0 || rowWidth <= 0) return;
+
+        int cardsPerLine = (int) Math.floor((rowWidth + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP));
+        cardsPerLine = Math.clamp(cardsPerLine, 1, cardCount);
+        // Rounded down, so rounding can't make the last card on a line spill onto the next one
+        double cardWidth = Math.floor((rowWidth - CARD_GAP * (cardsPerLine - 1)) / cardsPerLine);
+        for (Node card : cardsRow.getChildren()) {
+            Region cardRegion = (Region) card;
+            cardRegion.setMinWidth(cardWidth);
+            cardRegion.setPrefWidth(cardWidth);
+            cardRegion.setMaxWidth(cardWidth);
+        }
+    }
 
     private static @NotNull CollapsibleSection createChartSection(@NotNull String title, @NotNull TimeSeriesChart chart) {
         // The section's title doubles as the chart's name in the settings file, so the Log choice is remembered between launches

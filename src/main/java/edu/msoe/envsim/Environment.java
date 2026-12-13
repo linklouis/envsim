@@ -246,8 +246,10 @@ public class Environment extends Canvas {
     private double currentMouseY;
     private boolean mouseInside = false;
 
-    private int lastTerrainX = -1;
-    private int lastTerrainY = -1;
+    /** Marks that no tile has been painted yet in this stroke. Tile -1 is a real place just off the edge, so it can't be the marker. */
+    private static final int NO_TERRAIN_TILE = Integer.MIN_VALUE;
+    private int lastTerrainX = NO_TERRAIN_TILE;
+    private int lastTerrainY = NO_TERRAIN_TILE;
     private boolean isPainting = false;
 
     // STATS
@@ -336,7 +338,7 @@ public class Environment extends Canvas {
                     handleTerrainFill(e.getX(), e.getY(), currentBrush);
                 } else {
                     isPainting = true;
-                    lastTerrainX = -1; // Reset so the first click starts fresh
+                    lastTerrainX = NO_TERRAIN_TILE; // Reset so the first click starts fresh
                     handleTerrainPaint(e.getX(), e.getY(), currentBrush);
                 }
             } else if (mode == Mode.SIMULATION && e.isPrimaryButtonDown()) {
@@ -362,7 +364,7 @@ public class Environment extends Canvas {
 
                 if (!isPainting) {
                     isPainting = true;
-                    lastTerrainX = -1;
+                    lastTerrainX = NO_TERRAIN_TILE;
                 }
                 handleTerrainPaint(e.getX(), e.getY(), currentBrush);
             } else {
@@ -377,8 +379,8 @@ public class Environment extends Canvas {
 
         setOnMouseReleased(_ -> {
             isPainting = false;
-            lastTerrainX = -1;
-            lastTerrainY = -1;
+            lastTerrainX = NO_TERRAIN_TILE;
+            lastTerrainY = NO_TERRAIN_TILE;
         });
 
         setOnDragOver(e -> {
@@ -857,7 +859,7 @@ public class Environment extends Canvas {
 
         // 4. Draw terrain
         gc.setImageSmoothing(false); // Keeps pixel art/grid lines crisp when scaled up
-        gc.drawImage(terrainCacheImage, 0, 0, worldWidth, worldHeight);
+        gc.drawImage(terrainCacheImage, 0, 0, terrainWidthInTiles * TERRAIN_RESOLUTION_RATIO, terrainHeightInTiles * TERRAIN_RESOLUTION_RATIO);
 
         if (debugMode) {
             drawFertilityOverlay();
@@ -885,8 +887,8 @@ public class Environment extends Canvas {
             double worldX = (currentMouseX - translateX) / scale;
             double worldY = (currentMouseY - translateY) / scale;
 
-            int centerTerrainX = (int) (worldX / TERRAIN_RESOLUTION_RATIO);
-            int centerTerrainY = (int) (worldY / TERRAIN_RESOLUTION_RATIO);
+            int centerTerrainX = (int) Math.floor(worldX / TERRAIN_RESOLUTION_RATIO);
+            int centerTerrainY = (int) Math.floor(worldY / TERRAIN_RESOLUTION_RATIO);
 
             // Calculate world coordinates for a square brush
             double brushWorldX = (centerTerrainX - brushSize) * TERRAIN_RESOLUTION_RATIO;
@@ -1049,11 +1051,11 @@ public class Environment extends Canvas {
         double worldX = (screenX - translateX) / scale;
         double worldY = (screenY - translateY) / scale;
 
-        int currentTerrainX = (int) (worldX / TERRAIN_RESOLUTION_RATIO);
-        int currentTerrainY = (int) (worldY / TERRAIN_RESOLUTION_RATIO);
+        int currentTerrainX = (int) Math.floor(worldX / TERRAIN_RESOLUTION_RATIO);
+        int currentTerrainY = (int) Math.floor(worldY / TERRAIN_RESOLUTION_RATIO);
 
         // If this is the start of a stroke, initialize last position to current position
-        if (lastTerrainX == -1 || lastTerrainY == -1) {
+        if (lastTerrainX == NO_TERRAIN_TILE || lastTerrainY == NO_TERRAIN_TILE) {
             lastTerrainX = currentTerrainX;
             lastTerrainY = currentTerrainY;
         }
@@ -1576,7 +1578,7 @@ public class Environment extends Canvas {
                     PixelFormat.getIntArgbInstance(), pixels, 0, widthInTiles);
             fertilityOverlayVersionDrawn = version;
         }
-        gc.drawImage(fertilityOverlayImage, 0, 0, worldWidth, worldHeight);
+        gc.drawImage(fertilityOverlayImage, 0, 0, widthInTiles * TERRAIN_RESOLUTION_RATIO, heightInTiles * TERRAIN_RESOLUTION_RATIO);
     }
 
     public void setBrushSize(int brushRadius) {
