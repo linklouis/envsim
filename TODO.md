@@ -45,7 +45,7 @@
   - Respawn all food?
 - [X] Double-clicking a save should launch it, you shouldn't have to hit the start button. Also, clicking one then hitting enter should work.
 - [X] Typing in a save name, then hitting enter should save it.
-- [ ] The background could be the default terrain
+- [X] The background could be the default terrain
 - [X] Want to be able to have special characters in the save names
 - [X] save deletion
 
@@ -68,7 +68,7 @@
 - [X] Add a screen where you can set the size, select a preset, etc. for a new terrain.
 - [X] Allow the user to draw/edit terrains without being in an active sim
 - [X] Add undo
-- [ ] Should start fitted to screen
+- [X] Should start fitted to screen
 
 ### Settings
 - [X] Looks kinda terrible right now
@@ -79,7 +79,7 @@
 - [ ] Make the agents more visually distinct from food
 - [ ] Improve general UI appearance, especially settings
 - [X] Some popups aren't the same style as the rest of the UI
-- [ ] visual fade between certain terrain types? (grass - desert, grass - marsh, marsh - water)
+- [X] visual fade between certain terrain types? (grass - desert, grass - marsh, marsh - water)
 
 ## MISC.
 - [ ] Add pixel to meter scale to size energy cost calculation?
@@ -106,6 +106,7 @@
 - [X] !! *Make it so that vision radius can't go below the size of the agent*
 - [X] Scale initial amount of food by the fertility of the map, so an all-desert area doesn't start with a ton of food
 - [X] !! Food cap should be per cell, not global? (Lots of food in one spot means food can't grow other places)
+- [ ] Add entity cramming? (too many entities in one spot start killing some)
 
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
@@ -146,7 +147,7 @@
 - [X] Collapsing one chart should allow the other one on its row to expand
 - [X] Add min/max lines to the average charts?
 - [X] The difficulty lines that the controller has control over should be the only ones with the yellow dashed appearance to make it clear?
-- [ ] Make stats cards fill the available horizontal space?
+- [X] Make stats cards fill the available horizontal space?
 - [ ] Custom chart creation?
 - [X] Add chart for the amount of food?
 - [X] Stats cards are wrapping to a second row now
