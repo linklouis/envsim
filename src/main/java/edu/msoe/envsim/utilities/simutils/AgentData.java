@@ -9,7 +9,7 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
 import java.io.*;
-import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
@@ -34,6 +34,22 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     /** Spells "ENVA". Starts every agent file written since the format got a version, which tells them from version 1 files. */
     private static final int AGENT_FILE_MAGIC_NUMBER = 0x454E5641;
 
+    /*
+     * How much each body trait counts in the species check. Each is set by a difference that should take up some
+     * portion of the species limit on its own, in squared distance, which is what the species check adds up.
+     */
+    /** One of the traits measured on a log scale being three times the other's takes up half of the species limit */
+    private static final double LOG_TRAIT_WEIGHT = Math.sqrt(0.5) / Math.log(3);
+    /** Swim skill going all the way from 0 to 1 takes up the whole species limit */
+    private static final double SWIM_SKILL_WEIGHT = 1.0;
+    /** Two agents that each eat only one food, and not the same one, take up the whole species limit */
+    private static final double FOOD_PREFERENCE_WEIGHT = Math.sqrt(0.5);
+    /**
+     * Traits on a log scale are counted as at least this. Attack, defense and health regeneration can get close to 0,
+     * where a log scale would make the difference between two tiny values look enormous.
+     */
+    private static final double SMALLEST_LOGGED_TRAIT = 0.05;
+
     private double mutateAttribute(double attribute) {
         return attribute + (attribute * (ThreadLocalRandom.current().nextDouble() - 0.5) * ATTRIBUTE_MUTATION_SIZE);
     }
@@ -47,14 +63,16 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
     @Contract(" -> new")
     public @NotNull AgentData mutate() {
+        // Worked out first, so the child's vision radius is kept above the child's own size, not its parent's
+        double childSize = Math.max(mutateAttribute(size), Agent.MIN_SIZE);
         return new AgentData(
                 position().add(Vector.random(100 + size() * 2)),
                 color(),
                 energy, // TODO: Children should actually get the cost subtracted from each parent's health (What did I mean by this?)
                 mutateAttribute(maxAcceleration),
                 mutateAttribute(turnSpeed),
-                Math.max(mutateAttribute(size), Agent.MIN_SIZE),
-                Math.max(mutateAttribute(visionRadius), size),
+                childSize,
+                Math.max(mutateAttribute(visionRadius), childSize),
                 mutateAttribute(healthRegenSpeed),
                 Math.clamp(mutateAttribute(swimSkill), 0, 1),
                 mutateAttribute(attack),
@@ -66,31 +84,40 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         );
     }
 
+    /**
+     * The genome the species check compares: the brain, projected down to {@link SpeciesGenomeMapper#getProjectionSize()}
+     * numbers, followed by the body traits.
+     * <p>
+     * The body traits are scaled so a difference in them counts as much as the weights above say, measured in the same
+     * distance as the brain. That way the brain and the body both count towards the same species limit. Before, the body
+     * traits were squashed in with the brain's weights, where there were too few of them, and their values were too big,
+     * to make any difference.
+     * </p>
+     */
     public float @NotNull [] extractGenome() {
-        List<Float> traits = new ArrayList<>();
-
-        traits.add((float) maxAcceleration);
-        traits.add((float) turnSpeed);
-        traits.add((float) size);
-        traits.add((float) visionRadius);
-        traits.add((float) healthRegenSpeed);
-        traits.add((float) swimSkill);
-        traits.add((float) attack);
-        traits.add((float) defense);
-        traits.add((float) fieldOfView);
-        for (double preference : foodPreference.preferences()) {
-            traits.add((float) preference);
+        List<Float> brainWeights = brain.getWeights();
+        float[] brainGenome = new float[brainWeights.size()];
+        for (int weightIndex = 0; weightIndex < brainGenome.length; weightIndex++) {
+            brainGenome[weightIndex] = brainWeights.get(weightIndex);
         }
+        float[] brainProjection = SpeciesGenomeMapper.getGenomeProjection(brainGenome);
 
-        traits.addAll(brain.getWeights());
+        // These change by a portion of themselves when they mutate, so a log scale makes a change count the same at any size
+        double[] traitsOnLogScale = {maxAcceleration, turnSpeed, size, visionRadius, healthRegenSpeed, attack, defense, fieldOfView};
+        double[] foodPreferences = foodPreference.preferences();
+        float[] genome = Arrays.copyOf(brainProjection,
+                brainProjection.length + traitsOnLogScale.length + 1 + foodPreferences.length);
 
-        float[] genome = new float[traits.size()];
-        for (int i = 0; i < traits.size(); i++) {
-            genome[i] = traits.get(i);
+        double speciesDistanceLimit = Agent.getSpeciesDistanceLimit();
+        int geneIndex = brainProjection.length;
+        for (double trait : traitsOnLogScale) {
+            genome[geneIndex++] = (float) (Math.log(Math.max(trait, SMALLEST_LOGGED_TRAIT)) * LOG_TRAIT_WEIGHT * speciesDistanceLimit);
         }
-
-//        System.out.println(SpeciesGenomeMapper.getGenomeProjection(genome).length);
-        return SpeciesGenomeMapper.getGenomeProjection(genome);
+        genome[geneIndex++] = (float) (swimSkill * SWIM_SKILL_WEIGHT * speciesDistanceLimit);
+        for (double preference : foodPreferences) {
+            genome[geneIndex++] = (float) (preference * FOOD_PREFERENCE_WEIGHT * speciesDistanceLimit);
+        }
+        return genome;
     }
 
     /**

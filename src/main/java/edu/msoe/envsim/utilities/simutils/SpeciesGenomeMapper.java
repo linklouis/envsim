@@ -19,4 +19,11 @@ public class SpeciesGenomeMapper extends DimensionalMapper {
     public static float getMaxRadius() {
         return MAX_RADIUS;
     }
+
+    /**
+     * @return How many numbers a brain is projected down to. The species genome starts with these, and the body traits come after.
+     */
+    public static int getProjectionSize() {
+        return OUTPUT_SIZE;
+    }
 }

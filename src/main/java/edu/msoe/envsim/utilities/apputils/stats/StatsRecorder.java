@@ -310,23 +310,30 @@ public class StatsRecorder {
             centerOfGenomes[geneIndex] /= candidateCount;
         }
 
+        // The brain part is the only part with a largest possible size, so it is the only part the space used can be measured in
+        int brainGenomeLength = SpeciesGenomeMapper.getProjectionSize();
         double totalSquaredDistanceFromCenter = 0;
+        double totalSquaredBrainDistanceFromCenter = 0;
         for (Agent candidate : speciesCandidates) {
             float[] genome = candidate.getSpeciesGenome();
             for (int geneIndex = 0; geneIndex < genomeLength; geneIndex++) {
                 double differenceFromCenter = genome[geneIndex] - centerOfGenomes[geneIndex];
-                totalSquaredDistanceFromCenter += differenceFromCenter * differenceFromCenter;
+                double squaredDifference = differenceFromCenter * differenceFromCenter;
+                totalSquaredDistanceFromCenter += squaredDifference;
+                if (geneIndex < brainGenomeLength) {
+                    totalSquaredBrainDistanceFromCenter += squaredDifference;
+                }
             }
         }
 
         // Averaged over every pair of two different agents, the squared distance between them is
         // 2n / (n - 1) times the average squared distance from the center
         double typicalDistanceBetweenAgents = Math.sqrt(2.0 * totalSquaredDistanceFromCenter / (candidateCount - 1));
-        double typicalDistanceFromCenter = Math.sqrt(totalSquaredDistanceFromCenter / candidateCount);
+        double typicalBrainDistanceFromCenter = Math.sqrt(totalSquaredBrainDistanceFromCenter / candidateCount);
 
-        // Every genome is within the mapper's maximum radius of the origin, so that is as far from their center as they can typically be
-        return new GenomeSpread(typicalDistanceBetweenAgents / Agent.getSpeciesDistanceLimit(genomeLength),
-                Math.min(1.0, typicalDistanceFromCenter / SpeciesGenomeMapper.getMaxRadius()));
+        // Every brain projection is within the mapper's maximum radius of the origin, so that is as far from their center as they can typically be
+        return new GenomeSpread(typicalDistanceBetweenAgents / Agent.getSpeciesDistanceLimit(),
+                Math.min(1.0, typicalBrainDistanceFromCenter / SpeciesGenomeMapper.getMaxRadius()));
     }
 
     /**

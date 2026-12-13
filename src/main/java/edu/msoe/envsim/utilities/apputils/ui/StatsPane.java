@@ -202,10 +202,10 @@ public class StatsPane extends StackPane {
         Tooltip.install(speciesCard.node(), new Tooltip("Species are counted with the same rule agents use to decide who they "
                 + "can hunt, on a random sample of up to " + StatsRecorder.SPECIES_SAMPLE_SIZE + " agents."));
         genomeSpaceCard = new StatCard("GENOME SPACE USED", null);
-        Tooltip.install(genomeSpaceCard.node(), new Tooltip("How spread out the agents' genomes are, compared to the most "
-                + "they could be. 0% means every agent is a clone. The genomes are compared the same way the species check "
-                + "compares them, on the same sample of agents as the species count.\n\nThe spread is how far apart two random "
-                + "agents typically are, measured in species limits. Above 1x, two random agents are usually different species."));
+        Tooltip.install(genomeSpaceCard.node(), new Tooltip("How spread out the agents' brains are, compared to the most "
+                + "they could be. 0% means every agent has the same brain. Measured on the same sample of agents as the species count.\n\n"
+                + "The spread is how far apart two random agents typically are, brain and body together, measured the same way the "
+                + "species check measures them, in species limits. Above 1x, two random agents are usually different species."));
 
         FlowPane cardsRow = new FlowPane(CARD_GAP, CARD_GAP);
         cardsRow.getChildren().addAll(populationCard.node(), sizeCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),

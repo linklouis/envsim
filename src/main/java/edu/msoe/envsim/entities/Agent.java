@@ -163,6 +163,12 @@ public class Agent extends MobileEntity {
     private static final double SPECIES_SIMILARITY_EXPONENTIAL_DECAY_FACTOR = 2;
     private static final double SPECIES_SIMILARITY_THRESHOLD = 0.999;
     private static final double SPECIES_MAX_DIFFERENCE = Math.sqrt(-Math.log(SPECIES_SIMILARITY_THRESHOLD) / SPECIES_SIMILARITY_EXPONENTIAL_DECAY_FACTOR);
+    /**
+     * How far apart two species genomes can be and still be the same species. Set by the brain part of the genome, so
+     * adding body traits to the genome didn't loosen the limit. See {@link AgentData#extractGenome()}.
+     */
+    private static final double SPECIES_MAX_DISTANCE = SPECIES_MAX_DIFFERENCE * Math.sqrt(SpeciesGenomeMapper.getProjectionSize());
+    private static final double SPECIES_MAX_SQUARED_DISTANCE = SPECIES_MAX_DISTANCE * SPECIES_MAX_DISTANCE;
 
 
     // MISC VALUES
@@ -413,12 +419,11 @@ public class Agent extends MobileEntity {
 //    }
 
     private boolean isGenomeWithinSpeciesLimit(@NotNull Agent other) {
-        double maxSquaredDistance = SPECIES_MAX_DIFFERENCE * SPECIES_MAX_DIFFERENCE * genome.length;
         double squaredDistance = 0;
         for (int geneIndex = 0; geneIndex < genome.length; geneIndex++) {
             double difference = genome[geneIndex] - other.genome[geneIndex];
             squaredDistance += difference * difference;
-            if (squaredDistance >= maxSquaredDistance) return false;
+            if (squaredDistance >= SPECIES_MAX_SQUARED_DISTANCE) return false;
         }
         return true;
     }
@@ -445,10 +450,10 @@ public class Agent extends MobileEntity {
     }
 
     /**
-     * @return How far apart (in straight-line distance) two genomes this long can be and still be the same species
+     * @return How far apart (in straight-line distance) two species genomes can be and still be the same species
      */
-    public static double getSpeciesDistanceLimit(int genomeLength) {
-        return SPECIES_MAX_DIFFERENCE * Math.sqrt(genomeLength);
+    public static double getSpeciesDistanceLimit() {
+        return SPECIES_MAX_DISTANCE;
     }
 
     public void parallelStep() {
@@ -890,8 +895,10 @@ public class Agent extends MobileEntity {
     }
 
     /**
-     * @return Whether some part of {@code entity} is within {@link #MOUTH_HALF_ANGLE} of the way this agent is heading.
-     * Something the agent's center is inside of always counts, since it isn't on any one side.
+     * @return Whether {@code entity} is within {@link #MOUTH_HALF_ANGLE} of the way this agent is heading.
+     * Agents only eat or attack what they are touching, and the part of a touching entity that is closest is straight
+     * towards its center, so the angle to its center is what counts. Something the agent's center is inside of always
+     * counts, since it isn't on any one side.
      */
     private boolean isFacing(@NotNull Entity entity) {
         Vector towardEntity = entity.getPosition().subtract(getPosition());
@@ -899,8 +906,7 @@ public class Agent extends MobileEntity {
         if (distanceToCenter <= entity.getRadius()) return true;
 
         double angleToCenter = Math.acos(Math.clamp(direction.dot(towardEntity) / distanceToCenter, -1.0, 1.0));
-        double angleTakenUpByEntity = Math.asin(entity.getRadius() / distanceToCenter);
-        return angleToCenter - angleTakenUpByEntity <= MOUTH_HALF_ANGLE;
+        return angleToCenter <= MOUTH_HALF_ANGLE;
     }
 
     private static double calculateCloneThreshold(double radius) {

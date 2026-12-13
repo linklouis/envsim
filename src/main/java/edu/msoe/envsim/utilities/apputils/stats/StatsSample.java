@@ -33,8 +33,9 @@ import java.io.IOException;
  * @param geneticSpread         How far apart two agents' genomes typically are, in multiples of the species limit, so
  *                              above 1 means two random agents are usually different species. Estimated from the same
  *                              sample of agents as the species count. {@code NaN} for samples from saves made before it was recorded.
- * @param genomeSpaceUsedShare  How spread out the genomes are compared to how spread out they could possibly be, from 0
- *                              (every agent is a clone) to 1. {@code NaN} for samples from saves made before it was recorded.
+ * @param genomeSpaceUsedShare  How spread out the agents' brains are compared to how spread out they could possibly be, from 0
+ *                              (every agent has the same brain) to 1. Only the brain part of the genome has a largest possible
+ *                              spread, so the body traits aren't part of this. {@code NaN} for samples from saves made before it was recorded.
  */
 public record StatsSample(int tick, int windowTicks, double population, double difficulty, double sizeDifficulty,
                           int birthCount, int deathCount, int predationCount, long totalAgeAtDeath,
