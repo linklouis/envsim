@@ -17,7 +17,6 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
-import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
@@ -29,6 +28,7 @@ import javafx.util.Duration;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Consumer;
@@ -45,13 +45,14 @@ import java.util.function.ToDoubleFunction;
 public class StatsPane extends StackPane {
     private static final double REFRESH_INTERVAL_MILLIS = 500;
     /** Cards share the row's width evenly, but never get narrower than this. A row that can't fit them all wraps. */
-    private static final double MIN_CARD_WIDTH = 150;
+    private static final double MIN_CARD_WIDTH = 180;
     private static final double CARD_GAP = 10;
     private static final String CARD_STYLE = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555; "
             + "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 10 14;";
 
     private static final Color POPULATION_COLOR = Color.web("#88c0d0");
     private static final Color SIZE_COLOR = Color.web("#88c0d0");   // TODO: Should this be something else?
+    /** Yellow and dashed is only for the difficulty values the controller controls, so nothing else uses this color. */
     private static final Color DIFFICULTY_COLOR = Color.web("#ebcb8b");
     private static final Color EARLIEST_GENERATION_COLOR = Color.web("#81a1c1");
     private static final Color AVERAGE_GENERATION_COLOR = Color.web("#a3be8c");
@@ -60,9 +61,9 @@ public class StatsPane extends StackPane {
     private static final Color DEATH_COLOR = Color.web("#bf616a");
     private static final Color PREDATION_COLOR = Color.web("#d08770");
     private static final Color SPECIES_COLOR = Color.web("#b48ead");
-    private static final Color LARGEST_SPECIES_COLOR = Color.web("#ebcb8b");
+    private static final Color LARGEST_SPECIES_COLOR = Color.web("#5e81ac");
     private static final Color GENETIC_SPREAD_COLOR = Color.web("#8fbcbb");
-    private static final Color OLDEST_AGE_COLOR = Color.web("#ebcb8b");
+    private static final Color OLDEST_AGE_COLOR = Color.web("#d08770");
     private static final Color AVERAGE_AGE_COLOR = Color.web("#88c0d0");
     private static final Color AGE_AT_DEATH_COLOR = Color.web("#bf616a");
     private static final Color FOOD_COLOR = Color.web("#8fbf6a");
@@ -92,6 +93,11 @@ public class StatsPane extends StackPane {
     private final TimeSeriesChart genomeSpaceChart;
     private final TimeSeriesChart ageChart;
     private final TimeSeriesChart foodChart;
+    /** Every chart with its name and what its Log button starts as, so the choices can be read again when the screen opens. */
+    private final List<ChartChoices> chartChoices = new ArrayList<>();
+
+    private record ChartChoices(@NotNull String name, @NotNull TimeSeriesChart chart, boolean logarithmicByDefault) {
+    }
 
     private final Timeline refreshTimeline;
     /**
@@ -124,7 +130,7 @@ public class StatsPane extends StackPane {
             valueLabel.setStyle("-fx-font-size: 22px;");
 
             detailLabel.getStyleClass().add("caption-label");
-            detailLabel.setStyle("-fx-font-size: 10px;");
+            detailLabel.setStyle("-fx-font-size: 11px;");
             detailLabel.setWrapText(true);
 
             node = new VBox(4, captionLabel, valueLabel, detailLabel);
@@ -207,9 +213,16 @@ public class StatsPane extends StackPane {
                 + "The spread is how far apart two random agents typically are, brain and body together, measured the same way the "
                 + "species check measures them, in species limits. Above 1x, two random agents are usually different species."));
 
-        FlowPane cardsRow = new FlowPane(CARD_GAP, CARD_GAP);
+        GridPane cardsRow = new GridPane();
+        cardsRow.setHgap(CARD_GAP);
+        cardsRow.setVgap(CARD_GAP);
         cardsRow.getChildren().addAll(populationCard.node(), sizeCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),
                 oldestAgentCard.node(), speciesCard.node(), genomeSpaceCard.node());
+        for (Node card : cardsRow.getChildren()) {
+            // Cards stretch to fill their cell, so the cards on a line are all as tall as the tallest
+            ((Region) card).setMaxWidth(Double.MAX_VALUE);
+            ((Region) card).setMaxHeight(Double.MAX_VALUE);
+        }
         cardsRow.widthProperty().addListener((_, _, rowWidth) -> fitCardsToRow(cardsRow, rowWidth.doubleValue()));
 
         // ---- Charts ----
@@ -219,7 +232,7 @@ public class StatsPane extends StackPane {
         sizeChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Radius", SIZE_COLOR, false),
 //                new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%"),
-                new SeriesStyle("Size Difficulty", LARGEST_SPECIES_COLOR, true, "%")));
+                new SeriesStyle("Size Difficulty", DIFFICULTY_COLOR, true, "%")));
         visionRadiusChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("VisionRadius", SIZE_COLOR, false), // TODO: Different Color?
                 new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
@@ -257,34 +270,28 @@ public class StatsPane extends StackPane {
                 new SeriesStyle("Plants", FOOD_COLOR, false),
                 new SeriesStyle("Population", POPULATION_COLOR, true)));
 
-        List<CollapsibleSection> chartSections = List.of(
-                createChartSection("POPULATION", populationChart),
-                createChartSection("SIZE", sizeChart),
-                createChartSection("VISION RADIUS", visionRadiusChart),
-                createChartSection("FOV", fovChart),
-                createChartSection("FOOD PREFERENCE CONCENTRATION", foodDistributionChart),
-                createChartSection("COMBAT STATS", attackAndDefenseChart),
-                createChartSection("GENERATIONS", generationChart),
-                createChartSection("AGES (TICKS)", ageChart),
-                createChartSection("BIRTHS AND DEATHS (PER 1,000 TICKS)", birthsAndDeathsChart),
-                createChartSection("PREDATIONS (PER 1,000 TICKS)", predationChart),
-                createChartSection("GENETIC DIVERSITY", diversityChart),
-                createChartSection("GENOME SPACE", genomeSpaceChart),
-                createChartSection("FOOD", foodChart));
+        // Related charts share a bigger dropdown. The charts inside it sit two to a row, and a chart that is folded away
+        // gives its room to the one beside it.
+        VBox categories = new VBox(14,
+                createCategory("POPULATION",
+                        createChartSection("POPULATION", populationChart),
+                        createChartSection("BIRTHS AND DEATHS (PER 1,000 TICKS)", birthsAndDeathsChart),
+                        createChartSection("AGES (TICKS)", ageChart),
+                        createChartSection("FOOD", foodChart)),
+                createCategory("TRAITS",
+                        createChartSection("SIZE", sizeChart),
+                        createChartSection("VISION RADIUS", visionRadiusChart),
+                        createChartSection("FOV", fovChart),
+                        createChartSection("FOOD PREFERENCE CONCENTRATION", foodDistributionChart)),
+                createCategory("COMBAT",
+                        createChartSection("COMBAT STATS", attackAndDefenseChart),
+                        createChartSection("PREDATIONS (PER 1,000 TICKS)", predationChart)),
+                createCategory("EVOLUTION",
+                        createChartSection("GENERATIONS", generationChart),
+                        createChartSection("GENETIC DIVERSITY", diversityChart),
+                        createChartSection("GENOME SPACE", genomeSpaceChart)));
 
-        GridPane chartGrid = new GridPane();
-        chartGrid.setHgap(12);
-        chartGrid.setVgap(12);
-        for (int column = 0; column < 2; column++) {
-            ColumnConstraints constraints = new ColumnConstraints();
-            constraints.setPercentWidth(50);
-            chartGrid.getColumnConstraints().add(constraints);
-        }
-        for (int sectionIndex = 0; sectionIndex < chartSections.size(); sectionIndex++) {
-            chartGrid.add(chartSections.get(sectionIndex), sectionIndex % 2, sectionIndex / 2);
-        }
-
-        ScrollPane chartScrollPane = new ScrollPane(chartGrid);
+        ScrollPane chartScrollPane = new ScrollPane(categories);
         chartScrollPane.getStyleClass().add("transparent-scroll-pane");
         chartScrollPane.setFitToWidth(true);
         chartScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
@@ -295,9 +302,9 @@ public class StatsPane extends StackPane {
         dialog.setPadding(new Insets(25));
         dialog.getStyleClass().add("panel");
         dialog.setStyle("-fx-background-color: rgba(25, 25, 25, 0.95);");
-        dialog.prefWidthProperty().bind(gamePane.widthProperty().multiply(0.85));
+        dialog.prefWidthProperty().bind(gamePane.widthProperty().multiply(0.92));
         dialog.prefHeightProperty().bind(gamePane.heightProperty().multiply(0.88));
-        dialog.setMaxWidth(1200);
+        dialog.setMaxWidth(1500);
         dialog.setMaxHeight(850);
         dialog.setAlignment(Pos.TOP_CENTER);
         getChildren().add(dialog);
@@ -328,6 +335,11 @@ public class StatsPane extends StackPane {
     public void open() {
         if (isShowing()) return;
 
+        // The Settings page can have changed or reset what the charts show
+        for (ChartChoices choices : chartChoices) {
+            choices.chart().setLogarithmic(AppSettings.isChartLogarithmic(choices.name(), choices.logarithmicByDefault()));
+            choices.chart().setShowRanges(AppSettings.isChartRangeShown(choices.name()));
+        }
         refreshDisplays();
         gamePane.getChildren().add(this);
         refreshTimeline.play();
@@ -413,18 +425,24 @@ public class StatsPane extends StackPane {
                 extract(samples, StatsSample::averageSize),
 //                extract(samples, sample -> sample.difficulty() * 100.0),
                 extract(samples, sample -> sample.sizeDifficulty() * 100.0));
+        setRanges(sizeChart, 0, samples, StatsSample::sizeRange);
         visionRadiusChart.setData(ticks,
                 extract(samples, StatsSample::averageVisionRadius),
                 extract(samples, sample -> sample.difficulty() * 100.0));
+        setRanges(visionRadiusChart, 0, samples, StatsSample::visionRadiusRange);
         fovChart.setData(ticks,
                 extract(samples, StatsSample::averageFOV),
                 extract(samples, sample -> sample.difficulty() * 100.0));
+        setRanges(fovChart, 0, samples, StatsSample::fovRange);
         foodDistributionChart.setData(ticks,
                 extract(samples, StatsSample::averageFoodPrefConcentration),
                 extract(samples, sample -> sample.difficulty() * 100.0));
+        setRanges(foodDistributionChart, 0, samples, StatsSample::foodPrefConcentrationRange);
         attackAndDefenseChart.setData(ticks,
                 extract(samples, StatsSample::averageAttack),
                 extract(samples, StatsSample::averageDefense));
+        setRanges(attackAndDefenseChart, 0, samples, StatsSample::attackRange);
+        setRanges(attackAndDefenseChart, 1, samples, StatsSample::defenseRange);
         generationChart.setData(ticks,
                 extract(samples, StatsSample::earliestGeneration),
                 extract(samples, StatsSample::averageGeneration),
@@ -447,6 +465,16 @@ public class StatsPane extends StackPane {
         foodChart.setData(ticks, extract(samples, StatsSample::foodCount), population);
     }
 
+    /**
+     * Gives one of {@code chart}'s series the smallest and largest value of something at each sample, for its Range button.
+     */
+    private static void setRanges(@NotNull TimeSeriesChart chart, int seriesIndex, @NotNull List<StatsSample> samples,
+                                  @NotNull java.util.function.Function<StatsSample, StatsSample.ValueRange> rangeGetter) {
+        chart.setRanges(seriesIndex,
+                extract(samples, sample -> rangeGetter.apply(sample).minimum()),
+                extract(samples, sample -> rangeGetter.apply(sample).maximum()));
+    }
+
     private static double @NotNull [] extract(@NotNull List<StatsSample> samples, @NotNull ToDoubleFunction<StatsSample> valueGetter) {
         double[] values = new double[samples.size()];
         for (int sampleIndex = 0; sampleIndex < values.length; sampleIndex++) {
@@ -465,29 +493,59 @@ public class StatsPane extends StackPane {
      */
 
     /**
-     * Sizes the cards so they fill the row's width. As many as fit at {@link #MIN_CARD_WIDTH} or wider go on each line,
-     * and they all get the same width, so a row that has to wrap still lines up.
+     * Lays the cards out in lines of equal columns, with as many on each line as fit at {@link #MIN_CARD_WIDTH} or wider.
+     * Each card's text wraps to the width of its column, and the line is as tall as its tallest card, so no words are cut off.
      */
-    private static void fitCardsToRow(@NotNull FlowPane cardsRow, double rowWidth) {
+    private static void fitCardsToRow(@NotNull GridPane cardsRow, double rowWidth) {
         int cardCount = cardsRow.getChildren().size();
         if (cardCount == 0 || rowWidth <= 0) return;
 
         int cardsPerLine = (int) Math.floor((rowWidth + CARD_GAP) / (MIN_CARD_WIDTH + CARD_GAP));
         cardsPerLine = Math.clamp(cardsPerLine, 1, cardCount);
-        // Rounded down, so rounding can't make the last card on a line spill onto the next one
-        double cardWidth = Math.floor((rowWidth - CARD_GAP * (cardsPerLine - 1)) / cardsPerLine);
-        for (Node card : cardsRow.getChildren()) {
-            Region cardRegion = (Region) card;
-            cardRegion.setMinWidth(cardWidth);
-            cardRegion.setPrefWidth(cardWidth);
-            cardRegion.setMaxWidth(cardWidth);
+        if (cardsRow.getColumnConstraints().size() == cardsPerLine) return;
+
+        cardsRow.getColumnConstraints().clear();
+        for (int column = 0; column < cardsPerLine; column++) {
+            ColumnConstraints constraints = new ColumnConstraints();
+            constraints.setPercentWidth(100.0 / cardsPerLine);
+            cardsRow.getColumnConstraints().add(constraints);
+        }
+        for (int cardIndex = 0; cardIndex < cardCount; cardIndex++) {
+            GridPane.setConstraints(cardsRow.getChildren().get(cardIndex), cardIndex % cardsPerLine, cardIndex / cardsPerLine);
         }
     }
 
-    private static @NotNull CollapsibleSection createChartSection(@NotNull String title, @NotNull TimeSeriesChart chart) {
-        // The section's title doubles as the chart's name in the settings file, so the Log choice is remembered between launches
-        chart.setLogarithmic(AppSettings.isChartLogarithmic(title, chart.isLogarithmic()));
+    /**
+     * A big dropdown holding charts, two to a row. A chart that is folded away shrinks to its header, so the chart
+     * beside it can have the whole row.
+     */
+    private @NotNull CollapsibleSection createCategory(@NotNull String title, @NotNull CollapsibleSection... chartSections) {
+        VBox rows = new VBox(12);
+        for (int sectionIndex = 0; sectionIndex < chartSections.length; sectionIndex += 2) {
+            HBox row = new HBox(12);
+            row.setAlignment(Pos.TOP_LEFT);
+            row.setFillHeight(false);
+            row.getChildren().add(chartSections[sectionIndex]);
+            if (sectionIndex + 1 < chartSections.length) {
+                row.getChildren().add(chartSections[sectionIndex + 1]);
+            }
+            rows.getChildren().add(row);
+        }
+
+        CollapsibleSection category = new CollapsibleSection(title, true, rows);
+        category.makeLarge();
+        category.setMaxWidth(Double.MAX_VALUE);
+        return category;
+    }
+
+    private @NotNull CollapsibleSection createChartSection(@NotNull String title, @NotNull TimeSeriesChart chart) {
+        // The section's title doubles as the chart's name in the settings file, so the Log and Range choices are remembered between launches
+        boolean logarithmicByDefault = chart.isLogarithmic();
+        chart.setLogarithmic(AppSettings.isChartLogarithmic(title, logarithmicByDefault));
         chart.setOnLogarithmicToggled(logarithmic -> AppSettings.setChartLogarithmic(title, logarithmic));
+        chart.setShowRanges(AppSettings.isChartRangeShown(title));
+        chart.setOnRangesToggled(shown -> AppSettings.setChartRangeShown(title, shown));
+        chartChoices.add(new ChartChoices(title, chart, logarithmicByDefault));
 
         CollapsibleSection section = new CollapsibleSection(title, true, chart);
         section.setMaxWidth(Double.MAX_VALUE);
