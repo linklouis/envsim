@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
+import edu.msoe.envsim.utilities.simutils.TerrainEditHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -60,7 +61,7 @@ import java.util.function.Consumer;
  * is left exactly as it was.
  * <p>
  * Two pages: a setup page, where the size and a {@link TerrainPreset} are chosen for a new terrain (or an existing
- * terrain is opened), and the editor itself, with a palette, brushes, a fill tool and a view that can be panned and zoomed.
+ * terrain is opened), and the editor itself, with a palette, brushes, a fill tool, undo and redo, and a view that can be panned and zoomed.
  * Terrains are saved in the {@code environments} folder, which is where the New Game page looks for them.
  * </p>
  */
@@ -83,6 +84,11 @@ public class TerrainEditorPane extends StackPane {
     private static final double MAX_VIEW_SCALE = 40.0;
     private static final double ZOOM_FACTOR_PER_SCROLL = 1.1;
     private static final int NO_TILE = Integer.MIN_VALUE;
+    /**
+     * When an undo or redo changes more than this portion of the terrain, the whole image is redrawn at once,
+     * which is faster than drawing that many tiles one at a time.
+     */
+    private static final double SHARE_OF_TILES_WORTH_REDRAWING_EVERYTHING = 0.125;
 
     private static final int PRESET_THUMBNAIL_WIDTH = 120;
     private static final int PRESET_THUMBNAIL_HEIGHT = 72;
@@ -91,6 +97,10 @@ public class TerrainEditorPane extends StackPane {
     private static final Color TERRAIN_BORDER_COLOR = Color.web("#555555");
     private static final Color BRUSH_OUTLINE_COLOR = Color.WHITE;
     private static final KeyCombination SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
+    private static final KeyCombination UNDO_SHORTCUT = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN);
+    private static final KeyCombination REDO_SHORTCUT = new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN);
+    /** The redo shortcut most other programs on a Mac use, and many on other systems */
+    private static final KeyCombination OTHER_REDO_SHORTCUT = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN);
 
     private static final String CARD_SHAPE = "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 12;";
     private static final String CARD_COLORS_NORMAL = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555;";
@@ -137,8 +147,12 @@ public class TerrainEditorPane extends StackPane {
     private final Label terrainInfoLabel = new Label();
     private final TextField nameField = new TextField();
     private final Label statusLabel = new Label();
+    private final Button undoButton = createButton("Undo  (" + UNDO_SHORTCUT.getDisplayText() + ")", this::undoLastEdit);
+    private final Button redoButton = createButton("Redo  (" + REDO_SHORTCUT.getDisplayText() + ")", this::redoLastUndoneEdit);
 
     private @Nullable TerrainGrid terrainGrid = null;
+    /** Always made together with {@link #terrainGrid}, so it is never {@code null} while the terrain isn't */
+    private @Nullable TerrainEditHistory editHistory = null;
     private @Nullable WritableImage terrainImage = null;
     private @Nullable PixelWriter terrainPixelWriter = null;
     /** The file the terrain was opened from or last saved to. {@code null} for a terrain that has never been saved. */
@@ -189,6 +203,7 @@ public class TerrainEditorPane extends StackPane {
         selectTerrainType(TerrainType.STANDARD);
         selectTool(Tool.SQUARE_BRUSH);
         updateBrushSizeLabel();
+        updateUndoButtons();
         restylePresetCards();
         showPage(setupPage);
 
@@ -236,9 +251,9 @@ public class TerrainEditorPane extends StackPane {
     }
 
     /**
-     * The editor's hotkeys: Ctrl+S saves, the number keys pick the terrain in the order the palette lists them,
-     * the bracket keys make the brush smaller and bigger, and C fits the whole terrain in the view.
-     * The hotkeys other than saving are skipped while typing in a text field.
+     * The editor's hotkeys: Ctrl+S saves, Ctrl+Z undoes, Ctrl+Y or Ctrl+Shift+Z redoes, the number keys pick the terrain
+     * in the order the palette lists them, the bracket keys make the brush smaller and bigger, and C fits the whole
+     * terrain in the view. The hotkeys other than saving are skipped while typing in a text field, so undo there undoes the typing.
      */
     public void onKeyPressed(@NotNull KeyEvent event) {
         if (!editorPage.isVisible()) return;
@@ -249,6 +264,17 @@ public class TerrainEditorPane extends StackPane {
             return;
         }
         if (getScene() != null && getScene().getFocusOwner() instanceof TextInputControl) return;
+
+        if (UNDO_SHORTCUT.match(event)) {
+            undoLastEdit();
+            event.consume();
+            return;
+        }
+        if (REDO_SHORTCUT.match(event) || OTHER_REDO_SHORTCUT.match(event)) {
+            redoLastUndoneEdit();
+            event.consume();
+            return;
+        }
 
         switch (event.getCode()) {
             case DIGIT1 -> selectTerrainWithHotkey(event, 0);
@@ -286,14 +312,16 @@ public class TerrainEditorPane extends StackPane {
 
     private void closeEditor() {
         gamePane.getChildren().remove(this);
-        // A big terrain shouldn't stay in memory while the editor is closed
+        // A big terrain shouldn't stay in memory while the editor is closed, and neither should its undo history
         terrainGrid = null;
+        editHistory = null;
         terrainImage = null;
         terrainPixelWriter = null;
         terrainFile = null;
         unsavedChanges = false;
         painting = false;
         panning = false;
+        updateUndoButtons();
         onClosed.accept(lastSavedFile);
     }
 
@@ -514,8 +542,10 @@ public class TerrainEditorPane extends StackPane {
                 createToolButton("Square", Tool.SQUARE_BRUSH),
                 createToolButton("Round", Tool.ROUND_BRUSH),
                 createToolButton("Fill", Tool.FILL));
+        stretch(undoButton, redoButton);
+        HBox undoRow = new HBox(8, undoButton, redoButton);
         CollapsibleSection toolsSection = new CollapsibleSection("TOOLS", true,
-                toolRow, brushSizeLabel, brushSizeSlider);
+                toolRow, brushSizeLabel, brushSizeSlider, undoRow);
 
         // ---- View section ----
         Button fitViewButton = createButton("Fit View  (C)", () -> {
@@ -671,6 +701,11 @@ public class TerrainEditorPane extends StackPane {
                 + unitSystem.formatLength((double) terrainGrid.getHeight() * Environment.TERRAIN_RESOLUTION_RATIO));
     }
 
+    private void updateUndoButtons() {
+        undoButton.setDisable(editHistory == null || !editHistory.canUndo());
+        redoButton.setDisable(editHistory == null || !editHistory.canRedo());
+    }
+
     /**
      * Switches to the editor page with {@code terrainToEdit} on the canvas.
      *
@@ -679,6 +714,8 @@ public class TerrainEditorPane extends StackPane {
      */
     private void startEditing(@NotNull TerrainGrid terrainToEdit, @Nullable File sourceFile, @NotNull String name) {
         terrainGrid = terrainToEdit;
+        // Every terrain gets its own history, so undo can't reach back into the last one
+        editHistory = new TerrainEditHistory(terrainToEdit);
         terrainFile = sourceFile;
         unsavedChanges = false;
         nameField.setText(name);
@@ -690,6 +727,7 @@ public class TerrainEditorPane extends StackPane {
 
         viewNeedsFitting = true;
         updateTerrainInfoLabel();
+        updateUndoButtons();
         showPage(editorPage);
         redraw();
     }
@@ -720,8 +758,14 @@ public class TerrainEditorPane extends StackPane {
 
             if (event.isPrimaryButtonDown()) {
                 if (selectedTool == Tool.FILL) {
+                    // The whole fill is one edit, so one undo takes it all back
+                    editHistory.beginEdit();
                     fillFrom(tileXAt(event.getX()), tileYAt(event.getY()));
+                    editHistory.finishEdit();
+                    updateUndoButtons();
                 } else {
+                    // The stroke is one edit until the mouse is let go
+                    editHistory.beginEdit();
                     painting = true;
                     lastPaintedTileX = NO_TILE;
                     lastPaintedTileY = NO_TILE;
@@ -749,6 +793,10 @@ public class TerrainEditorPane extends StackPane {
         });
 
         canvas.setOnMouseReleased(_ -> {
+            if (painting && editHistory != null) {
+                editHistory.finishEdit();
+                updateUndoButtons();
+            }
             painting = false;
             panning = false;
         });
@@ -862,9 +910,58 @@ public class TerrainEditorPane extends StackPane {
         unsavedChanges = true;
     }
 
+    /**
+     * Changes one tile, and lets the edit history know what it was first, so it can be undone.
+     * A tile that already has that terrain is left alone, so a brush passing over it doesn't count as a change.
+     */
     private void setTile(int tileX, int tileY, @NotNull TerrainType terrainType) {
+        if (terrainGrid.get(tileX, tileY) == terrainType) return;
+
+        editHistory.recordTileBeforeChange(tileX, tileY);
         terrainGrid.set(tileX, tileY, terrainType);
         terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainType.ordinal()]);
+    }
+
+
+    /*
+     * Undo and redo:
+     */
+
+    private void undoLastEdit() {
+        if (editHistory == null) return;
+        // Undoing in the middle of a stroke ends the stroke, so moving the mouse afterwards doesn't paint the undone part back
+        painting = false;
+        showChangedTiles(editHistory.undo());
+    }
+
+    private void redoLastUndoneEdit() {
+        if (editHistory == null) return;
+        painting = false;
+        showChangedTiles(editHistory.redo());
+    }
+
+    /**
+     * Brings the image up to date with tiles an undo or redo changed.
+     *
+     * @param changedTiles {@code null} if nothing changed
+     */
+    private void showChangedTiles(@Nullable TerrainEditHistory.ChangedTiles changedTiles) {
+        updateUndoButtons();
+        if (changedTiles == null) return;
+
+        long terrainTileCount = (long) terrainGrid.getWidth() * terrainGrid.getHeight();
+        if (changedTiles.tileCount() > terrainTileCount * SHARE_OF_TILES_WORTH_REDRAWING_EVERYTHING) {
+            refreshTerrainImage();
+        } else {
+            int terrainHeight = terrainGrid.getHeight();
+            for (int changeIndex = 0; changeIndex < changedTiles.tileCount(); changeIndex++) {
+                int tileX = changedTiles.tileIndices()[changeIndex] / terrainHeight;
+                int tileY = changedTiles.tileIndices()[changeIndex] % terrainHeight;
+                terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
+            }
+        }
+        unsavedChanges = true;
+        redraw();
     }
 
 
