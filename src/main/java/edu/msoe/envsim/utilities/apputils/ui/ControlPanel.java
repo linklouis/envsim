@@ -66,7 +66,6 @@ public class ControlPanel extends VBox {
     private final Slider simSpeedSlider = new Slider(0, 100, 0);
     private final Label simSpeedLabel = new Label();
     private final Button pauseButton;
-    private final Button unitsButton;
 
     private final Button editToggleButton;
     private final VBox editorTools = new VBox(10);
@@ -117,16 +116,12 @@ public class ControlPanel extends VBox {
         });
         Button statsButton = createButton("Statistics  (S)", onOpenStats);
         Button mainMenuButton = createButton("Main Menu", onOpenMainMenu);
-        unitsButton = createButton("", () -> AppSettings.setUnitSystem(AppSettings.getUnitSystem().next()));
-        stretch(pauseButton, resetCameraButton, statsButton, mainMenuButton, unitsButton);
+        stretch(pauseButton, resetCameraButton, statsButton, mainMenuButton);
 
         HBox pauseAndCameraRow = new HBox(8, pauseButton, resetCameraButton);
-        Label unitsCaption = createCaption("Units");
-        HBox unitsRow = new HBox(8, unitsCaption, unitsButton);
-        unitsRow.setAlignment(Pos.CENTER_LEFT);
 
         CollapsibleSection simulationSection = new CollapsibleSection("SIMULATION", true,
-                simSpeedLabel, simSpeedSlider, pauseAndCameraRow, unitsRow, statsButton, mainMenuButton);
+                simSpeedLabel, simSpeedSlider, pauseAndCameraRow, statsButton, mainMenuButton);
 
         // ---- Terrain section (with the editor) ----
         editToggleButton = createButton("", environment::toggleEditMode);
@@ -197,15 +192,12 @@ public class ControlPanel extends VBox {
         selectTerrain(TerrainType.STANDARD);
         selectBrushTool(BrushTool.SQUARE);
         updateBrushSizeLabel();
-        updateUnitsButton();
         onModeChanged(false);
         updateLibraryToggleButton();
         setOpen(false);
 
-        AppSettings.unitSystemProperty().addListener((_, _, _) -> {
-            updateUnitsButton();
-            updateBrushSizeLabel();
-        });
+        // The brush size is also shown in the chosen units, which can be changed in the settings or the agent inspector
+        AppSettings.unitSystemProperty().addListener((_, _, _) -> updateBrushSizeLabel());
 
         // Keeps the pause button honest when the simulation is paused with the keyboard instead
         Timeline stateRefresher = new Timeline(new KeyFrame(Duration.millis(250), _ -> refreshStateDisplays()));
@@ -344,11 +336,6 @@ public class ControlPanel extends VBox {
         boolean isCurrentlyRealTime = Math.abs(simSpeedSlider.getValue() - realTimeSliderValue) < 1.0;
         simSpeedSlider.setValue(isCurrentlyRealTime ? 100.0 : realTimeSliderValue);
     }
-
-    private void updateUnitsButton() {
-        unitsButton.setText(AppSettings.getUnitSystem().getDisplayName());
-    }
-
 
     /*
      * Terrain editor:
