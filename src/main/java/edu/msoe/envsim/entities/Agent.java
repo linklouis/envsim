@@ -166,6 +166,8 @@ public class Agent extends MobileEntity {
      */
     private static final double BOOLEAN_DECISION_THRESHOLD = 0.32;
     private static final int BITE_COOLDOWN = 20;
+    /** How much of the energy it needs to reproduce an agent has after the player feeds it */
+    private static final double ENERGY_FRACTION_AFTER_FEEDING = 0.9;
 
 
     // SIM PARAMETERS
@@ -293,7 +295,17 @@ public class Agent extends MobileEntity {
     public Agent(double radius, Color color, @NotNull Environment env) {
 //        Vector position = Vector.random(new Vector(env.getSize().x() / 2, 0), env.getSize());
         Vector position = Vector.random(new Vector(0, 0), env.getSize());
-        AgentData agentData = new AgentData(
+        AgentData agentData = createRandomData(position, color, radius);
+
+        this(agentData, env);
+    }
+
+    /**
+     * @return Everything about a brand-new agent with random traits, random food preferences and a random brain,
+     * the way the first agents of a game are made
+     */
+    public static @NotNull AgentData createRandomData(@NotNull Vector position, @NotNull Color color, double radius) {
+        return new AgentData(
                 position,
                 color,
                 calculateCloneThreshold(radius) - 1,
@@ -311,8 +323,6 @@ public class Agent extends MobileEntity {
                 new NeuralNetwork(new int[] {NUM_INPUTS, 16, 4}),
                 0
         );
-
-        this(agentData, env);
     }
 
     public Agent(@NotNull AgentData agentData, @NotNull Environment env) {
@@ -951,7 +961,10 @@ public class Agent extends MobileEntity {
         return angleToCenter <= MOUTH_HALF_ANGLE;
     }
 
-    private static double calculateCloneThreshold(double radius) {
+    /**
+     * @return The amount of energy at which an Agent with this much health will automatically clone
+     */
+    public static double calculateCloneThreshold(double radius) {
         return BASE_CLONE_THRESHOLD * Math.pow(radius, CLONE_THRESHOLD_EXPONENT);
     }
 
@@ -1268,6 +1281,56 @@ public class Agent extends MobileEntity {
 
     public boolean isAlive() {
         return alive;
+    }
+
+    /*
+     * PLAYER ACTIONS
+     * These change the agent on the player's say-so. Like killByPlayer, they must be called by the simulation thread
+     * while it runs (see Environment#callOnSimulationThread).
+     */
+
+    /**
+     * Fills the agent up to {@link #ENERGY_FRACTION_AFTER_FEEDING} of the energy it needs to reproduce, so feeding
+     * it doesn't make it reproduce straight away. An agent that already has more keeps what it has.
+     */
+    public void feedByPlayer() {
+        if (!alive) return;
+        energy = Math.max(energy, calculateCloneThreshold() * ENERGY_FRACTION_AFTER_FEEDING);
+        updateColor();
+    }
+
+    /**
+     * Brings the agent's health back up to its full size.
+     */
+    public void healByPlayer() {
+        if (!alive) return;
+        setRadius(size);
+    }
+
+    /**
+     * Makes the agent reproduce right now, the same way it does on its own: it splits its energy with a mutated child.
+     */
+    public void reproduceByPlayer() {
+        if (!alive) return;
+        reproduce();
+    }
+
+    /**
+     * Picks the agent up and puts it down at {@code position}, standing still. Positions outside the world are moved
+     * to its edge.
+     */
+    public void moveByPlayer(@NotNull Vector position) {
+        if (!alive) return;
+        velocity = Vector.ZERO;
+        speed = 0;
+        setPosition(new Vector(Math.clamp(position.x(), 0, getBounds().x()), Math.clamp(position.y(), 0, getBounds().y())));
+    }
+
+    /**
+     * Takes the agent out of the world because the player has replaced it with an edited copy of itself.
+     */
+    public void removeAfterEditing() {
+        die(CauseOfDeath.REPLACED_BY_EDITED_COPY);
     }
 
     /**

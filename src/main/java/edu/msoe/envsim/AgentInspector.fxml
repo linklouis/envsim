@@ -177,9 +177,39 @@
             <Button text="Save" styleClass="sim-button" focusTraversable="false" onAction="#saveCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
             <Button text="Close" styleClass="sim-button" focusTraversable="false" onAction="#hide" HBox.hgrow="ALWAYS" maxWidth="Infinity"/>
         </HBox>
-        <!-- Only one of these shows at a time: a living agent can be killed, a dead one can lead to its descendants. AgentInspectorPane swaps them -->
-        <Button fx:id="killButton" text="Kill  (K)" styleClass="sim-button" focusTraversable="false" onAction="#killCurrentAgent" maxWidth="Infinity"
-                style="-fx-text-fill: #ff8888;"/>
+
+        <!-- What the player can do to a living agent. AgentInspectorPane hides it once the agent dies -->
+        <VBox fx:id="actionsCard" style="-fx-background-color: rgba(40, 40, 40, 0.6); -fx-background-radius: 6; -fx-border-color: #444; -fx-border-radius: 6;">
+            <HBox fx:id="actionsHeader" alignment="CENTER_LEFT" style="-fx-padding: 8 10; -fx-cursor: hand;">
+                <Label fx:id="actionsArrowLabel" text="▼" styleClass="telemetry-category-label" style="-fx-font-size: 9px;"/>
+                <HBox minWidth="6"/>
+                <Label text="ACTIONS" styleClass="telemetry-category-label"/>
+            </HBox>
+            <VBox fx:id="actionsContent" spacing="6" style="-fx-padding: 0 10 10 10;">
+                <HBox spacing="6">
+                    <Button text="Feed" styleClass="sim-button" focusTraversable="false" onAction="#feedCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button text="Heal" styleClass="sim-button" focusTraversable="false" onAction="#healCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button text="Move" styleClass="sim-button" focusTraversable="false" onAction="#moveCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                </HBox>
+                <HBox spacing="6">
+                    <Button text="Clone" styleClass="sim-button" focusTraversable="false" onAction="#cloneCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button text="Spawn 10" styleClass="sim-button" focusTraversable="false" onAction="#spawnCopiesOfCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button text="Reproduce" styleClass="sim-button" focusTraversable="false" onAction="#reproduceCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                </HBox>
+                <HBox spacing="6">
+                    <Button text="Edit Stats..." styleClass="sim-button" focusTraversable="false" onAction="#editCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button fx:id="highlightSpeciesButton" text="Highlight Species" styleClass="sim-button" focusTraversable="false" onAction="#toggleSpeciesHighlight" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                </HBox>
+                <HBox spacing="6">
+                    <Button fx:id="killButton" text="Kill  (K)" styleClass="sim-button" focusTraversable="false" onAction="#killCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"
+                            style="-fx-font-size: 11px; -fx-text-fill: #ff8888;"/>
+                    <Button text="Kill Species..." styleClass="sim-button" focusTraversable="false" onAction="#killSpeciesOfCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity"
+                            style="-fx-font-size: 11px; -fx-text-fill: #ff8888;"/>
+                </HBox>
+            </VBox>
+        </VBox>
+
+        <!-- Only shown for a dead agent, in place of the actions: it can lead to whatever became of the agent's line -->
         <Button fx:id="descendantButton" text="Go to Most Recent Descendant" styleClass="sim-button" focusTraversable="false" onAction="#goToMostRecentDescendant"
                 maxWidth="Infinity" visible="false" managed="false"/>
     </VBox>

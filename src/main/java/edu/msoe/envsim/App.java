@@ -1,6 +1,8 @@
 package edu.msoe.envsim;
 
 import edu.msoe.envsim.entities.Agent;
+import edu.msoe.envsim.utilities.apputils.AgentInteractions;
+import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -37,6 +39,8 @@ public class App extends Application {
     private static final int INITIAL_FOOD_COUNT = 9000;
     /** Ctrl on Windows and Linux, Cmd on Mac. */
     private static final KeyCombination QUICK_SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
+    /** How many copies the agent inspector's Spawn 10 button makes */
+    private static final int INSPECTOR_SPAWNED_COPY_COUNT = 10;
 
     private Environment environment;
     private boolean debugMode = false;
@@ -56,6 +60,11 @@ public class App extends Application {
     private boolean quitRequested = false;
 
     private ControlPanel controlPanel;
+
+    /** Everything the player can do to agents: feeding, cloning, highlighting a species, selecting an area, and so on */
+    private AgentInteractions agentInteractions;
+
+    private AgentEditorPane agentEditorPane;
 
     private StatsPane statsPane;
 
@@ -86,11 +95,16 @@ public class App extends Application {
 
         // Layer Controls over Canvas using StackPane
         StackPane gamePane = new StackPane();
-        controlPanel = new ControlPanel(stage, gamePane, environment, this::showMainMenu, this::showStats);
+        agentInteractions = new AgentInteractions(environment);
+        agentEditorPane = new AgentEditorPane(gamePane, environment, agentInteractions);
+        controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, agentEditorPane, this::showMainMenu, this::showStats);
+        inspectorPane.setAgentActions(createAgentActions());
+        GroupSelectionPane groupSelectionPane = new GroupSelectionPane(agentInteractions);
+        SpeciesHighlightBanner speciesHighlightBanner = new SpeciesHighlightBanner(agentInteractions);
 
         StackPane.setAlignment(environment, Pos.TOP_LEFT);
         toastLabel = new ToastLabel();
-        gamePane.getChildren().addAll(environment, controlPanel, inspectorPane, toastLabel);
+        gamePane.getChildren().addAll(environment, controlPanel, inspectorPane, groupSelectionPane, speciesHighlightBanner, toastLabel);
         loadingPane = new LoadingPane(gamePane);
 
         // The world is only populated once the player starts a new game. Until then the menu covers everything.
@@ -156,7 +170,7 @@ public class App extends Application {
         stage.show();
 
         setupKeyboardInputs(scene, environment);
-        setupClickAwayClose(scene, controlPanel, inspectorPane);
+        setupClickAwayClose(scene, controlPanel, inspectorPane, agentEditorPane);
 
         // The view was fit to the old window size, so fit it to the new one, unless the camera is following an agent.
         // Run later, so the window has its new size by the time the camera is fit to it.
@@ -208,6 +222,7 @@ public class App extends Application {
 
             gameStarted = true;
             currentSaveFile = null;
+            agentInteractions.reset();
             controlPanel.setOpen(false);
             mainMenuPane.close();
             environment.resetCamera(environment.getWidth());
@@ -277,6 +292,7 @@ public class App extends Application {
                 })
                 .thenAcceptAsync(snapshot -> {
                     environment.loadSnapshot(snapshot);
+                    agentInteractions.reset();
                     gameStarted = true;
                     currentSaveFile = saveFile;
                     controlPanel.setOpen(false);
@@ -314,6 +330,79 @@ public class App extends Application {
         environment.goToAgent(agent);
     }
 
+    /**
+     * What the buttons in the agent inspector's Actions section do.
+     */
+    private @NotNull AgentInspectorPane.AgentActions createAgentActions() {
+        return new AgentInspectorPane.AgentActions() {
+            @Override
+            public void feed(@NotNull Agent agent) {
+                agentInteractions.feed(agent);
+            }
+
+            @Override
+            public void heal(@NotNull Agent agent) {
+                agentInteractions.heal(agent);
+            }
+
+            @Override
+            public void move(@NotNull Agent agent) {
+                agentInteractions.startMoving(agent, null);
+                toastLabel.show("Click where to put the agent down. Right-click or press Esc to cancel.");
+            }
+
+            @Override
+            public void cloneAgent(@NotNull Agent agent) {
+                agentInteractions.spawnCopies(agent, 1);
+            }
+
+            @Override
+            public void spawnCopies(@NotNull Agent agent) {
+                agentInteractions.spawnCopies(agent, INSPECTOR_SPAWNED_COPY_COUNT)
+                        .thenAccept(copies -> toastLabel.show("Spawned " + copies.size() + " copies"));
+            }
+
+            @Override
+            public void reproduce(@NotNull Agent agent) {
+                agentInteractions.reproduce(agent);
+            }
+
+            @Override
+            public void edit(@NotNull Agent agent) {
+                agentEditorPane.openForAgent(agent);
+            }
+
+            @Override
+            public void toggleSpeciesHighlight(@NotNull Agent agent) {
+                agentInteractions.toggleSpeciesHighlight(agent);
+            }
+
+            @Override
+            public boolean isHighlightingSpeciesOf(@NotNull Agent agent) {
+                return agentInteractions.isHighlightingSpeciesOf(agent);
+            }
+
+            @Override
+            public void killSpecies(@NotNull Agent agent) {
+                killSpeciesAfterAsking(agent);
+            }
+        };
+    }
+
+    /**
+     * Counts the agent's species, asks the player whether to kill all of them, and does it if they say so.
+     */
+    private void killSpeciesAfterAsking(@NotNull Agent agent) {
+        agentInteractions.countSpecies(agent).thenAccept(memberCount -> {
+            boolean confirmed = Popups.confirm("Kill Species",
+                    "Kill all " + UnitSystem.formatWholeNumber(memberCount) + " agents of this species?",
+                    "Every living agent of the same species as this one dies, this one included. This can't be undone.");
+            if (!confirmed) return;
+            agentInteractions.killSpecies(agent)
+                    .thenAccept(killedCount -> toastLabel.show("Killed " + UnitSystem.formatWholeNumber(killedCount) + " agents"));
+        });
+    }
+
     private void quit() {
         if (quitRequested) return;
         quitRequested = true;
@@ -345,14 +434,17 @@ public class App extends Application {
      * In edit mode the panel stays open, since clicking the canvas there paints terrain and the editor
      * controls need to stay reachable.
      */
-    private void setupClickAwayClose(@NotNull Scene scene, @NotNull Node menuLayer, @NotNull Node inspectorPane) {
+    private void setupClickAwayClose(@NotNull Scene scene, @NotNull Node menuLayer, @NotNull Node inspectorPane,
+                                     @NotNull Node agentEditor) {
         scene.addEventFilter(MouseEvent.MOUSE_PRESSED, event -> {
             if (!controlPanel.isOpen() || controlPanel.isEditing()) return;
 
             Object target = event.getTarget();
+            // The agent editor is opened from the agent library, which should still be there when it is closed
             if (target instanceof Node node
                     && !isWithin(node, menuLayer)
-                    && !isWithin(node, inspectorPane)) {
+                    && !isWithin(node, inspectorPane)
+                    && !isWithin(node, agentEditor)) {
                 controlPanel.setOpen(false);
             }
         });
@@ -369,6 +461,22 @@ public class App extends Application {
         scene.addEventFilter(javafx.scene.input.KeyEvent.KEY_PRESSED, event -> {
             // Nothing can be used while a world is being created
             if (loadingPane.isShowing()) {
+                event.consume();
+                return;
+            }
+
+            // The agent editor covers the world and has boxes to type in, so only Escape (which closes it) does anything while it is open
+            if (agentEditorPane.isShowing()) {
+                if (event.getCode() == KeyCode.ESCAPE) {
+                    agentEditorPane.close();
+                    event.consume();
+                }
+                return;
+            }
+
+            // Escape stops picking where to move an agent, before it does anything else
+            if (event.getCode() == KeyCode.ESCAPE && agentInteractions.isMovingAnAgent()) {
+                agentInteractions.cancelMoving();
                 event.consume();
                 return;
             }
@@ -461,6 +569,9 @@ public class App extends Application {
                     if (selectedAgent != null && selectedAgent.isAlive()) {
                         environment.killAgent(selectedAgent);
                         event.consume();
+                    } else if (agentInteractions.hasGroupSelection()) {
+                        agentInteractions.killGroupSelection();
+                        event.consume();
                     }
                 }
                 case KeyCode.DIGIT1 -> selectTerrainWithHotkey(event, 0);
@@ -518,6 +629,8 @@ public class App extends Application {
                 },
                 agent -> {
                     if (agent != null) {
+                        // A single agent's inspector takes the place of the group's panel
+                        if (agentInteractions != null && agentInteractions.hasGroupSelection()) agentInteractions.clearGroupSelection();
                         inspectorPane.showAgent(agent, environment.isFollowingSelected());
                     } else {
                         inspectorPane.hide(); // Clicked empty space

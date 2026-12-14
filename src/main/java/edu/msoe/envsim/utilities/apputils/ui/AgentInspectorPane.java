@@ -22,13 +22,45 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.Optional;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 
 public class AgentInspectorPane extends VBox {
     private static final int MAX_AGENT_NAME_LENGTH = 80;
+    private static final File AGENT_DIRECTORY = new File("agents");
+
+    /**
+     * What the buttons in the Actions section do. The inspector only shows the buttons, and the game decides what they do.
+     */
+    public interface AgentActions {
+        void feed(@NotNull Agent agent);
+
+        void heal(@NotNull Agent agent);
+
+        /** Lets the player pick where to put the agent down */
+        void move(@NotNull Agent agent);
+
+        void cloneAgent(@NotNull Agent agent);
+
+        void spawnCopies(@NotNull Agent agent);
+
+        void reproduce(@NotNull Agent agent);
+
+        /** Opens the agent's stats to be changed */
+        void edit(@NotNull Agent agent);
+
+        void toggleSpeciesHighlight(@NotNull Agent agent);
+
+        /** @return Whether the species highlighted is the one picked through {@code agent}, so its button turns the highlight off */
+        boolean isHighlightingSpeciesOf(@NotNull Agent agent);
+
+        /** Asks first, since it can kill a lot of agents */
+        void killSpecies(@NotNull Agent agent);
+    }
 
     @FXML private Label generationHeaderLabel, deadBannerLabel;
-    @FXML private Button unitsButton, followButton, killButton, descendantButton;
+    @FXML private Button unitsButton, followButton, killButton, descendantButton, highlightSpeciesButton;
     @FXML private Label energyLabel, healthLabel, massLabel, terrainLabel, ageLabel, biteCooldownLabel;
     @FXML private Label actionLabel, jitterLabel, speedLabel, turnRateLabel, effortLabel, accelerationLabel;
     @FXML private Label maxSpeedLabel, turnSpeedLabel, visionLabel, regenLabel, swimSkillLabel;
@@ -41,15 +73,18 @@ public class AgentInspectorPane extends VBox {
     private final Label[] foodLabels = new Label[Food.getFoodTypeCount()];
 
     // Collapsible sections
-    @FXML private HBox vitalsHeader, dynamicsHeader, attributesHeader, foodHeader;
-    @FXML private VBox vitalsContent, dynamicsContent, attributesContent, foodContent;
-    @FXML private Label vitalsArrowLabel, dynamicsArrowLabel, attributesArrowLabel, foodArrowLabel;
+    @FXML private HBox vitalsHeader, dynamicsHeader, attributesHeader, foodHeader, actionsHeader;
+    @FXML private VBox vitalsContent, dynamicsContent, attributesContent, foodContent, actionsContent;
+    @FXML private Label vitalsArrowLabel, dynamicsArrowLabel, attributesArrowLabel, foodArrowLabel, actionsArrowLabel;
+    @FXML private VBox actionsCard;
 
     private final Runnable onCloseCallback;
     private final Consumer<Agent> onGoToAgentCallback;
     private final Runnable onStopFollowingCallback;
     private final Consumer<Agent> onKillCallback;
     private final Consumer<Agent> onGoToDescendantCallback;
+    /** {@code null} until the game hands them over with {@link #setAgentActions}, which leaves the action buttons doing nothing */
+    private @Nullable AgentActions agentActions = null;
     private Agent currentAgent;
     /** Whether the camera is following the inspected agent, as of the last time {@link #showAgent} was called. */
     private boolean following = false;
@@ -101,6 +136,11 @@ public class AgentInspectorPane extends VBox {
         makeCollapsible(dynamicsHeader, dynamicsContent, dynamicsArrowLabel);
         makeCollapsible(attributesHeader, attributesContent, attributesArrowLabel);
         makeCollapsible(foodHeader, foodContent, foodArrowLabel);
+        makeCollapsible(actionsHeader, actionsContent, actionsArrowLabel);
+    }
+
+    public void setAgentActions(@Nullable AgentActions agentActions) {
+        this.agentActions = agentActions;
     }
 
     private void makeCollapsible(@NotNull HBox header, VBox content, Label arrowLabel) {
@@ -165,6 +205,59 @@ public class AgentInspectorPane extends VBox {
         if (onKillCallback != null) onKillCallback.accept(currentAgent);
     }
 
+    /**
+     * Passes the inspected agent to one of the {@link AgentActions}, as long as it is still alive.
+     */
+    private void actOnCurrentAgent(@NotNull BiConsumer<AgentActions, Agent> action) {
+        if (agentActions == null || currentAgent == null || !currentAgent.isAlive()) return;
+        action.accept(agentActions, currentAgent);
+    }
+
+    @FXML
+    private void feedCurrentAgent() {
+        actOnCurrentAgent(AgentActions::feed);
+    }
+
+    @FXML
+    private void healCurrentAgent() {
+        actOnCurrentAgent(AgentActions::heal);
+    }
+
+    @FXML
+    private void moveCurrentAgent() {
+        actOnCurrentAgent(AgentActions::move);
+    }
+
+    @FXML
+    private void cloneCurrentAgent() {
+        actOnCurrentAgent(AgentActions::cloneAgent);
+    }
+
+    @FXML
+    private void spawnCopiesOfCurrentAgent() {
+        actOnCurrentAgent(AgentActions::spawnCopies);
+    }
+
+    @FXML
+    private void reproduceCurrentAgent() {
+        actOnCurrentAgent(AgentActions::reproduce);
+    }
+
+    @FXML
+    private void editCurrentAgent() {
+        actOnCurrentAgent(AgentActions::edit);
+    }
+
+    @FXML
+    private void toggleSpeciesHighlight() {
+        actOnCurrentAgent(AgentActions::toggleSpeciesHighlight);
+    }
+
+    @FXML
+    private void killSpeciesOfCurrentAgent() {
+        actOnCurrentAgent(AgentActions::killSpecies);
+    }
+
     @FXML
     private void goToMostRecentDescendant() {
         if (currentAgent == null) return;
@@ -193,15 +286,18 @@ public class AgentInspectorPane extends VBox {
             deadBannerLabel.setText(causeOfDeath != null ? "This agent " + causeOfDeath.getDescription() : "This agent has died");
         }
 
-        // A living agent can be killed, and a dead one can lead to whatever became of its line
-        killButton.setVisible(!agentIsDead);
-        killButton.setManaged(!agentIsDead);
+        // A living agent can be acted on, and a dead one can lead to whatever became of its line
+        actionsCard.setVisible(!agentIsDead);
+        actionsCard.setManaged(!agentIsDead);
         descendantButton.setVisible(agentIsDead);
         descendantButton.setManaged(agentIsDead);
         if (agentIsDead) {
             boolean hasLivingDescendant = agent.findMostRecentLivingDescendant() != null;
             descendantButton.setDisable(!hasLivingDescendant);
             descendantButton.setText(hasLivingDescendant ? "Go to Most Recent Descendant" : "No Living Descendants");
+        } else {
+            boolean speciesIsHighlighted = agentActions != null && agentActions.isHighlightingSpeciesOf(agent);
+            highlightSpeciesButton.setText(speciesIsHighlighted ? "Stop Highlighting" : "Highlight Species");
         }
 
         // Vitals
@@ -258,24 +354,34 @@ public class AgentInspectorPane extends VBox {
     private void saveCurrentAgent() {
         if (currentAgent == null) return;
 
-        File dir = new File("agents");
-        if (!dir.exists()) dir.mkdirs();
-
         // Taken now, since the inspector can let go of the agent while the dialogs are open
         AgentData agentData = currentAgent.getAgentData();
-        String suggestedName = "agent_gen" + agentData.generation();
-        Popups.askForText("Save Agent", "Save Agent to Library", "Enter agent name:", suggestedName).ifPresent(name -> {
-            String agentName = sanitizeAgentName(name);
-            if (!agentName.isEmpty()) {
-                File targetFile = new File(dir, agentName + ".agent");
-                if (targetFile.exists() && !confirmOverwrite(agentName)) return;
-                try {
-                    agentData.saveToFile(targetFile);
-                } catch (Exception e) {
-                    Popups.showError("Save Failed", "Could not save agent", e.getMessage());
-                }
-            }
-        });
+        saveToLibrary(agentData, "agent_gen" + agentData.generation());
+    }
+
+    /**
+     * Asks the player for a name, then saves the agent to the agent library under it.
+     *
+     * @return Whether the agent was saved
+     */
+    public static boolean saveToLibrary(@NotNull AgentData agentData, @NotNull String suggestedName) {
+        if (!AGENT_DIRECTORY.exists()) AGENT_DIRECTORY.mkdirs();
+
+        Optional<String> chosenName = Popups.askForText("Save Agent", "Save Agent to Library", "Enter agent name:", suggestedName);
+        if (chosenName.isEmpty()) return false;
+
+        String agentName = sanitizeAgentName(chosenName.get());
+        if (agentName.isEmpty()) return false;
+
+        File targetFile = new File(AGENT_DIRECTORY, agentName + ".agent");
+        if (targetFile.exists() && !confirmOverwrite(agentName)) return false;
+        try {
+            agentData.saveToFile(targetFile);
+            return true;
+        } catch (Exception e) {
+            Popups.showError("Save Failed", "Could not save agent", e.getMessage());
+            return false;
+        }
     }
 
     /**
@@ -289,7 +395,7 @@ public class AgentInspectorPane extends VBox {
         return name.replaceAll("[. ]+$", "");
     }
 
-    private boolean confirmOverwrite(@NotNull String agentName) {
+    private static boolean confirmOverwrite(@NotNull String agentName) {
         return Popups.confirm("Overwrite Agent", "Agent Already Exists",
                 "A saved agent named '" + agentName + "' already exists. Do you want to overwrite it?");
     }

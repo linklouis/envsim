@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.utilities.other.Vector;
+import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.AgentData;
@@ -44,12 +45,18 @@ import java.util.concurrent.CompletableFuture;
  * Clicking a card shows that agent's attributes and food preferences before anything is spawned.
  * Cards can also be dragged straight onto the world to spawn the agent exactly where it is dropped.
  * </p>
+ * <p>
+ * New agents can be made from scratch with the {@link AgentEditorPane agent editor}, through the New Agent button.
+ * </p>
  */
 public class AgentSpawnerPane extends VBox {
     public static final double PANEL_WIDTH = 400;
 
     private static final File AGENT_DIRECTORY = new File("agents");
     private static final String AGENT_EXTENSION = ".agent";
+
+    /** How many agents the Spawn 10 buttons spawn */
+    private static final int SPAWN_GROUP_SIZE = 10;
 
     private static final int THUMBNAIL_WIDTH = 80;
     private static final int THUMBNAIL_HEIGHT = 48;
@@ -79,6 +86,7 @@ public class AgentSpawnerPane extends VBox {
     }
 
     private final Environment environment;
+    private final AgentInteractions agentInteractions;
     private final List<SavedAgent> savedAgents = new ArrayList<>();
     /** Goes up with every refresh, so one that finishes after a newer one has started can tell, and is dropped. */
     private int latestRefreshNumber = 0;
@@ -91,11 +99,18 @@ public class AgentSpawnerPane extends VBox {
     private final FoodRadarChart foodRadarChart = new FoodRadarChart(200, 130);
     private final Button spawnInViewButton;
     private final Button spawnRandomlyButton;
+    private final Button spawnGroupInViewButton;
+    private final Button spawnGroupRandomlyButton;
 
     private @Nullable File selectedFile = null;
 
-    public AgentSpawnerPane(@NotNull Environment environment) {
+    /**
+     * @param agentEditorPane Where new agents are made, when the New Agent button is pressed
+     */
+    public AgentSpawnerPane(@NotNull Environment environment, @NotNull AgentInteractions agentInteractions,
+                            @NotNull AgentEditorPane agentEditorPane) {
         this.environment = environment;
+        this.agentInteractions = agentInteractions;
 
         getStyleClass().add("panel");
         setSpacing(10);
@@ -110,7 +125,8 @@ public class AgentSpawnerPane extends VBox {
         countLabel.getStyleClass().add("telemetry-category-label");
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox headerRow = new HBox(10, titleLabel, spacer, countLabel);
+        Button newAgentButton = createButton("New Agent...", () -> agentEditorPane.openForNewAgent(this::refresh));
+        HBox headerRow = new HBox(10, titleLabel, spacer, countLabel, newAgentButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         Label hintLabel = new Label("Click an agent for details. Drag one onto the world to spawn it there.");
@@ -143,14 +159,19 @@ public class AgentSpawnerPane extends VBox {
         deleteButton.getStyleClass().remove("sim-button");
         deleteButton.getStyleClass().add("danger-button");
 
+        spawnGroupInViewButton = createButton("Spawn " + SPAWN_GROUP_SIZE + " in View", this::spawnGroupInView);
+        spawnGroupRandomlyButton = createButton("Spawn " + SPAWN_GROUP_SIZE + " Randomly", this::spawnGroupRandomly);
+
         HBox buttonRow = new HBox(8, spawnInViewButton, spawnRandomlyButton, deleteButton);
         buttonRow.setAlignment(Pos.CENTER);
-        for (Button button : new Button[]{spawnInViewButton, spawnRandomlyButton, deleteButton}) {
+        HBox groupButtonRow = new HBox(8, spawnGroupInViewButton, spawnGroupRandomlyButton);
+        groupButtonRow.setAlignment(Pos.CENTER);
+        for (Button button : new Button[]{spawnInViewButton, spawnRandomlyButton, deleteButton, spawnGroupInViewButton, spawnGroupRandomlyButton}) {
             HBox.setHgrow(button, Priority.ALWAYS);
             button.setMaxWidth(Double.MAX_VALUE);
         }
 
-        detailsBox.getChildren().addAll(detailsHeaderRow, statsGrid, foodRadarChart, buttonRow);
+        detailsBox.getChildren().addAll(detailsHeaderRow, statsGrid, foodRadarChart, buttonRow, groupButtonRow);
         detailsBox.setAlignment(Pos.TOP_CENTER);
         detailsBox.setStyle("-fx-background-color: rgba(40, 40, 40, 0.6); -fx-background-radius: 6; -fx-border-color: #444; -fx-border-radius: 6; -fx-padding: 10;");
         detailsBox.setFillWidth(true);
@@ -397,6 +418,8 @@ public class AgentSpawnerPane extends VBox {
         boolean spawnable = (data != null);
         spawnInViewButton.setDisable(!spawnable);
         spawnRandomlyButton.setDisable(!spawnable);
+        spawnGroupInViewButton.setDisable(!spawnable);
+        spawnGroupRandomlyButton.setDisable(!spawnable);
 
         statsGrid.getChildren().clear();
         if (data == null) {
@@ -464,6 +487,38 @@ public class AgentSpawnerPane extends VBox {
                 showError("Spawn Failed", "Could not spawn '" + selected.name() + "'.", MainMenuPane.describeError(error));
             } else {
                 environment.goToAgent(spawnedAgent);
+            }
+        });
+    }
+
+    /**
+     * Spawns {@link #SPAWN_GROUP_SIZE} of the selected agent around the middle of the view, and goes to one of them.
+     */
+    private void spawnGroupInView() {
+        SavedAgent selected = findSelected();
+        if (selected == null || selected.data() == null) return;
+
+        agentInteractions.spawnCopies(selected.data(), environment.getViewCenterWorldPosition(), SPAWN_GROUP_SIZE)
+                .whenComplete((spawnedAgents, error) -> {
+                    if (error != null) {
+                        showError("Spawn Failed", "Could not spawn '" + selected.name() + "'.", MainMenuPane.describeError(error));
+                    } else if (!spawnedAgents.isEmpty()) {
+                        environment.selectAgent(spawnedAgents.getFirst());
+                        environment.goToAgent(spawnedAgents.getFirst());
+                    }
+                });
+    }
+
+    /**
+     * Spawns {@link #SPAWN_GROUP_SIZE} of the selected agent all over the world. The camera stays where it is.
+     */
+    private void spawnGroupRandomly() {
+        SavedAgent selected = findSelected();
+        if (selected == null || selected.data() == null) return;
+
+        agentInteractions.spawnCopiesAtRandomPlaces(selected.data(), SPAWN_GROUP_SIZE).whenComplete((_, error) -> {
+            if (error != null) {
+                showError("Spawn Failed", "Could not spawn '" + selected.name() + "'.", MainMenuPane.describeError(error));
             }
         });
     }

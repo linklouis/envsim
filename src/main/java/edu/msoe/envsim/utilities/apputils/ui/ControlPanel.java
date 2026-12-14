@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.Environment.BrushTool;
+import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -84,10 +85,13 @@ public class ControlPanel extends VBox {
      * @param stage          The window, used to size the panels and to anchor file dialogs
      * @param gamePane       The pane this panel sits in, which the environment manager dialog is added to
      * @param environment    The environment these controls drive
+     * @param agentInteractions What the agent library uses to spawn several agents at once
+     * @param agentEditorPane Where the agent library makes new agents
      * @param onOpenMainMenu Called when the Main Menu button is pressed
      * @param onOpenStats    Called when the Statistics button is pressed
      */
     public ControlPanel(@NotNull Stage stage, @NotNull StackPane gamePane, @NotNull Environment environment,
+                        @NotNull AgentInteractions agentInteractions, @NotNull AgentEditorPane agentEditorPane,
                         @NotNull Runnable onOpenMainMenu, @NotNull Runnable onOpenStats) {
         super(8);
         this.stage = stage;
@@ -153,7 +157,7 @@ public class ControlPanel extends VBox {
                 editToggleButton, editorTools, createCaption("Terrain files"), terrainFilesRow);
 
         // ---- Agents section ----
-        libraryPanel = new AgentSpawnerPane(environment);
+        libraryPanel = new AgentSpawnerPane(environment, agentInteractions, agentEditorPane);
         libraryToggleButton = createButton("", () -> setLibraryOpen(!isLibraryOpen()));
         stretch(libraryToggleButton);
         CollapsibleSection agentsSection = new CollapsibleSection("AGENTS", true, libraryToggleButton);
