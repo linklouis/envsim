@@ -899,9 +899,14 @@ public class Agent extends MobileEntity {
 
     @Override
     public void setRadius(double radius) {
+        double oldRadius = getRadius();
         super.setRadius(radius);
         // Outside of a fight, the only way to lose all of its health is to eat poison
         if (getRadius() <= 0) die(CauseOfDeath.POISONED); // TODO: Could this cause issues with parallel stuff?
+
+        // The clone threshold shrinks with the agent, so losing health (being bitten or poisoned) could leave it with
+        // more energy than its new threshold and make it clone straight away. What no longer fits is lost instead.
+        if (getRadius() < oldRadius) energy = Math.min(energy, calculateCloneThreshold());
     }
 
     private Vector getBounds() {
