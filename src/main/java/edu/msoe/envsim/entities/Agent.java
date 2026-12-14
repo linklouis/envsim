@@ -367,14 +367,14 @@ public class Agent extends MobileEntity {
         visionRadiusSquared = visionRadius * visionRadius;
         healthRegenSpeed = agentData.healthRegenSpeed();
         swimSkill = agentData.swimSkill();
-        bodyElongation = (MAX_BODY_ELONGATION - MIN_BODY_ELONGATION) * Math.pow(swimSkill, 2) + MIN_BODY_ELONGATION;
+        bodyElongation = calculateBodyElongation(swimSkill);
         attack = agentData.attack();
         defense = agentData.defense();
         fieldOfView = agentData.fieldOfView();
         foodPreference = agentData.foodPreference();
         brain =  agentData.brain();
 
-        perTickFoodPreferenceCost = Math.pow(foodPreference.getTotalPreferenceAmount(), PASSIVE_FOOD_PREFERENCE_EXPONENT) * PASSIVE_FOOD_PREFERENCE_COST;
+        perTickFoodPreferenceCost = calculateFoodPreferenceCost(foodPreference);
 
         generation = agentData.generation();
         freezes = List.copyOf(agentData.freezes());
@@ -574,7 +574,7 @@ public class Agent extends MobileEntity {
         double bodyVolume = (4.0 / 3.0) * Math.PI * Math.pow(getRadius(), 3);
         mass = bodyVolume * WATER_DENSITY;
 
-        double terrainThrustModifier = Math.pow(1.0 - Math.abs(cachedTerrain.getSwimSkillRequired() - swimSkill), 3);   // TODO: Make the exponent a hyperparameter
+        double terrainThrustModifier = calculateTerrainThrustModifier(cachedTerrain, swimSkill);
         double thrustAcceleration = thrustEffort * Math.pow(getRadius(), 2) * terrainThrustModifier / mass;
         acceleration = Math.abs(thrustAcceleration);
 
@@ -931,12 +931,75 @@ public class Agent extends MobileEntity {
     }
 
     private double getPassiveEnergyCost() {
+        return calculatePassiveEnergyCost(getRadius(), turnSpeed, visionRadius, defense, perTickFoodPreferenceCost);
+    }
+
+    private static double calculatePassiveEnergyCost(double radius, double turnSpeed, double visionRadius, double defense,
+                                                     double perTickFoodPreferenceCost) {
         return PASSIVE_LIFE_COST
-                + turnSpeed * getRadius() * PASSIVE_TURN_SPEED_COST
+                + turnSpeed * radius * PASSIVE_TURN_SPEED_COST
                 + visionRadius * PASSIVE_VISION_QUALITY_COST
-                + Math.pow(getRadius(), PASSIVE_SIZE_EXPONENT) * PASSIVE_SIZE_COST * sizeDifficultyFactor
+                + Math.pow(radius, PASSIVE_SIZE_EXPONENT) * PASSIVE_SIZE_COST * sizeDifficultyFactor
                 + defense * PASSIVE_DEFENSE_COST
                 + perTickFoodPreferenceCost;// / Math.pow(globalEnergyLossFactor / FINAL_GLOBAL_ENERGY_LOSS_FACTOR, 0.5);
+    }
+
+    private static double calculateFoodPreferenceCost(@NotNull Food.FoodPreference foodPreference) {
+        return Math.pow(foodPreference.getTotalPreferenceAmount(), PASSIVE_FOOD_PREFERENCE_EXPONENT) * PASSIVE_FOOD_PREFERENCE_COST;
+    }
+
+    /**
+     * @return How much of its thrust an agent with {@code swimSkill} keeps on {@code terrainType}. A perfect match keeps all of it.
+     */
+    public static double calculateTerrainThrustModifier(@NotNull TerrainType terrainType, double swimSkill) {
+        return Math.pow(1.0 - Math.abs(terrainType.getSwimSkillRequired() - swimSkill), 3);   // TODO: Make the exponent a hyperparameter
+    }
+
+    /**
+     * @return How long an agent's body is for its width. Better swimmers are more streamlined.
+     */
+    public static double calculateBodyElongation(double swimSkill) {
+        return (MAX_BODY_ELONGATION - MIN_BODY_ELONGATION) * Math.pow(swimSkill, 2) + MIN_BODY_ELONGATION;
+    }
+
+
+    /*
+     * What an agent's traits work out to, without making the agent. The Lab uses these to explain its numbers.
+     */
+
+    /**
+     * @return The fastest an agent with these traits and full health can go in a straight line on {@code terrainType},
+     * in pixels per tick. This is where the thrust it adds each tick in {@link #move} is matched by the drag it loses,
+     * so it has to be kept in step with {@link #move}.
+     */
+    public static double calculateTopSpeed(@NotNull AgentData agentData, @NotNull TerrainType terrainType) {
+        double radius = agentData.size();
+        double mass = (4.0 / 3.0) * Math.PI * Math.pow(radius, 3) * WATER_DENSITY;
+        double thrustAcceleration = agentData.maxAcceleration() * Math.pow(radius, 2)
+                * calculateTerrainThrustModifier(terrainType, agentData.swimSkill()) / mass;
+        if (thrustAcceleration <= 0) return 0;
+
+        double frontalArea = Math.PI * Math.pow(radius, 2);
+        double forwardDragPerSpeed = 0.5 * terrainType.getFluidDensity()
+                * calculateForwardDragCoefficient(calculateBodyElongation(agentData.swimSkill())) * frontalArea / mass
+                + terrainType.getWalkingResistance();
+        if (forwardDragPerSpeed <= 0) return Double.POSITIVE_INFINITY;
+
+        // Each tick the speed v becomes (v + a) / (1 + k(v + a)), which stops changing where k v^2 + k a v - a = 0
+        double dragTimesThrust = forwardDragPerSpeed * thrustAcceleration;
+        return (-dragTimesThrust + Math.sqrt(dragTimesThrust * dragTimesThrust + 4 * dragTimesThrust)) / (2 * forwardDragPerSpeed);
+    }
+
+    /**
+     * @param thrustShare How hard the agent is pushing, from 0 (standing still) to 1 (its max acceleration)
+     * @return How much energy an agent with these traits and full health uses each tick once the game is at its full
+     * difficulty, not counting turning, attacking or healing
+     */
+    public static double estimateEnergyUsePerTick(@NotNull AgentData agentData, double thrustShare) {
+        double passiveCost = calculatePassiveEnergyCost(agentData.size(), agentData.turnSpeed(), agentData.visionRadius(),
+                agentData.defense(), calculateFoodPreferenceCost(agentData.foodPreference()));
+        double movingCost = SPEED_COST * Math.pow(thrustShare * agentData.maxAcceleration(), EFFORT_COST_EXPONENT);
+        return (passiveCost + movingCost) * FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
     }
 
     @Contract(" -> new")

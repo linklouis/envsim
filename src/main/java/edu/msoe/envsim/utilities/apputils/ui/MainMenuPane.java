@@ -57,10 +57,10 @@ import java.util.regex.Pattern;
  * The main menu. It is an overlay that gets added on top of the game pane (like {@link EnvironmentManagerDialog}),
  * so the single {@link Environment} and its simulation thread keep living underneath it.
  * <p>
- * Pages: home (Resume / New Game / Save Game / Load Game / Terrain Editor / Terrain Types / Food Types / Settings / Quit), New Game
- * (pick the starting terrain, or delete one), Terrain Types (see {@link TerrainTypesContent}), Food Types (see
- * {@link FoodTypesContent}), Settings,
- * Save Game (name a save or overwrite one), and Load Game (pick a save).
+ * Pages: home (Resume / New Game / Save Game / Load Game / Go to Lab / Settings / Quit), New Game
+ * (pick the starting terrain, or delete one), Settings,
+ * Save Game (name a save or overwrite one), and Load Game (pick a save). Agents, foods, terrain types and terrains are
+ * made in the Lab (see {@link LabPane}).
  * </p>
  */
 public class MainMenuPane extends StackPane {
@@ -76,6 +76,9 @@ public class MainMenuPane extends StackPane {
          * New Terrain page if that is {@code null}.
          */
         void openTerrainEditor(@Nullable File terrainFile);
+
+        /** Opens the Lab on top of the menu. */
+        void openLab();
 
         /**
          * Writes the current game to {@code saveFile}. The returned future completes when the file is written,
@@ -98,8 +101,8 @@ public class MainMenuPane extends StackPane {
         void quit();
     }
 
-    private static final File TERRAIN_DIRECTORY = new File("environments");
-    private static final String TERRAIN_EXTENSION = ".terrain";
+    static final File TERRAIN_DIRECTORY = new File("environments");
+    static final String TERRAIN_EXTENSION = ".terrain";
     /** The terrain that becomes the default when the default terrain is deleted. It is built in, so it is always there. */
     private static final String FALLBACK_DEFAULT_TERRAIN_NAME = "Standard";
     private static final File SAVE_DIRECTORY = new File("saves");
@@ -161,10 +164,6 @@ public class MainMenuPane extends StackPane {
     private final VBox loadPage;
     private final VBox settingsPage;
     private final SettingsContent settingsContent = new SettingsContent();
-    private final VBox foodTypesPage;
-    private final FoodTypesContent foodTypesContent = new FoodTypesContent();
-    private final VBox terrainTypesPage;
-    private final TerrainTypesContent terrainTypesContent = new TerrainTypesContent();
 
     private final Button resumeButton;
     private final Button saveGameButton;
@@ -223,15 +222,13 @@ public class MainMenuPane extends StackPane {
         Button newGameButton = createMenuButton("New Game", this::showNewGamePage);
         saveGameButton = createMenuButton("Save Game", this::showSavePage);
         Button loadGameButton = createMenuButton("Load Game", this::showLoadPage);
-        Button terrainEditorButton = createMenuButton("Terrain Editor", () -> actions.openTerrainEditor(null));
-        Button terrainTypesButton = createMenuButton("Terrain Types", this::showTerrainTypesPage);
-        Button foodTypesButton = createMenuButton("Food Types", this::showFoodTypesPage);
+        Button labButton = createMenuButton("Go to Lab", actions::openLab);
         Button settingsButton = createMenuButton("Settings", this::showSettingsPage);
         Button quitButton = createMenuButton("Quit", actions::quit);
         quitButton.getStyleClass().remove("sim-button");
         quitButton.getStyleClass().add("danger-button");
 
-        homePage = new VBox(14, titleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, terrainTypesButton, foodTypesButton, settingsButton, quitButton);
+        homePage = new VBox(14, titleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, labButton, settingsButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
         homePage.setPadding(new Insets(40, 60, 40, 60));
         homePage.getStyleClass().add("panel");
@@ -300,19 +297,9 @@ public class MainMenuPane extends StackPane {
         // The settings scroll on their own, beside their list of categories
         settingsPage = createDialogPage(settingsTitleLabel, settingsContent, createButtonRow(settingsBackButton));
 
-        // ---- Food Types page ----
-        Button foodTypesBackButton = createSmallButton("Back", this::showHomePage);
-        // The food types have their own title, beside their list of foods
-        foodTypesPage = createDialogPage(foodTypesContent, createButtonRow(foodTypesBackButton));
-
-        // ---- Terrain Types page ----
-        Button terrainTypesBackButton = createSmallButton("Back", this::showHomePage);
-        // The terrain types have their own title, beside their list of terrain types
-        terrainTypesPage = createDialogPage(terrainTypesContent, createButtonRow(terrainTypesBackButton));
-
         setupBackground();
 
-        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage, foodTypesPage, terrainTypesPage));
+        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage));
         getChildren().addAll(pages);
         showHomePage();
     }
@@ -519,16 +506,6 @@ public class MainMenuPane extends StackPane {
     private void showSettingsPage() {
         showPage(settingsPage);
         settingsContent.refresh();
-    }
-
-    private void showTerrainTypesPage() {
-        showPage(terrainTypesPage);
-        terrainTypesContent.refresh();
-    }
-
-    private void showFoodTypesPage() {
-        showPage(foodTypesPage);
-        foodTypesContent.refresh();
     }
 
     private void showLoadPage() {

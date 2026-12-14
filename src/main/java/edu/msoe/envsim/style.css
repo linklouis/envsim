@@ -353,3 +353,33 @@
     -fx-background-color: #3b5998;
     -fx-text-fill: white;
 }
+
+/* --- The Lab (see LabPane.java) --- */
+.lab-tab-bar {
+    -fx-border-color: transparent transparent #3a3a3a transparent;
+    -fx-border-width: 0 0 1 0;
+}
+
+.lab-tab {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6 6 0 0;
+    -fx-border-color: transparent;
+    -fx-border-width: 0 0 2 0;
+    -fx-text-fill: #b4b4b4;
+    -fx-font-size: 14px;
+    -fx-padding: 8 18;
+    -fx-cursor: hand;
+}
+
+.lab-tab:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-text-fill: white;
+}
+
+.lab-tab-selected,
+.lab-tab-selected:hover {
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+    -fx-border-color: transparent transparent #88c0d0 transparent;
+}

@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 /**
  * The agent library: every agent saved in the {@code agents} folder, with its details and the controls to
@@ -46,14 +47,15 @@ import java.util.concurrent.CompletableFuture;
  * Cards can also be dragged straight onto the world to spawn the agent exactly where it is dropped.
  * </p>
  * <p>
- * New agents can be made from scratch with the {@link AgentEditorPane agent editor}, through the New Agent button.
+ * New agents are made from scratch in the Lab (see {@link LabPane}), through the New Agent button, and a saved agent can be
+ * opened there to change it.
  * </p>
  */
 public class AgentSpawnerPane extends VBox {
     public static final double PANEL_WIDTH = 400;
 
-    private static final File AGENT_DIRECTORY = new File("agents");
-    private static final String AGENT_EXTENSION = ".agent";
+    static final File AGENT_DIRECTORY = new File("agents");
+    static final String AGENT_EXTENSION = ".agent";
 
     /** How many agents the Spawn 10 buttons spawn */
     private static final int SPAWN_GROUP_SIZE = 10;
@@ -81,7 +83,7 @@ public class AgentSpawnerPane extends VBox {
      *
      * @param speciesColor {@code null} if the agent couldn't be read
      */
-    private record LoadedAgentFile(File file, String name, @Nullable AgentData data, @Nullable String problem,
+    record LoadedAgentFile(File file, String name, @Nullable AgentData data, @Nullable String problem,
                                    @Nullable Color speciesColor) {
     }
 
@@ -105,10 +107,11 @@ public class AgentSpawnerPane extends VBox {
     private @Nullable File selectedFile = null;
 
     /**
-     * @param agentEditorPane Where new agents are made, when the New Agent button is pressed
+     * @param onNewAgent  Called when the New Agent button is pressed, to make one in the Lab
+     * @param onOpenInLab Called with an agent's file when its Open in Lab button is pressed
      */
     public AgentSpawnerPane(@NotNull Environment environment, @NotNull AgentInteractions agentInteractions,
-                            @NotNull AgentEditorPane agentEditorPane) {
+                            @NotNull Runnable onNewAgent, @NotNull Consumer<File> onOpenInLab) {
         this.environment = environment;
         this.agentInteractions = agentInteractions;
 
@@ -125,7 +128,7 @@ public class AgentSpawnerPane extends VBox {
         countLabel.getStyleClass().add("telemetry-category-label");
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button newAgentButton = createButton("New Agent...", () -> agentEditorPane.openForNewAgent(this::refresh));
+        Button newAgentButton = createButton("New Agent...", onNewAgent);
         HBox headerRow = new HBox(10, titleLabel, spacer, countLabel, newAgentButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -146,8 +149,12 @@ public class AgentSpawnerPane extends VBox {
         detailsNameLabel.setWrapText(true);
         detailsNameLabel.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(detailsNameLabel, Priority.ALWAYS);
+        Button openInLabButton = createButton("Open in Lab", () -> {
+            SavedAgent selected = findSelected();
+            if (selected != null && selected.data() != null) onOpenInLab.accept(selected.file());
+        });
         Button closeDetailsButton = createButton("Close", this::closeDetails);
-        HBox detailsHeaderRow = new HBox(10, detailsNameLabel, closeDetailsButton);
+        HBox detailsHeaderRow = new HBox(10, detailsNameLabel, openInLabButton, closeDetailsButton);
         detailsHeaderRow.setAlignment(Pos.CENTER_LEFT);
 
         statsGrid.setHgap(10);
@@ -246,9 +253,9 @@ public class AgentSpawnerPane extends VBox {
     }
 
     /**
-     * Runs on a background thread, so it must not touch the UI.
+     * Runs on a background thread, so it must not touch the UI. Also used by the Lab.
      */
-    private static @NotNull List<LoadedAgentFile> loadAgentFiles() {
+    static @NotNull List<LoadedAgentFile> loadAgentFiles() {
         File[] agentFiles = AGENT_DIRECTORY.listFiles((_, fileName) -> fileName.endsWith(AGENT_EXTENSION));
         if (agentFiles == null) return List.of();
         Arrays.sort(agentFiles);
@@ -362,7 +369,7 @@ public class AgentSpawnerPane extends VBox {
      *
      * @param speciesColor The agent's species color, worked out ahead of time since that is slow. {@code null} if it couldn't be read.
      */
-    private @NotNull WritableImage renderThumbnail(@Nullable AgentData data, @Nullable Color speciesColor) {
+    static @NotNull WritableImage renderThumbnail(@Nullable AgentData data, @Nullable Color speciesColor) {
         Canvas canvas = new Canvas(THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT);
         GraphicsContext gc = canvas.getGraphicsContext2D();
         gc.setFill(Color.web("#1e1e1e"));

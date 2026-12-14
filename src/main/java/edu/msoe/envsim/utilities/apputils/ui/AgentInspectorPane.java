@@ -500,7 +500,7 @@ public class AgentInspectorPane extends VBox {
     /**
      * Windows doesn't allow some characters in file names, or names that end in a dot or a space, so those are replaced or trimmed.
      */
-    private static @NotNull String sanitizeAgentName(@NotNull String rawName) {
+    static @NotNull String sanitizeAgentName(@NotNull String rawName) {
         String name = rawName.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "_");
         if (name.length() > MAX_AGENT_NAME_LENGTH) {
             name = name.substring(0, MAX_AGENT_NAME_LENGTH);

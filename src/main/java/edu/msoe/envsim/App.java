@@ -74,6 +74,7 @@ public class App extends Application {
     private StatsPane statsPane;
 
     private TerrainEditorPane terrainEditorPane;
+    private LabPane labPane;
 
     /** Confirms things that have no window of their own, such as a quick save. */
     private ToastLabel toastLabel;
@@ -102,7 +103,7 @@ public class App extends Application {
         StackPane gamePane = new StackPane();
         agentInteractions = new AgentInteractions(environment);
         agentEditorPane = new AgentEditorPane(gamePane, environment, agentInteractions);
-        controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, agentEditorPane, this::showMainMenu, this::showStats);
+        controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, createLabOpener(), this::showMainMenu, this::showStats);
         inspectorPane.setAgentActions(createAgentActions());
         environment.setOnTerrainTypesChanged(controlPanel::rebuildTerrainPalette);
         GroupSelectionPane groupSelectionPane = new GroupSelectionPane(agentInteractions);
@@ -136,6 +137,11 @@ public class App extends Application {
             }
 
             @Override
+            public void openLab() {
+                labPane.open(gameStarted);
+            }
+
+            @Override
             public void showMessage(@NotNull String message) {
                 toastLabel.show(message);
             }
@@ -152,7 +158,21 @@ public class App extends Application {
             }
         });
         statsPane = new StatsPane(gamePane, environment.getStatsRecorder(), this::goToAgentFromStats);
-        terrainEditorPane = new TerrainEditorPane(gamePane, environment, mainMenuPane::onTerrainEditorClosed);
+        labPane = new LabPane(gamePane, environment, agentInteractions, new LabPane.Actions() {
+            @Override
+            public void openTerrainEditor(@Nullable File terrainFile) {
+                terrainEditorPane.open(terrainFile);
+            }
+
+            @Override
+            public void onAgentLibraryChanged() {
+                controlPanel.refreshAgentLibrary();
+            }
+        });
+        terrainEditorPane = new TerrainEditorPane(gamePane, environment, savedTerrainFile -> {
+            mainMenuPane.onTerrainEditorClosed(savedTerrainFile);
+            labPane.onTerrainEditorClosed(savedTerrainFile);
+        });
         mainMenuPane.open(false);
 
         setupDebugPane();
@@ -329,6 +349,31 @@ public class App extends Application {
     private void showMainMenu() {
         controlPanel.setOpen(false);
         mainMenuPane.open(gameStarted);
+    }
+
+    /**
+     * What the in-game menu and the agent library use to open the Lab. The menu is closed first, since the Lab covers it.
+     */
+    private @NotNull ControlPanel.LabOpener createLabOpener() {
+        return new ControlPanel.LabOpener() {
+            @Override
+            public void openLab() {
+                controlPanel.setOpen(false);
+                labPane.open(gameStarted);
+            }
+
+            @Override
+            public void openLabForNewAgent() {
+                controlPanel.setOpen(false);
+                labPane.openForNewAgent(gameStarted);
+            }
+
+            @Override
+            public void openLabForAgentFile(@NotNull File agentFile) {
+                controlPanel.setOpen(false);
+                labPane.openForAgentFile(agentFile, gameStarted);
+            }
+        };
     }
 
     private void showStats() {
@@ -543,6 +588,16 @@ public class App extends Application {
             if (controlPanel.isEnvironmentManagerShowing()) {
                 if (event.getCode() == KeyCode.ESCAPE) {
                     controlPanel.closeEnvironmentManager();
+                    event.consume();
+                }
+                return;
+            }
+
+            // The Lab covers everything and has boxes to type in, so only Escape (which closes it) does anything while it is
+            // open, unless the terrain editor is open on top of it
+            if (labPane.isShowing() && !terrainEditorPane.isShowing()) {
+                if (event.getCode() == KeyCode.ESCAPE) {
+                    labPane.onEscapePressed();
                     event.consume();
                 }
                 return;

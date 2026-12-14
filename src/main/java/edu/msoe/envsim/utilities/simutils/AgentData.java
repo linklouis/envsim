@@ -128,6 +128,14 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     }
 
     /**
+     * @return The same agent with a different brain
+     */
+    public @NotNull AgentData withBrain(@NotNull NeuralNetwork newBrain) {
+        return new AgentData(position, color, energy, maxAcceleration, turnSpeed, size, visionRadius, healthRegenSpeed,
+                swimSkill, attack, defense, fieldOfView, foodPreference, newBrain, generation, freezes);
+    }
+
+    /**
      * The genome the species check compares: the brain, projected down to {@link SpeciesGenomeMapper#getProjectionSize()}
      * numbers, followed by the body traits.
      * <p>

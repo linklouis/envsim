@@ -47,6 +47,19 @@ import java.util.Map;
  * </p>
  */
 public class ControlPanel extends VBox {
+    /**
+     * Opens the Lab (see {@link LabPane}) on top of the game.
+     */
+    public interface LabOpener {
+        void openLab();
+
+        /** Opens the Lab on a brand-new agent */
+        void openLabForNewAgent();
+
+        /** Opens the Lab on the agent saved in {@code agentFile} */
+        void openLabForAgentFile(@NotNull File agentFile);
+    }
+
     private static final double DRAWER_WIDTH = 290;
     private static final double DRAWER_VERTICAL_MARGIN = 110;
 
@@ -90,12 +103,12 @@ public class ControlPanel extends VBox {
      * @param gamePane       The pane this panel sits in, which the environment manager dialog is added to
      * @param environment    The environment these controls drive
      * @param agentInteractions What the agent library uses to spawn several agents at once
-     * @param agentEditorPane Where the agent library makes new agents
+     * @param labOpener      Opens the Lab, from the Lab button and the agent library
      * @param onOpenMainMenu Called when the Main Menu button is pressed
      * @param onOpenStats    Called when the Statistics button is pressed
      */
     public ControlPanel(@NotNull Stage stage, @NotNull StackPane gamePane, @NotNull Environment environment,
-                        @NotNull AgentInteractions agentInteractions, @NotNull AgentEditorPane agentEditorPane,
+                        @NotNull AgentInteractions agentInteractions, @NotNull LabOpener labOpener,
                         @NotNull Runnable onOpenMainMenu, @NotNull Runnable onOpenStats) {
         super(8);
         this.stage = stage;
@@ -123,13 +136,14 @@ public class ControlPanel extends VBox {
             setOpen(false);
         });
         Button statsButton = createButton("Statistics  (S)", onOpenStats);
+        Button labButton = createButton("The Lab", labOpener::openLab);
         Button mainMenuButton = createButton("Main Menu", onOpenMainMenu);
-        stretch(pauseButton, resetCameraButton, statsButton, mainMenuButton);
+        stretch(pauseButton, resetCameraButton, statsButton, labButton, mainMenuButton);
 
         HBox pauseAndCameraRow = new HBox(8, pauseButton, resetCameraButton);
 
         CollapsibleSection simulationSection = new CollapsibleSection("SIMULATION", true,
-                simSpeedLabel, simSpeedSlider, pauseAndCameraRow, statsButton, mainMenuButton);
+                simSpeedLabel, simSpeedSlider, pauseAndCameraRow, statsButton, labButton, mainMenuButton);
 
         // ---- Terrain section (with the editor) ----
         editToggleButton = createButton("", environment::toggleEditMode);
@@ -161,7 +175,7 @@ public class ControlPanel extends VBox {
                 editToggleButton, editorTools, createCaption("Terrain files"), terrainFilesRow);
 
         // ---- Agents section ----
-        libraryPanel = new AgentSpawnerPane(environment, agentInteractions, agentEditorPane);
+        libraryPanel = new AgentSpawnerPane(environment, agentInteractions, labOpener::openLabForNewAgent, labOpener::openLabForAgentFile);
         libraryToggleButton = createButton("", () -> setLibraryOpen(!isLibraryOpen()));
         Button freezeForEveryoneButton = createButton("Freeze Traits for Everyone...", () ->
                 FreezeDialog.askForWholeGame(environment.getGloballyFrozenTraits()).ifPresent(environment::setGloballyFrozenTraits));
@@ -232,6 +246,13 @@ public class ControlPanel extends VBox {
         } else {
             refreshStateDisplays();
         }
+    }
+
+    /**
+     * Rereads the agent library if it is open, so agents saved somewhere else show up.
+     */
+    public void refreshAgentLibrary() {
+        if (isLibraryOpen()) libraryPanel.refresh();
     }
 
     private boolean isLibraryOpen() {
