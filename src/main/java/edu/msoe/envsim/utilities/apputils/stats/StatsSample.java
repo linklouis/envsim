@@ -43,6 +43,10 @@ import java.io.IOException;
  * @param foodPrefConcentrationRange The smallest and largest food preference concentration
  * @param attackRange           The smallest and largest attack
  * @param defenseRange          The smallest and largest defense
+ * @param averageSwimSkill      The average swim skill, from 0 to 1. {@code NaN} for samples from saves made before it was
+ *                              recorded, and so are the next two.
+ * @param swimSkillRange        The smallest and largest swim skill
+ * @param inLiquidShare         The portion of agents in water (or any terrain they swim through) at the moment of the sample, from 0 to 1
  */
 public record StatsSample(int tick, int windowTicks, double population, double difficulty, double sizeDifficulty,
                           int birthCount, int deathCount, int predationCount, long totalAgeAtDeath,
@@ -54,7 +58,8 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                           double geneticSpread, double genomeSpaceUsedShare,
                           @NotNull ValueRange sizeRange, @NotNull ValueRange visionRadiusRange, @NotNull ValueRange fovRange,
                           @NotNull ValueRange foodPrefConcentrationRange, @NotNull ValueRange attackRange,
-                          @NotNull ValueRange defenseRange) {
+                          @NotNull ValueRange defenseRange, double averageSwimSkill, @NotNull ValueRange swimSkillRange,
+                          double inLiquidShare) {
     /**
      * The smallest and the largest value of something among the living agents at one moment, which the stats charts
      * can draw around the average. Both are {@code NaN} if they weren't recorded.
@@ -168,7 +173,10 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 fovRange.mergedWith(later.fovRange, earlierWeight, laterWeight),
                 foodPrefConcentrationRange.mergedWith(later.foodPrefConcentrationRange, earlierWeight, laterWeight),
                 attackRange.mergedWith(later.attackRange, earlierWeight, laterWeight),
-                defenseRange.mergedWith(later.defenseRange, earlierWeight, laterWeight)
+                defenseRange.mergedWith(later.defenseRange, earlierWeight, laterWeight),
+                weightedAverageOfKnownValues(averageSwimSkill, later.averageSwimSkill, earlierWeight, laterWeight),
+                swimSkillRange.mergedWith(later.swimSkillRange, earlierWeight, laterWeight),
+                weightedAverageOfKnownValues(inLiquidShare, later.inLiquidShare, earlierWeight, laterWeight)
         );
     }
 
@@ -218,13 +226,16 @@ public record StatsSample(int tick, int windowTicks, double population, double d
         foodPrefConcentrationRange.writeTo(out);
         attackRange.writeTo(out);
         defenseRange.writeTo(out);
+        out.writeDouble(averageSwimSkill);
+        swimSkillRange.writeTo(out);
+        out.writeDouble(inLiquidShare);
     }
 
     /**
      * Reads one sample written by {@link #writeTo(DataOutputStream)} in the current layout.
      */
     public static @NotNull StatsSample readFrom(@NotNull DataInputStream in) throws IOException {
-        return readFrom(in, true, true, true);
+        return readFrom(in, true, true, true, true);
     }
 
     /**
@@ -236,9 +247,11 @@ public record StatsSample(int tick, int windowTicks, double population, double d
      *                        which saves from before they were recorded weren't.
      * @param hasTraitRanges  Whether the sample was written with the smallest and largest value of each trait,
      *                        which saves from before they were recorded weren't.
+     * @param hasSwimStats    Whether the sample was written with its swim skill and how many agents were in water,
+     *                        which saves from before they were recorded weren't.
      */
     public static @NotNull StatsSample readFrom(@NotNull DataInputStream in, boolean hasFoodCount, boolean hasGenomeSpread,
-                                                boolean hasTraitRanges) throws IOException {
+                                                boolean hasTraitRanges, boolean hasSwimStats) throws IOException {
         return new StatsSample(
                 in.readInt(),
                 in.readInt(),
@@ -270,7 +283,10 @@ public record StatsSample(int tick, int windowTicks, double population, double d
                 hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
                 hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
                 hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
-                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN
+                hasTraitRanges ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasSwimStats ? in.readDouble() : Double.NaN,
+                hasSwimStats ? ValueRange.readFrom(in) : ValueRange.UNKNOWN,
+                hasSwimStats ? in.readDouble() : Double.NaN
         );
     }
 }

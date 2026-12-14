@@ -53,7 +53,8 @@ public class StatsRecorder {
                                   @Nullable Agent earliestGenerationAgent, @Nullable Agent latestGenerationAgent,
                                   @NotNull StatsSample.ValueRange sizeRange, @NotNull StatsSample.ValueRange visionRadiusRange,
                                   @NotNull StatsSample.ValueRange fovRange, @NotNull StatsSample.ValueRange foodPrefConcentrationRange,
-                                  @NotNull StatsSample.ValueRange attackRange, @NotNull StatsSample.ValueRange defenseRange) {
+                                  @NotNull StatsSample.ValueRange attackRange, @NotNull StatsSample.ValueRange defenseRange,
+                                  double averageSwimSkill, @NotNull StatsSample.ValueRange swimSkillRange, double inLiquidShare) {
     }
 
     /**
@@ -185,7 +186,8 @@ public class StatsRecorder {
                 scan.averageAttack(), scan.averageDefense(), foodCount,
                 genomeSpread.geneticSpread(), genomeSpread.genomeSpaceUsedShare(),
                 scan.sizeRange(), scan.visionRadiusRange(), scan.fovRange(),
-                scan.foodPrefConcentrationRange(), scan.attackRange(), scan.defenseRange());
+                scan.foodPrefConcentrationRange(), scan.attackRange(), scan.defenseRange(),
+                scan.averageSwimSkill(), scan.swimSkillRange(), scan.inLiquidShare());
 
         samples.add(sample);
         lastSampleTick = tick;
@@ -216,6 +218,8 @@ public class StatsRecorder {
         double foodPrefConcentrationTotal = 0;
         double attackTotal = 0;
         double defenseTotal = 0;
+        double swimSkillTotal = 0;
+        int inLiquidCount = 0;
         Agent oldestAgent = null;
         Agent earliestGenerationAgent = null;
         Agent latestGenerationAgent = null;
@@ -225,6 +229,7 @@ public class StatsRecorder {
         RangeTracker foodPrefConcentrationRange = new RangeTracker();
         RangeTracker attackRange = new RangeTracker();
         RangeTracker defenseRange = new RangeTracker();
+        RangeTracker swimSkillRange = new RangeTracker();
 
         for (MobileEntity entity : mobileEntities) {
             if (entity instanceof Agent agent && agent.isAlive()) {
@@ -258,6 +263,9 @@ public class StatsRecorder {
                 foodPrefConcentrationRange.add(agent.getFoodPrefConcentration());
                 attackRange.add(agent.getAttack());
                 defenseRange.add(agent.getDefense());
+                swimSkillTotal += agent.getSwimSkill();
+                swimSkillRange.add(agent.getSwimSkill());
+                if (agent.getTerrainType().isLiquid()) inLiquidCount++;
 
                 if (random.nextDouble() < speciesKeepProbability) {
                     speciesCandidates.add(agent);
@@ -270,7 +278,8 @@ public class StatsRecorder {
                     0, 0, 0, 0, 0,
                     0, 0, null, null, null,
                     sizeRange.toRange(), visionRadiusRange.toRange(), fovRange.toRange(),
-                    foodPrefConcentrationRange.toRange(), attackRange.toRange(), defenseRange.toRange());
+                    foodPrefConcentrationRange.toRange(), attackRange.toRange(), defenseRange.toRange(),
+                    0, swimSkillRange.toRange(), 0);
         }
         return new PopulationScan(population,
                 earliestGenerationAgent.getGeneration(), (double) generationTotal / population,
@@ -281,7 +290,8 @@ public class StatsRecorder {
                 defenseTotal / population,
                 oldestAgent, earliestGenerationAgent, latestGenerationAgent,
                 sizeRange.toRange(), visionRadiusRange.toRange(), fovRange.toRange(),
-                foodPrefConcentrationRange.toRange(), attackRange.toRange(), defenseRange.toRange());
+                foodPrefConcentrationRange.toRange(), attackRange.toRange(), defenseRange.toRange(),
+                swimSkillTotal / population, swimSkillRange.toRange(), (double) inLiquidCount / population);
     }
 
     /**

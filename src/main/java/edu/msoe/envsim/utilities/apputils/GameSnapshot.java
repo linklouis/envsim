@@ -43,7 +43,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *         Version 10 gave each food a weight for each built-in terrain type, and later versions name the terrain types by id.</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
- *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6, genetic spread from version 7 and trait ranges from version 9)</li>
+ *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6, genetic spread from version 7, trait ranges from version 9 and swim skill from version 12)</li>
  *     <li>Difficulty knobs: how many, then each knob's name and value</li>
  *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
  * </ol>
@@ -68,7 +68,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 11;
+    public static final int FORMAT_VERSION = 12;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
@@ -85,6 +85,8 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
     private static final int FIRST_FORMAT_VERSION_WITH_FOOD_TYPES = 10;
     /** Saves before this were played with the built-in terrain types, and their foods' terrain weights were in built-in order */
     private static final int FIRST_FORMAT_VERSION_WITH_TERRAIN_TYPES = 11;
+    /** Older saves' stats samples don't have the swim skill, so the swim skill chart has a gap where they are. */
+    private static final int FIRST_FORMAT_VERSION_WITH_SWIM_STATS = 12;
     /** More food types than this means the save is corrupt */
     private static final int MAX_FOOD_TYPE_COUNT = 10_000;
     /** Older saves wrote a regrowth timer for every plant. A plant that is eaten is removed now, so newer saves don't have one. */
@@ -317,7 +319,8 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
 
             StatsHistory stats = StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS,
                     header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS,
-                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_TRAIT_RANGE_STATS);
+                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_TRAIT_RANGE_STATS,
+                    header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_SWIM_STATS);
 
             Map<String, Double> difficultyKnobValues = readDifficultyKnobValues(in);
 

@@ -1442,4 +1442,8 @@ public class Agent extends MobileEntity {
     public double getDefense() {
         return defense;
     }
+
+    public double getSwimSkill() {
+        return swimSkill;
+    }
 }

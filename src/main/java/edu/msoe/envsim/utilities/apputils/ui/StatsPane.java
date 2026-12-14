@@ -67,6 +67,8 @@ public class StatsPane extends StackPane {
     private static final Color AVERAGE_AGE_COLOR = Color.web("#88c0d0");
     private static final Color AGE_AT_DEATH_COLOR = Color.web("#bf616a");
     private static final Color FOOD_COLOR = Color.web("#8fbf6a");
+    private static final Color SWIM_SKILL_COLOR = Color.web("#5e81ac");
+    private static final Color IN_WATER_COLOR = Color.web("#8fbcbb");
 
     private final StackPane gamePane;
     private final StatsRecorder statsRecorder;
@@ -85,6 +87,7 @@ public class StatsPane extends StackPane {
     private final TimeSeriesChart visionRadiusChart;
     private final TimeSeriesChart fovChart;
     private final TimeSeriesChart foodDistributionChart;
+    private final TimeSeriesChart swimSkillChart;
     private final TimeSeriesChart attackAndDefenseChart;
     private final TimeSeriesChart generationChart;
     private final TimeSeriesChart birthsAndDeathsChart;
@@ -242,6 +245,9 @@ public class StatsPane extends StackPane {
         foodDistributionChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Food Preference Distribution", SIZE_COLOR, false), // TODO: Different Color?
                 new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
+        swimSkillChart = new TimeSeriesChart(List.of(
+                new SeriesStyle("Swim skill", SWIM_SKILL_COLOR, false, "%"),
+                new SeriesStyle("In water", IN_WATER_COLOR, true, "%")));
         attackAndDefenseChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Attack", EARLIEST_GENERATION_COLOR, false),    // TODO: Different Color?
                 new SeriesStyle("Defense", AVERAGE_GENERATION_COLOR, true)));   // TODO: Different Color?
@@ -282,7 +288,8 @@ public class StatsPane extends StackPane {
                         createChartSection("SIZE", sizeChart),
                         createChartSection("VISION RADIUS", visionRadiusChart),
                         createChartSection("FOV", fovChart),
-                        createChartSection("FOOD PREFERENCE CONCENTRATION", foodDistributionChart)),
+                        createChartSection("FOOD PREFERENCE CONCENTRATION", foodDistributionChart),
+                        createChartSection("SWIM SKILL", swimSkillChart)),
                 createCategory("COMBAT",
                         createChartSection("COMBAT STATS", attackAndDefenseChart),
                         createChartSection("PREDATIONS (PER 1,000 TICKS)", predationChart)),
@@ -438,6 +445,11 @@ public class StatsPane extends StackPane {
                 extract(samples, StatsSample::averageFoodPrefConcentration),
                 extract(samples, sample -> sample.difficulty() * 100.0));
         setRanges(foodDistributionChart, 0, samples, StatsSample::foodPrefConcentrationRange);
+        swimSkillChart.setData(ticks,
+                extract(samples, sample -> sample.averageSwimSkill() * 100.0),
+                extract(samples, sample -> sample.inLiquidShare() * 100.0));
+        setRanges(swimSkillChart, 0, samples, sample -> new StatsSample.ValueRange(
+                sample.swimSkillRange().minimum() * 100.0, sample.swimSkillRange().maximum() * 100.0));
         attackAndDefenseChart.setData(ticks,
                 extract(samples, StatsSample::averageAttack),
                 extract(samples, StatsSample::averageDefense));
