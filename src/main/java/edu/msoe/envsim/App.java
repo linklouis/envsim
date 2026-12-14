@@ -1,7 +1,9 @@
 package edu.msoe.envsim;
 
 import edu.msoe.envsim.entities.Agent;
+import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
+import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
@@ -31,6 +33,7 @@ import org.jetbrains.annotations.Nullable;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 
@@ -184,9 +187,18 @@ public class App extends Application {
      * The agents and food are created in the background behind a loading screen, so the window doesn't freeze.
      */
     private void startNewGame(@NotNull File terrainFile) {
+        List<Food.FoodType> foodTypes;
+        try {
+            foodTypes = FoodLibrary.load();
+        } catch (IOException exception) {
+            showErrorPopup("Could Not Read Foods", "The food library couldn't be read, so this game uses the built-in foods.",
+                    exception.getMessage());
+            foodTypes = Food.BUILT_IN_FOOD_TYPES;
+        }
+
         CompletableFuture<Void> worldCreation;
         try {
-            worldCreation = environment.startNewWorldInBackground(terrainFile, () -> {
+            worldCreation = environment.startNewWorldInBackground(terrainFile, foodTypes, () -> {
                 // The starting counts are for the default world, so a bigger or smaller world gets proportionally more or fewer
                 Vector worldSize = environment.getSize();
                 double worldAreaRatio = worldSize.x() * worldSize.y() / defaultWorldArea;

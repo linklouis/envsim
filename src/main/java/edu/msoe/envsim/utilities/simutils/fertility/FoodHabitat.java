@@ -5,7 +5,8 @@ import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
 /**
- * Where one type of food likes to grow. This only describes the terrain, and it never changes while the game runs.
+ * Where one type of food likes to grow. This only describes the terrain, and it never changes while the game runs
+ * (the player can edit food types in the food library, which makes new habitats for the next game).
  * How fertile the soil currently is gets layered on top by the {@link FertilityMap}.
  * <p>
  * A tile's habitat weight is made of two parts that are added together:
@@ -60,6 +61,38 @@ public final class FoodHabitat {
             weight += waterEdgeWeight * Math.exp(-distanceFromPreferred * distanceFromPreferred);
         }
         return weight;
+    }
+
+    /**
+     * @return How densely the food grows anywhere on this terrain, see {@link Builder#growsOn}
+     */
+    public double getGrowthWeight(@NotNull TerrainType terrainType) {
+        return growthWeightByTerrainType[terrainType.ordinal()];
+    }
+
+    /**
+     * @return How much more densely the food grows on this terrain near water, see {@link Builder#growsAlongWaterOn}
+     */
+    public double getWaterEdgeWeight(@NotNull TerrainType terrainType) {
+        return waterEdgeWeightByTerrainType[terrainType.ordinal()];
+    }
+
+    public double getPreferredWaterDistanceInTiles() {
+        return preferredWaterDistanceInTiles;
+    }
+
+    public double getWaterEdgeWidthInTiles() {
+        return waterEdgeWidthInTiles;
+    }
+
+    /**
+     * @return Whether the food can grow anywhere at all, on its own or along water
+     */
+    public boolean growsAnywhere() {
+        for (int terrainIndex = 0; terrainIndex < TERRAIN_TYPE_COUNT; terrainIndex++) {
+            if (growthWeightByTerrainType[terrainIndex] > 0 || waterEdgeWeightByTerrainType[terrainIndex] > 0) return true;
+        }
+        return false;
     }
 
     public static final class Builder {

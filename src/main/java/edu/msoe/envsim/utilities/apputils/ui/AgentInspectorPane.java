@@ -22,6 +22,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -70,7 +71,9 @@ public class AgentInspectorPane extends VBox {
     @FXML private FoodRadarChart foodRadarChart;
     @FXML private FlowPane foodLegendPane;
     /** One label per food type, in the order of the food types. Made in {@link #setupFoodLegend}. */
-    private final Label[] foodLabels = new Label[Food.getFoodTypeCount()];
+    private Label[] foodLabels = new Label[0];
+    /** The food types the legend was made for. Each game can have different ones, so the legend is made again when they change. */
+    private @Nullable List<Food.FoodType> legendFoodTypes = null;
 
     // Collapsible sections
     @FXML private HBox vitalsHeader, dynamicsHeader, attributesHeader, foodHeader, actionsHeader;
@@ -154,15 +157,21 @@ public class AgentInspectorPane extends VBox {
 
     /**
      * Makes a label for each food type with a swatch in the food's own color next to it, so it's clear which is which.
-     * The swatches never change, so this only has to happen once. The labels wrap onto more lines if they don't fit.
+     * The swatches only change when a game with different food types is started, so this only happens then.
+     * The labels wrap onto more lines if they don't fit.
      */
     private void setupFoodLegend() {
+        List<Food.FoodType> foodTypes = Food.getFoodTypes();
+        if (foodTypes == legendFoodTypes) return;
+        legendFoodTypes = foodTypes;
+        foodLabels = new Label[foodTypes.size()];
+        foodLegendPane.getChildren().clear();
         for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
             Label foodLabel = new Label();
             foodLabel.getStyleClass().add("value-label");
             foodLabel.setStyle("-fx-font-size: 11px;");
 
-            Circle swatch = new Circle(5, Food.getTypeColor(foodTypeIndex));
+            Circle swatch = new Circle(5, foodTypes.get(foodTypeIndex).getColor());
             swatch.setStroke(Color.web("#cccccc"));
             swatch.setStrokeWidth(0.75);
             foodLabel.setGraphic(swatch);
@@ -331,6 +340,7 @@ public class AgentInspectorPane extends VBox {
 
         // Food preferences
         double[] foodPreferences = data.foodPreference().preferences();
+        setupFoodLegend();
         for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
             foodLabels[foodTypeIndex].setText(Food.getTypeName(foodTypeIndex) + ": " + UnitSystem.formatNumber(foodPreferences[foodTypeIndex]));
         }

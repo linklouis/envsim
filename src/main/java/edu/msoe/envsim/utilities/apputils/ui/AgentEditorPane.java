@@ -78,7 +78,9 @@ public class AgentEditorPane extends StackPane {
     private final TraitEditor swimSkillEditor;
     private final TraitEditor attackEditor;
     private final TraitEditor defenseEditor;
-    private final TraitEditor[] foodPreferenceEditors = new TraitEditor[Food.getFoodTypeCount()];
+    /** One for each of the game's food types, made again whenever the editor opens, since each game can have different ones */
+    private TraitEditor[] foodPreferenceEditors = new TraitEditor[0];
+    private final GridPane foodGrid = createEditorGrid();
 
     /** What the editor started from: the agent's data when it was opened, or the random agent being made */
     private AgentData originalData;
@@ -122,16 +124,6 @@ public class AgentEditorPane extends StackPane {
         VBox bodyCard = createCard("BODY", bodyGrid, visionHintLabel);
 
         // ---- Food preferences ----
-        GridPane foodGrid = createEditorGrid();
-        for (int foodTypeIndex = 0; foodTypeIndex < foodPreferenceEditors.length; foodTypeIndex++) {
-            TraitEditor foodPreferenceEditor = new TraitEditor(Food.getTypeName(foodTypeIndex), 0, 1, 1, 2,
-                    preference -> Food.FoodPreference.isPoisonous(preference) ? "Poisonous" : "");
-            foodPreferenceEditor.nameLabel.setGraphic(createFoodSwatch(foodTypeIndex));
-            foodPreferenceEditor.nameLabel.setGraphicTextGap(5);
-            foodPreferenceEditor.readoutLabel.setTextFill(POISONOUS_TEXT_COLOR);
-            foodPreferenceEditor.addToGrid(foodGrid, foodTypeIndex);
-            foodPreferenceEditors[foodTypeIndex] = foodPreferenceEditor;
-        }
         Label foodHintLabel = createHint("How much the agent gets out of each food. Below "
                 + String.format(Locale.US, "%.2f", findPoisonThreshold()) + " the food poisons it instead, and its line on the chart turns red.");
         VBox foodCard = createCard("FOOD PREFERENCES", foodRadarChart, foodGrid, foodHintLabel);
@@ -233,6 +225,7 @@ public class AgentEditorPane extends StackPane {
     }
 
     private void showEditor(@NotNull AgentData agentData, @NotNull String title, @NotNull String subtitle, @NotNull Button... buttons) {
+        makeFoodPreferenceEditors();
         originalData = agentData;
         titleLabel.setText(title);
         subtitleLabel.setText(subtitle);
@@ -296,6 +289,23 @@ public class AgentEditorPane extends StackPane {
     /*
      * Moving values between the editors and agent data:
      */
+
+    /**
+     * Makes a row for each of the game's food types.
+     */
+    private void makeFoodPreferenceEditors() {
+        foodGrid.getChildren().clear();
+        foodPreferenceEditors = new TraitEditor[Food.getFoodTypeCount()];
+        for (int foodTypeIndex = 0; foodTypeIndex < foodPreferenceEditors.length; foodTypeIndex++) {
+            TraitEditor foodPreferenceEditor = new TraitEditor(Food.getTypeName(foodTypeIndex), 0, 1, 1, 2,
+                    preference -> Food.FoodPreference.isPoisonous(preference) ? "Poisonous" : "");
+            foodPreferenceEditor.nameLabel.setGraphic(createFoodSwatch(foodTypeIndex));
+            foodPreferenceEditor.nameLabel.setGraphicTextGap(5);
+            foodPreferenceEditor.readoutLabel.setTextFill(POISONOUS_TEXT_COLOR);
+            foodPreferenceEditor.addToGrid(foodGrid, foodTypeIndex);
+            foodPreferenceEditors[foodTypeIndex] = foodPreferenceEditor;
+        }
+    }
 
     private void fillInEditors(@NotNull AgentData agentData) {
         fillingInEditors = true;

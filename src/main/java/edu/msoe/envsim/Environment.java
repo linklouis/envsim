@@ -71,7 +71,6 @@ public class Environment extends Canvas {
      */
     private static final int MAX_PLANTING_ATTEMPTS = 10;
     /** The biggest any plant can grow. New plants start at nothing, so the static grid has to expect this from the start. */
-    private static final double LARGEST_POSSIBLE_FOOD_SIZE = calculateLargestPossibleFoodSize();
     /**
      * Removing the dead checks every mobile entity against the ones that died. Checking against the queue they are in is
      * fastest for a few deaths, but from about this many on, copying them into a set first is faster, and much faster in a die-off.
@@ -119,10 +118,12 @@ public class Environment extends Canvas {
 
     /**
      * Food and any other entity that never moves. Rebuilt only when something is added or removed.
-     * Entities here must never grow beyond the radius they were registered with, or beyond {@link #LARGEST_POSSIBLE_FOOD_SIZE}.
+     * Entities here must never grow beyond the radius they were registered with, or beyond {@link #largestPossibleFoodSize}.
      * Like the other fields that depend on the world's size, this isn't final, since {@link #resizeWorld} replaces it.
      */
     private SpatialGrid staticGrid;
+    /** The biggest max size any of the game's food types can have. Changes with the game's food types. */
+    private double largestPossibleFoodSize = calculateLargestPossibleFoodSize();
     /** All mobile entities. Rebuilt in bulk whenever positions or membership change. */
     private SpatialGrid agentGrid;
     private volatile boolean staticGridDirty = true;
@@ -142,8 +143,8 @@ public class Environment extends Canvas {
     private int changedTilesLastY = -1;
     private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
 
-    private final FertilityMap fertilityMap = new FertilityMap(TERRAIN_RESOLUTION_RATIO, FULL_FOOD_TILE_HABITAT_WEIGHT,
-            TILES_PER_PLANT_AT_MOST, Food.getHabitatsByType());
+    /** Made again whenever the game's food types change, since it sizes itself to them. See {@link #useFoodTypes}. */
+    private FertilityMap fertilityMap = createFertilityMap();
     private final TerrainLookup terrainLookup = (tileX, tileY) -> terrainData[tileX][tileY];
     private boolean terrainEditedSinceFertilityUpdate = false;
 
@@ -584,7 +585,7 @@ public class Environment extends Canvas {
         Vector cellSize = new Vector((double) worldWidth / (NUM_CELLS - 1), (double) worldHeight / (NUM_CELLS - 1));
         staticGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), true);
         // New plants start at nothing and grow between rebuilds, so the grid's bound can't come from their size when they're added
-        staticGrid.ensureRadiusBoundAtLeast(LARGEST_POSSIBLE_FOOD_SIZE);
+        staticGrid.ensureRadiusBoundAtLeast(largestPossibleFoodSize);
         agentGrid = new SpatialGrid(NUM_CELLS, cellSize.x(), cellSize.y(), false);
 
         terrainWidthInTiles = worldWidth / TERRAIN_RESOLUTION_RATIO;
@@ -747,16 +748,19 @@ public class Environment extends Canvas {
      * </p>
      *
      * @param terrainFile   The terrain to load. The world is resized to fit it if it is a different size.
+     * @param foodTypes     The foods the new game is played with
      * @param populateWorld Creates the starting agents and food. Runs while the lock is held.
      * @throws IOException if the terrain file can't be read
      */
-    public void startNewWorld(@NotNull File terrainFile, @NotNull Runnable populateWorld) throws IOException {
+    public void startNewWorld(@NotNull File terrainFile, @NotNull List<Food.FoodType> foodTypes,
+                              @NotNull Runnable populateWorld) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current game untouched
         TerrainGrid terrain = TerrainGrid.load(terrainFile);
         pauseStateless();
         synchronized (pauseLock) {
             applyTerrain(terrain);
             clearWorld();
+            useFoodTypes(foodTypes);
             populateNewWorld(populateWorld);
         }
         resetCanvas();
@@ -775,7 +779,7 @@ public class Environment extends Canvas {
      * @return Completes on the JavaFX thread once the world is ready, or fails if {@code populateWorld} threw
      * @throws IOException if the terrain file can't be read, in which case the current game is left untouched
      */
-    public @NotNull CompletableFuture<Void> startNewWorldInBackground(@NotNull File terrainFile,
+    public @NotNull CompletableFuture<Void> startNewWorldInBackground(@NotNull File terrainFile, @NotNull List<Food.FoodType> foodTypes,
                                                                       @NotNull Runnable populateWorld) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current game untouched
         TerrainGrid terrain = TerrainGrid.load(terrainFile);
@@ -784,6 +788,7 @@ public class Environment extends Canvas {
         synchronized (pauseLock) {
             applyTerrain(terrain);
             clearWorld();
+            useFoodTypes(foodTypes);
         }
         resetCanvas();
 
@@ -797,6 +802,24 @@ public class Environment extends Canvas {
                     resetCanvas();
                     graphicsTimer.start();
                 }, Platform::runLater);
+    }
+
+    /**
+     * Switches the game to {@code foodTypes}, and makes everything that sizes itself to them again. Only call this on a
+     * cleared world, since agents and food refer to food types by their place in the list. Callers must hold {@link #pauseLock}.
+     */
+    private void useFoodTypes(@NotNull List<Food.FoodType> foodTypes) {
+        Food.setFoodTypes(foodTypes);
+        fertilityMap = createFertilityMap();
+        largestPossibleFoodSize = calculateLargestPossibleFoodSize();
+        staticGrid.ensureRadiusBoundAtLeast(largestPossibleFoodSize);
+    }
+
+    /**
+     * @return A fertility map for the game's food types, with no soil until it is given a world with {@link FertilityMap#startNewWorld}
+     */
+    private static @NotNull FertilityMap createFertilityMap() {
+        return new FertilityMap(TERRAIN_RESOLUTION_RATIO, FULL_FOOD_TILE_HABITAT_WEIGHT, TILES_PER_PLANT_AT_MOST, Food.getHabitatsByType());
     }
 
     /**
@@ -879,7 +902,7 @@ public class Environment extends Canvas {
                     Agent.getExpectedBrainInputCount(), currentTick, Agent.getGlobalEnergyLossFactor(),
                     scale, translateX, translateY,
                     agentStates.size(), foodStates.size());
-            return new GameSnapshot(header, terrainOrdinals, foodStates, agentStates, statsRecorder.captureHistory(),
+            return new GameSnapshot(header, terrainOrdinals, Food.getFoodTypes(), foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(),
                     new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()));
         }
@@ -929,6 +952,7 @@ public class Environment extends Canvas {
             }
 
             clearWorld();
+            useFoodTypes(snapshot.foodTypes());
             currentTick = header.tick();
             Agent.setGlobalEnergyLossFactor(header.energyLossFactor());
             DifficultyKnob.restoreValues(snapshot.difficultyKnobValues());
@@ -1465,7 +1489,7 @@ public class Environment extends Canvas {
             if (position == null) return false;
             if (ThreadLocalRandom.current().nextDouble() >= fertilityMap.getRoomLeftAt(position)) continue;   // Turned away, so try again
 
-            Food newFood = new Food(position, Food.FoodType.values()[foodTypeIndex], this);
+            Food newFood = new Food(position, foodTypeIndex, this);
             fertilityMap.useUpFertilityFor(position, newFood.getMaxSize());   // The food is already counted, because every Food registers itself when it is added
             return true;
         }
@@ -1543,11 +1567,11 @@ public class Environment extends Canvas {
     }
 
     /**
-     * @return The biggest max size any type of food can have
+     * @return The biggest max size any of the game's food types can have
      */
     private static double calculateLargestPossibleFoodSize() {
         double largestFoodSize = 0;
-        for (Food.FoodType foodType : Food.FoodType.values()) {
+        for (Food.FoodType foodType : Food.getFoodTypes()) {
             largestFoodSize = Math.max(largestFoodSize, foodType.getLargestMaxSize());
         }
         return largestFoodSize;

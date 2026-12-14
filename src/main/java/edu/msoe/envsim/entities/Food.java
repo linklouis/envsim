@@ -9,11 +9,13 @@ import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class Food extends StationaryEntity {
@@ -21,65 +23,74 @@ public class Food extends StationaryEntity {
     private static final double MIN_FOOD_PREFERENCE_WITHOUT_POISON = 0.3;
 
     private static final double MAX_SIZE_SKEW_EXPONENT = 4;   // Higher means most food is near the smallest size
+    /** More food preferences than this in one file means the file is corrupt */
+    private static final int MAX_SAVED_PREFERENCE_COUNT = 10_000;
 
-    /** Kept so hot code doesn't copy the enum's values array every time it needs the count. */
-    private static final int FOOD_TYPE_COUNT = FoodType.values().length;
+    /** The food types every new game starts with, until the player changes them in the food library. */
+    public static final List<FoodType> BUILT_IN_FOOD_TYPES = List.of(
+            new FoodType("Carrot", new Color(0.93, 0.6, 0.13, 1),
+                    FoodHabitat.builder()
+                            .growsOn(TerrainType.STANDARD, 1.0)
+                            .growsOn(TerrainType.MARSH, 1.0)
+                            .growsOn(TerrainType.DESERT, 0.1)
+                            .build(),
+                    700, 10, 45),
+            new FoodType("Raspberry", new Color(0.6, 0.05, 0.18, 1),
+                    FoodHabitat.builder()
+                            .growsOn(TerrainType.STANDARD, 1.0)
+                            .growsOn(TerrainType.MARSH, 1.0)
+                            .growsAlongWaterOn(TerrainType.DESERT, 10.0)
+                            .withWaterEdgeShape(2, 5)
+                            .build(),
+                    300, 8, 30),
+            new FoodType("Reeds", new Color(0.2, 0.35, 0.2, 1),
+                    FoodHabitat.builder()
+                            .growsOn(TerrainType.MARSH, 1.0)
+                            .growsAlongWaterOn(TerrainType.STANDARD, 50.0) // A thin strip along the shore, so it needs a big weight to still be common
+                            .growsAlongWaterOn(TerrainType.DESERT, 15.0)
+                            .withWaterEdgeShape(1, 1)
+                            .build(),
+                    150, 6, 15),
+            new FoodType("Cactus", new Color(0.3, 0.45, 0.22, 1),
+                    FoodHabitat.builder()
+                            .growsOn(TerrainType.DESERT, 0.5)
+                            .build(),
+                    500, 12, 60),
+            new FoodType("Seaweed", new Color(0.0003, 0.25, 0.1608, 1),
+                    FoodHabitat.builder()
+                            .growsOn(TerrainType.WATER, 1.0)
+                            .build(),
+                    300, 12, 30),
+            new FoodType("Kelp", new Color(0.2, 0.5, 0.16, 1),
+                    FoodHabitat.builder()
+                            .growsOn(TerrainType.WATER, 1.0)
+                            .build(),
+                    100, 6, 50));
+
+    /**
+     * The food types of the game being played. A food's position in this list is what agents' preferences, saves and
+     * the food type brain input refer to it by.
+     * <p>
+     * It only changes between games (see {@link #setFoodTypes}), since every agent's preferences are sized to it.
+     * </p>
+     */
+    private static volatile List<FoodType> foodTypes = BUILT_IN_FOOD_TYPES;
 
     private final double maxSize;
     private final FoodType foodType;
+    private final int foodTypeIndex;
 
     /**
-     * Every kind of food. <b>To add a new food, add a constant here and nothing else.</b> Agents' preferences, saving,
-     * spawning and the food type brain input all size themselves to this list.
-     * <p>
-     * Add new foods at the <b>end</b>. A food's position in this list is what saves and agents refer to it by,
-     * so inserting or reordering foods changes which food old saves think they have.
-     * </p>
+     * One kind of food: what it is called and looks like, where it grows, how fast, and how big. Food types never
+     * change once made, so the food library makes a new one whenever the player edits one.
      */
-    // TODO: Might make actual types W/ names in the future, but this works for now
-    public enum FoodType {
-        CARROT(new Color(0.93, 0.6, 0.13, 1),
-                FoodHabitat.builder()
-                        .growsOn(TerrainType.STANDARD, 1.0)
-                        .growsOn(TerrainType.MARSH, 1.0)
-                        .growsOn(TerrainType.DESERT, 0.1)
-                        .build(),
-                700, 10, 45),
-        RASPBERRY(new Color(0.6, 0.05, 0.18, 1),
-                FoodHabitat.builder()
-                        .growsOn(TerrainType.STANDARD, 1.0)
-                        .growsOn(TerrainType.MARSH, 1.0)
-                        .growsAlongWaterOn(TerrainType.DESERT, 10.0)
-                        .withWaterEdgeShape(2, 5)
-                        .build(),
-                300, 8, 30),
-        REEDS(new Color(0.2, 0.35, 0.2, 1),
-                FoodHabitat.builder()
-                        .growsOn(TerrainType.MARSH, 1.0)
-                        .growsAlongWaterOn(TerrainType.STANDARD, 50.0) // A thin strip along the shore, so it needs a big weight to still be common
-                        .growsAlongWaterOn(TerrainType.DESERT, 15.0)
-                        .withWaterEdgeShape(1, 1)
-                        .build(),
-                150, 6, 15),
-        CACTUS(new Color(0.3, 0.45, 0.22, 1),
-                FoodHabitat.builder()
-                        .growsOn(TerrainType.DESERT, 0.5)
-                        .build(),
-                500, 12, 60),
-        SEAWEED(new Color(0.0003, 0.25, 0.1608, 1),
-                FoodHabitat.builder()
-                        .growsOn(TerrainType.WATER, 1.0)
-                        .build(),
-                300, 12, 30),
-        KELP(new Color(0.2, 0.5, 0.16, 1),
-                FoodHabitat.builder()
-                        .growsOn(TerrainType.WATER, 1.0)
-                        .build(),
-                100, 6, 50);
+    public static final class FoodType {
+        private static final int TERRAIN_TYPE_COUNT = TerrainType.values().length;
 
         private final String displayName;
         private final Color color;
         private final FoodHabitat foodHabitat;
+        private final int ticksToGrowHalfway;
         private final double growthRatePerTick;
         private final double smallestMaxSize;
         private final double largestMaxSize;
@@ -91,10 +102,17 @@ public class Food extends StationaryEntity {
          * @param smallestMaxSize    The smallest max size a new piece of this food can have
          * @param largestMaxSize     The largest max size a new piece of this food can have
          */
-        FoodType(final Color color,  final FoodHabitat foodHabitat, final int ticksToGrowHalfway, final double smallestMaxSize, final double largestMaxSize) {
-            this.displayName = name().charAt(0) + name().substring(1).toLowerCase();   // CARROT becomes Carrot
+        public FoodType(@NotNull String displayName, @NotNull Color color, @NotNull FoodHabitat foodHabitat,
+                        int ticksToGrowHalfway, double smallestMaxSize, double largestMaxSize) {
+            if (displayName.isBlank()) throw new IllegalArgumentException("A food type needs a name.");
+            if (ticksToGrowHalfway < 1) throw new IllegalArgumentException("A food must take at least one tick to grow halfway: " + ticksToGrowHalfway);
+            if (!(smallestMaxSize > 0) || !(largestMaxSize >= smallestMaxSize)) {
+                throw new IllegalArgumentException("Bad food size range: " + smallestMaxSize + " to " + largestMaxSize);
+            }
+            this.displayName = displayName.strip();
             this.color = color;
             this.foodHabitat = foodHabitat;
+            this.ticksToGrowHalfway = ticksToGrowHalfway;
             this.growthRatePerTick = 1 - Math.pow(0.5, 1.0 / ticksToGrowHalfway);
             this.smallestMaxSize = smallestMaxSize;
             this.largestMaxSize = largestMaxSize;
@@ -106,7 +124,7 @@ public class Food extends StationaryEntity {
         }
 
         /**
-         * @return The name to show in the UI, made from the constant's name
+         * @return The name to show in the UI
          */
         public String getDisplayName() {
             return displayName;
@@ -120,6 +138,10 @@ public class Food extends StationaryEntity {
             return foodHabitat;
         }
 
+        public int getTicksToGrowHalfway() {
+            return ticksToGrowHalfway;
+        }
+
         public double getGrowthRatePerTick() {
             return growthRatePerTick;
         }
@@ -131,11 +153,71 @@ public class Food extends StationaryEntity {
         public double getLargestMaxSize() {
             return largestMaxSize;
         }
+
+        /**
+         * Writes everything about this food type, for a save to keep its own copy of the foods it was played with.
+         * Read back with {@link #readFrom}.
+         */
+        public void writeTo(@NotNull DataOutputStream out) throws IOException {
+            out.writeUTF(displayName);
+            out.writeDouble(color.getRed());
+            out.writeDouble(color.getGreen());
+            out.writeDouble(color.getBlue());
+            out.writeInt(TERRAIN_TYPE_COUNT);
+            for (TerrainType terrainType : TerrainType.values()) {
+                out.writeDouble(foodHabitat.getGrowthWeight(terrainType));
+                out.writeDouble(foodHabitat.getWaterEdgeWeight(terrainType));
+            }
+            out.writeDouble(foodHabitat.getPreferredWaterDistanceInTiles());
+            out.writeDouble(foodHabitat.getWaterEdgeWidthInTiles());
+            out.writeInt(ticksToGrowHalfway);
+            out.writeDouble(smallestMaxSize);
+            out.writeDouble(largestMaxSize);
+        }
+
+        /**
+         * Reads a food type written by {@link #writeTo}. Terrain types added since it was written don't grow it.
+         */
+        public static @NotNull FoodType readFrom(@NotNull DataInputStream in) throws IOException {
+            String displayName = in.readUTF();
+            Color color = new Color(readFraction(in), readFraction(in), readFraction(in), 1);
+            int savedTerrainTypeCount = in.readInt();
+            if (savedTerrainTypeCount < 0 || savedTerrainTypeCount > 1000) {
+                throw new IOException("Corrupt food type: bad number of terrain types.");
+            }
+            FoodHabitat.Builder habitatBuilder = FoodHabitat.builder();
+            TerrainType[] terrainTypes = TerrainType.values();
+            for (int terrainIndex = 0; terrainIndex < savedTerrainTypeCount; terrainIndex++) {
+                double growthWeight = in.readDouble();
+                double waterEdgeWeight = in.readDouble();
+                if (terrainIndex < terrainTypes.length) {
+                    habitatBuilder.growsOn(terrainTypes[terrainIndex], growthWeight)
+                            .growsAlongWaterOn(terrainTypes[terrainIndex], waterEdgeWeight);
+                }
+            }
+            habitatBuilder.withWaterEdgeShape(in.readDouble(), in.readDouble());
+            try {
+                return new FoodType(displayName, color, habitatBuilder.build(), in.readInt(), in.readDouble(), in.readDouble());
+            } catch (IllegalArgumentException exception) {
+                throw new IOException("Corrupt food type '" + displayName + "': " + exception.getMessage(), exception);
+            }
+        }
+
+        private static double readFraction(@NotNull DataInputStream in) throws IOException {
+            double value = in.readDouble();
+            if (!(value >= 0 && value <= 1)) throw new IOException("Corrupt food type: bad color.");
+            return value;
+        }
+
+        @Override
+        public @NotNull String toString() {
+            return displayName;
+        }
     }
 
     /**
-     * How much an agent likes each {@link FoodType}, from 0 to 1, indexed by the food type's ordinal.
-     * It sizes itself to the number of food types, so adding a food type needs nothing changed here.
+     * How much an agent likes each {@link FoodType}, from 0 to 1, indexed by the food type's position in the game's
+     * food types (see {@link #getFoodTypes()}). It sizes itself to the number of food types.
      */
     public record FoodPreference(double @NotNull [] preferences, double balancedScore) {
         private static final double POLARIZATION_THRESHOLD = 0.6;
@@ -161,9 +243,13 @@ public class Food extends StationaryEntity {
          */
         private static final double SMALLEST_VALUE_MUTATED_FROM = 0.05;
 
+        /**
+         * Not checked against the game's food types, since a save's agents are read before its foods become the game's.
+         * Agents check it when they are made instead.
+         */
         public FoodPreference {
-            if (preferences.length != FOOD_TYPE_COUNT) {
-                throw new IllegalArgumentException("Expected " + FOOD_TYPE_COUNT + " food preferences, got " + preferences.length + ".");
+            if (preferences.length == 0) {
+                throw new IllegalArgumentException("An agent needs a preference for at least one food.");
             }
             preferences = preferences.clone();
         }
@@ -197,8 +283,9 @@ public class Food extends StationaryEntity {
 
         @Contract(" -> new")
         public static @NotNull FoodPreference random() {
-            double[] randomPreferences = new double[FOOD_TYPE_COUNT];
-            for (int foodTypeIndex = 0; foodTypeIndex < FOOD_TYPE_COUNT; foodTypeIndex++) {
+            int foodTypeCount = getFoodTypeCount();
+            double[] randomPreferences = new double[foodTypeCount];
+            for (int foodTypeIndex = 0; foodTypeIndex < foodTypeCount; foodTypeIndex++) {
                 randomPreferences[foodTypeIndex] = polarize(ThreadLocalRandom.current().nextDouble());
             }
             return new FoodPreference(randomPreferences);
@@ -251,12 +338,19 @@ public class Food extends StationaryEntity {
         }
 
         @Contract(pure = true)
-        private double getCompatibility(@NotNull FoodType foodType) {
-            return calculateCompatibility(preferences[foodType.ordinal()]);
+        private double getCompatibility(int foodTypeIndex) {
+            return calculateCompatibility(preferences[foodTypeIndex]);
         }
 
         /**
-         * @param foodTypeIndex The food type's ordinal
+         * @return How many foods this holds a preference for
+         */
+        public int size() {
+            return preferences.length;
+        }
+
+        /**
+         * @param foodTypeIndex The food type's position in the game's food types
          * @return How much this agent likes that food, from 0 to 1
          */
         public double getPreference(int foodTypeIndex) {
@@ -264,7 +358,7 @@ public class Food extends StationaryEntity {
         }
 
         /**
-         * @return A copy of every preference, indexed by the food type's ordinal
+         * @return A copy of every preference, indexed by the food type's position in the game's food types
          */
         @Override
         public double @NotNull [] preferences() {
@@ -272,8 +366,8 @@ public class Food extends StationaryEntity {
         }
 
         /**
-         * Writes how many preferences there are, then each one. The count lets a save made before a food was added
-         * still be read afterwards, see {@link #readValues}.
+         * Writes how many preferences there are, then each one. Read back with {@link #readSavedValues(DataInputStream)},
+         * then turned back into preferences with {@link #fromSavedValues}.
          */
         public void writeValues(@NotNull DataOutputStream out) throws IOException {
             out.writeInt(preferences.length);
@@ -283,31 +377,46 @@ public class Food extends StationaryEntity {
         }
 
         /**
-         * Reads preferences written by {@link #writeValues}. If food types have been added since, the agent gets a
-         * neutral preference (no energy gained or lost) for the new ones. If any were removed, the extras are dropped.
+         * Reads preferences written by {@link #writeValues}, as they were saved.
          */
-        public static @NotNull FoodPreference readValues(@NotNull DataInputStream in) throws IOException {
-            return readValues(in, in.readInt());
+        public static double @NotNull [] readSavedValues(@NotNull DataInputStream in) throws IOException {
+            return readSavedValues(in, in.readInt());
         }
 
         /**
          * Reads {@code savedCount} preferences when the count isn't in the file, which is how files from before
-         * {@link #writeValues} wrote the count store them. Handles added and removed food types like {@link #readValues(DataInputStream)}.
+         * {@link #writeValues} wrote the count store them.
          */
-        public static @NotNull FoodPreference readValues(@NotNull DataInputStream in, int savedCount) throws IOException {
-            if (savedCount < 0) {
-                throw new IOException("Corrupt save file: negative number of food preferences.");
+        public static double @NotNull [] readSavedValues(@NotNull DataInputStream in, int savedCount) throws IOException {
+            if (savedCount < 0 || savedCount > MAX_SAVED_PREFERENCE_COUNT) {
+                throw new IOException("Corrupt save file: bad number of food preferences.");
             }
-
-            double[] loadedPreferences = new double[FOOD_TYPE_COUNT];
-            Arrays.fill(loadedPreferences, MIN_FOOD_PREFERENCE_WITHOUT_POISON);
+            double[] savedPreferences = new double[savedCount];
             for (int savedIndex = 0; savedIndex < savedCount; savedIndex++) {
-                double savedPreference = in.readDouble();
-                if (savedIndex < FOOD_TYPE_COUNT) {
-                    loadedPreferences[savedIndex] = savedPreference;
+                savedPreferences[savedIndex] = in.readDouble();
+            }
+            return savedPreferences;
+        }
+
+        /**
+         * Lines saved preferences up with {@code foodTypes}. A food the saved agent didn't know about gets a neutral
+         * preference (no energy gained or lost), and preferences for foods that aren't in {@code foodTypes} are dropped.
+         *
+         * @param savedFoodNames The name of the food each saved preference was for, which matches them up by name.
+         *                       {@code null} matches them up by position instead, for files that didn't save the names.
+         */
+        public static @NotNull FoodPreference fromSavedValues(double @NotNull [] savedPreferences, @Nullable List<String> savedFoodNames,
+                                                              @NotNull List<FoodType> foodTypes) {
+            double[] preferences = new double[foodTypes.size()];
+            Arrays.fill(preferences, MIN_FOOD_PREFERENCE_WITHOUT_POISON);
+            for (int savedIndex = 0; savedIndex < savedPreferences.length; savedIndex++) {
+                int foodTypeIndex = (savedFoodNames == null)
+                        ? savedIndex : indexOfFoodNamed(foodTypes, savedFoodNames.get(savedIndex));
+                if (foodTypeIndex >= 0 && foodTypeIndex < preferences.length) {
+                    preferences[foodTypeIndex] = Math.clamp(savedPreferences[savedIndex], 0, 1);
                 }
             }
-            return new FoodPreference(loadedPreferences);
+            return new FoodPreference(preferences);
         }
 
         /**
@@ -387,57 +496,90 @@ public class Food extends StationaryEntity {
     }
 
     public Food(Vector position, double maxSize, @NotNull Environment env) {
-        FoodType foodType = FoodType.values()[ThreadLocalRandom.current().nextInt(0, FOOD_TYPE_COUNT)];
+        int foodTypeIndex = ThreadLocalRandom.current().nextInt(0, getFoodTypeCount());
+        FoodType foodType = foodTypes.get(foodTypeIndex);
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
+        this.foodTypeIndex = foodTypeIndex;
         this.maxSize = maxSize;
     }
 
     /**
      * Recreates a piece of food exactly as it was saved: same type and current size.
      *
-     * @param foodTypeIndex The food type's ordinal, as returned by {@link #getFoodTypeIndex()}
+     * @param foodTypeIndex The food type's position in the game's food types, as returned by {@link #getFoodTypeIndex()}
      */
     public Food(Vector position, double maxSize, double radius, int foodTypeIndex, @NotNull Environment env) {
-        FoodType foodType = FoodType.values()[foodTypeIndex];
+        FoodType foodType = foodTypes.get(foodTypeIndex);
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
+        this.foodTypeIndex = foodTypeIndex;
         this.maxSize = maxSize;
         setRadius(Math.clamp(radius, 0, maxSize));
     }
 
     /**
      * Creates a new piece of food of the given type, with a random max size from that type's size range.
+     *
+     * @param foodTypeIndex The food type's position in the game's food types
      */
-    public Food(Vector position, @NotNull FoodType foodType, @NotNull Environment env) {
+    public Food(Vector position, int foodTypeIndex, @NotNull Environment env) {
+        FoodType foodType = foodTypes.get(foodTypeIndex);
         double maxSize = foodType.pickRandomMaxSize();
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
+        this.foodTypeIndex = foodTypeIndex;
         this.maxSize = maxSize;
     }
 
-    public static int getFoodTypeCount() {
-        return FOOD_TYPE_COUNT;
+    /**
+     * @return The food types of the game being played, in the order agents' preferences and saves refer to them by
+     */
+    public static @NotNull List<FoodType> getFoodTypes() {
+        return foodTypes;
     }
 
     /**
-     * @param foodTypeIndex The food type's ordinal, as returned by {@link #getFoodTypeIndex()}
+     * Changes the food types the game is played with. Only call this between games, while there are no agents or food,
+     * since every agent's preferences and every piece of food refer to food types by their position in this list.
+     */
+    public static void setFoodTypes(@NotNull List<FoodType> newFoodTypes) {
+        if (newFoodTypes.isEmpty()) throw new IllegalArgumentException("A game needs at least one food type.");
+        foodTypes = List.copyOf(newFoodTypes);
+    }
+
+    public static int getFoodTypeCount() {
+        return foodTypes.size();
+    }
+
+    /**
+     * @param foodTypeIndex The food type's position in the game's food types, as returned by {@link #getFoodTypeIndex()}
      * @return The color food of that type is drawn in
      */
     public static @NotNull Color getTypeColor(int foodTypeIndex) {
-        return FoodType.values()[foodTypeIndex].getColor();
+        return foodTypes.get(foodTypeIndex).getColor();
     }
 
     /**
-     * @param foodTypeIndex The food type's ordinal, as returned by {@link #getFoodTypeIndex()}
+     * @param foodTypeIndex The food type's position in the game's food types, as returned by {@link #getFoodTypeIndex()}
      * @return The name food of that type is shown with in the UI
      */
     public static @NotNull String getTypeName(int foodTypeIndex) {
-        return FoodType.values()[foodTypeIndex].getDisplayName();
+        return foodTypes.get(foodTypeIndex).getDisplayName();
+    }
+
+    /**
+     * @return The position of the food type named {@code name} (ignoring case) in {@code foodTypes}, or -1 if there isn't one
+     */
+    public static int indexOfFoodNamed(@NotNull List<FoodType> foodTypes, @NotNull String name) {
+        for (int foodTypeIndex = 0; foodTypeIndex < foodTypes.size(); foodTypeIndex++) {
+            if (foodTypes.get(foodTypeIndex).getDisplayName().equalsIgnoreCase(name.strip())) return foodTypeIndex;
+        }
+        return -1;
     }
 
     public int getFoodTypeIndex() {
-        return foodType.ordinal();
+        return foodTypeIndex;
     }
 
     /**
@@ -452,13 +594,13 @@ public class Food extends StationaryEntity {
     }
 
     /**
-     * @return Where each type of food grows, indexed by the food type's ordinal
+     * @return Where each of the game's food types grows, indexed by the food type's position in the game's food types
      */
     public static @NotNull FoodHabitat @NotNull [] getHabitatsByType() {
-        FoodType[] foodTypes = FoodType.values();
-        FoodHabitat[] habitatsByType = new FoodHabitat[foodTypes.length];
-        for (int foodTypeIndex = 0; foodTypeIndex < foodTypes.length; foodTypeIndex++) {
-            habitatsByType[foodTypeIndex] = foodTypes[foodTypeIndex].getFoodHabitat();
+        List<FoodType> currentFoodTypes = foodTypes;
+        FoodHabitat[] habitatsByType = new FoodHabitat[currentFoodTypes.size()];
+        for (int foodTypeIndex = 0; foodTypeIndex < habitatsByType.length; foodTypeIndex++) {
+            habitatsByType[foodTypeIndex] = currentFoodTypes.get(foodTypeIndex).getFoodHabitat();
         }
         return habitatsByType;
     }
@@ -478,7 +620,7 @@ public class Food extends StationaryEntity {
     }
 
     public double getValue(@NotNull FoodPreference foodPreference) {
-        return getRadius() * RADIUS_VALUE_SCALE * getTerrainType().getFoodValue() * foodPreference.getCompatibility(foodType);
+        return getRadius() * RADIUS_VALUE_SCALE * getTerrainType().getFoodValue() * foodPreference.getCompatibility(foodTypeIndex);
     }
 
     /**
@@ -506,6 +648,6 @@ public class Food extends StationaryEntity {
     }
 
     public float getFoodType() {
-        return (float) foodType.ordinal() / FOOD_TYPE_COUNT;
+        return (float) foodTypeIndex / getFoodTypeCount();
     }
 }

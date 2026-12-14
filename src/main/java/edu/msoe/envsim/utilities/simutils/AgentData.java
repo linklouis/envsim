@@ -7,9 +7,12 @@ import edu.msoe.envsim.utilities.other.Vector;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
+import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 
@@ -23,11 +26,16 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
     /**
      * The layout of an agent in a file. Version 1 had no header in agent files and wrote exactly three food preferences
-     * with no count. Version 2 writes a count first, so adding a food type doesn't break saved agents.
-     * Raise this when {@link #writeTo} changes, and keep reading the older layouts in {@link #readFrom(DataInputStream, int)}.
+     * with no count. Version 2 writes a count first, so adding a food type doesn't break saved agents. Version 3 agent
+     * files also write the name of each food before the agent, so its preferences still match up after the player
+     * edits the food types. The agent itself is laid out the same as in version 2.
+     * Raise this when {@link #writeTo} changes, and keep reading the older layouts in {@link #readFrom(DataInputStream, int, List, List)}.
      */
-    public static final int FORMAT_VERSION = 2;
+    public static final int FORMAT_VERSION = 3;
     public static final int FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES = 2;
+    public static final int FIRST_FORMAT_VERSION_WITH_FOOD_NAMES = 3;
+    /** More foods than this in an agent file means the file is corrupt */
+    private static final int MAX_FOOD_NAME_COUNT = 10_000;
     /** How many food preferences version 1 files hold. */
     private static final int VERSION_1_FOOD_PREFERENCE_COUNT = 3;
     /** Spells "ENVA". Starts every agent file written since the format got a version, which tells them from version 1 files. */
@@ -123,6 +131,12 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
             out.writeInt(AGENT_FILE_MAGIC_NUMBER);
             out.writeInt(FORMAT_VERSION);
+            // The game's foods, which the preferences are in the order of
+            List<Food.FoodType> foodTypes = Food.getFoodTypes();
+            out.writeInt(foodTypes.size());
+            for (Food.FoodType foodType : foodTypes) {
+                out.writeUTF(foodType.getDisplayName());
+            }
             writeTo(out);
         }
     }
@@ -160,9 +174,10 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
     /**
      * Source: Google Gemini
-     * @param file
-     * @return
-     * @throws IOException
+     * <p>
+     * Reads an agent saved with {@link #saveToFile}. Its food preferences are matched up with the food types of the game
+     * being played, by name, so a food the agent didn't know about gets a neutral preference.
+     * </p>
      */
     public static @NotNull AgentData loadFromFile(@NotNull File file) throws IOException {
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
@@ -170,7 +185,7 @@ public record AgentData(Vector position, Color color, double energy, double maxA
             if (in.readInt() != AGENT_FILE_MAGIC_NUMBER) {
                 // A version 1 file has no header: what was just read is the first half of the agent's x position
                 in.reset();
-                return readFrom(in, 1);
+                return readFrom(in, 1, namesOfBuiltInFoods(VERSION_1_FOOD_PREFERENCE_COUNT), Food.getFoodTypes());
             }
 
             int fileVersion = in.readInt();
@@ -181,25 +196,44 @@ public record AgentData(Vector position, Color color, double energy, double maxA
                 throw new IOException("This agent was saved by a newer version of the game (agent format "
                         + fileVersion + ", but this build reads up to " + FORMAT_VERSION + ").");
             }
-            return readFrom(in, fileVersion);
+
+            List<String> savedFoodNames = null;   // Older files didn't save them, and readFrom works out what they were
+            if (fileVersion >= FIRST_FORMAT_VERSION_WITH_FOOD_NAMES) {
+                int foodNameCount = in.readInt();
+                if (foodNameCount < 0 || foodNameCount > MAX_FOOD_NAME_COUNT) {
+                    throw new IOException("Corrupt agent file: bad number of foods.");
+                }
+                savedFoodNames = new ArrayList<>(foodNameCount);
+                for (int foodIndex = 0; foodIndex < foodNameCount; foodIndex++) {
+                    savedFoodNames.add(in.readUTF());
+                }
+            }
+            return readFrom(in, fileVersion, savedFoodNames, Food.getFoodTypes());
         } catch (EOFException exception) {
             throw new IOException("This agent file is incomplete.", exception);
         }
     }
 
     /**
-     * Reads one agent written by {@link #writeTo(DataOutputStream)} in the current layout.
+     * Reads one agent written by {@link #writeTo(DataOutputStream)} in the current layout, whose food preferences are
+     * in the order of the game's food types.
      */
     public static @NotNull AgentData readFrom(@NotNull DataInputStream in) throws IOException {
-        return readFrom(in, FORMAT_VERSION);
+        return readFrom(in, FORMAT_VERSION, null, Food.getFoodTypes());
     }
 
     /**
      * Reads one agent written by {@link #writeTo(DataOutputStream)}.
      *
-     * @param formatVersion The layout the agent was written in. Older layouts are converted as they are read.
+     * @param formatVersion  The layout the agent was written in. Older layouts are converted as they are read.
+     * @param savedFoodNames The name of the food each of the agent's saved preferences is for, or {@code null} if the
+     *                       preferences are already in the order of {@code foodTypes}. Agents from before foods could be
+     *                       edited only ever had the built-in foods, so they are matched up as those if this is
+     *                       {@code null} and the format is older than {@link #FIRST_FORMAT_VERSION_WITH_FOOD_NAMES}.
+     * @param foodTypes      The food types the agent's preferences are put in the order of
      */
-    public static @NotNull AgentData readFrom(@NotNull DataInputStream in, int formatVersion) throws IOException {
+    public static @NotNull AgentData readFrom(@NotNull DataInputStream in, int formatVersion, @Nullable List<String> savedFoodNames,
+                                              @NotNull List<Food.FoodType> foodTypes) throws IOException {
         double px = in.readDouble();
         double py = in.readDouble();
 
@@ -215,9 +249,16 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         double attack = in.readDouble();
         double defense = in.readDouble();
         double fieldOfView = in.readDouble();
-        // Version 1 didn't write how many preferences there were. Food types added since get a neutral preference.
-        Food.FoodPreference foodPreference = (formatVersion >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES)
-                ? Food.FoodPreference.readValues(in) : Food.FoodPreference.readValues(in, VERSION_1_FOOD_PREFERENCE_COUNT);
+        // Version 1 didn't write how many preferences there were. Foods the agent didn't know about get a neutral preference.
+        double[] savedPreferences = (formatVersion >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES)
+                ? Food.FoodPreference.readSavedValues(in) : Food.FoodPreference.readSavedValues(in, VERSION_1_FOOD_PREFERENCE_COUNT);
+        if (savedFoodNames == null && formatVersion < FIRST_FORMAT_VERSION_WITH_FOOD_NAMES) {
+            savedFoodNames = namesOfBuiltInFoods(savedPreferences.length);
+        }
+        if (savedFoodNames != null && savedFoodNames.size() != savedPreferences.length) {
+            throw new IOException("Corrupt agent: " + savedPreferences.length + " food preferences for " + savedFoodNames.size() + " foods.");
+        }
+        Food.FoodPreference foodPreference = Food.FoodPreference.fromSavedValues(savedPreferences, savedFoodNames, foodTypes);
         int generation = in.readInt();
 
         NeuralNetwork brain = NeuralNetwork.load(in);
@@ -225,5 +266,14 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         return new AgentData(new Vector(px, py), color, energy, speed, turnSpeed, size,
                 visionRadius, healthRegenSpeed, swimSkill, attack, defense, fieldOfView,
                 foodPreference, brain, generation);
+    }
+
+    /**
+     * @return The names of the first {@code count} built-in foods, which is what agents saved before foods could be
+     * edited had preferences for. {@code null} if there were never that many, so they can only be matched up by position.
+     */
+    private static @Nullable List<String> namesOfBuiltInFoods(int count) {
+        if (count > Food.BUILT_IN_FOOD_TYPES.size()) return null;
+        return Food.BUILT_IN_FOOD_TYPES.subList(0, count).stream().map(Food.FoodType::getDisplayName).toList();
     }
 }

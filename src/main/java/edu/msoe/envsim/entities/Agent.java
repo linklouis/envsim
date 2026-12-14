@@ -334,6 +334,11 @@ public class Agent extends MobileEntity {
      *                      so that children don't stack on top of their parent; {@link #restore} passes the exact one.
      */
     private Agent(@NotNull AgentData agentData, @NotNull Environment env, @NotNull Vector spawnPosition) {
+        // Checked before the agent adds itself to the world, since every food is looked up by its place in the game's food types
+        if (agentData.foodPreference().size() != Food.getFoodTypeCount()) {
+            throw new IllegalArgumentException("This agent has preferences for " + agentData.foodPreference().size()
+                    + " foods, but the game has " + Food.getFoodTypeCount() + ".");
+        }
         super(spawnPosition, agentData.size(), agentData.color(), env);
 
         this.id = NEXT_ID.getAndIncrement();

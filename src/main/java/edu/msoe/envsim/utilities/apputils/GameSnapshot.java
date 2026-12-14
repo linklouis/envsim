@@ -37,6 +37,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * <ol>
  *     <li>{@link Header}, which is small enough to read on its own to list saves without loading them</li>
  *     <li>Terrain: one byte per tile holding the {@link TerrainType} ordinal, in {@code terrainData[x][y]} order</li>
+ *     <li>Food types: how many, then each one (version 10 and later). Older saves were played with the built-in foods.</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
  *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6, genetic spread from version 7 and trait ranges from version 9)</li>
@@ -50,6 +51,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *
  * @param header          Summary values, also written at the very start of the file
  * @param terrainOrdinals One byte per terrain tile
+ * @param foodTypes       The foods the game is played with. Food and agents' preferences refer to them by their place in this list.
  * @param foods           Every piece of food
  * @param agents          Every living agent
  * @param stats           The history behind the stats screen's charts
@@ -57,16 +59,16 @@ import java.util.concurrent.ThreadLocalRandom;
  * @param fertility       The ground's seed and how used up the soil is. Kept out of the {@link Header} because it is big,
  *                        and the header is read on its own to list saves.
  */
-public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdinals,
+public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdinals, @NotNull List<Food.FoodType> foodTypes,
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 9;
+    public static final int FORMAT_VERSION = 10;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
     private static final int FIRST_FORMAT_VERSION_WITH_FERTILITY = 4;
-    /** Older saves wrote their agents' food preferences without a count; {@link AgentData#readFrom(DataInputStream, int)} reads those. */
+    /** Older saves wrote their agents' food preferences without a count; {@link AgentData#readFrom(DataInputStream, int, List, List)} reads those. */
     private static final int FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES = 5;
     /** Older saves' stats samples don't have a food count, so the food chart has a gap where they are. */
     private static final int FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS = 6;
@@ -74,6 +76,10 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     private static final int FIRST_FORMAT_VERSION_WITH_GENOME_SPREAD_STATS = 7;
     /** Older saves' stats samples don't have the smallest and largest value of each trait, so the charts' ranges have a gap where they are. */
     private static final int FIRST_FORMAT_VERSION_WITH_TRAIT_RANGE_STATS = 9;
+    /** Older saves don't have their own food types, since they were all played with the built-in foods. */
+    private static final int FIRST_FORMAT_VERSION_WITH_FOOD_TYPES = 10;
+    /** More food types than this means the save is corrupt */
+    private static final int MAX_FOOD_TYPE_COUNT = 10_000;
     /** Older saves wrote a regrowth timer for every plant. A plant that is eaten is removed now, so newer saves don't have one. */
     private static final int FIRST_FORMAT_VERSION_WITHOUT_FOOD_REGROWTH_TIMER = 8;
 
@@ -107,7 +113,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     }
 
     /**
-     * @param foodTypeIndex Which food type this is (its ordinal in the Food's type enum)
+     * @param foodTypeIndex Which food type this is (its place in the snapshot's food types)
      */
     public record FoodState(double x, double y, double maxSize, double radius, int foodTypeIndex) {
     }
@@ -166,6 +172,11 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                     new BufferedOutputStream(Files.newOutputStream(temporaryPath), WRITE_BUFFER_BYTES))) {
                 writeHeader(out, header);
                 out.write(snapshot.terrainOrdinals());
+
+                out.writeInt(snapshot.foodTypes().size());
+                for (Food.FoodType foodType : snapshot.foodTypes()) {
+                    foodType.writeTo(out);
+                }
 
                 for (FoodState food : snapshot.foods()) {
                     out.writeDouble(food.x());
@@ -260,8 +271,11 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
 
             byte[] terrainOrdinals = readTerrain(in, header);
 
+            List<Food.FoodType> foodTypes = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_TYPES)
+                    ? readFoodTypes(in) : Food.BUILT_IN_FOOD_TYPES;
+
             List<FoodState> foods = new ArrayList<>(Math.min(header.foodCount(), MAX_INITIAL_LIST_CAPACITY));
-            int foodTypeCount = Food.getFoodTypeCount();
+            int foodTypeCount = foodTypes.size();
             for (int foodIndex = 0; foodIndex < header.foodCount(); foodIndex++) {
                 double x = in.readDouble();
                 double y = in.readDouble();
@@ -280,7 +294,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             List<AgentState> agents = new ArrayList<>(Math.min(header.agentCount(), MAX_INITIAL_LIST_CAPACITY));
             int agentFormatVersion = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES) ? AgentData.FORMAT_VERSION : 1;
             for (int agentIndex = 0; agentIndex < header.agentCount(); agentIndex++) {
-                AgentData data = AgentData.readFrom(in, agentFormatVersion);
+                // The agents' preferences are in the order of the save's own food types
+                AgentData data = AgentData.readFrom(in, agentFormatVersion, null, foodTypes);
                 double health = in.readDouble();
                 Vector direction = new Vector(in.readDouble(), in.readDouble());
                 Vector velocity = new Vector(in.readDouble(), in.readDouble());
@@ -299,8 +314,20 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             FertilityState fertility = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FERTILITY)
                     ? readFertilityState(in, header) : new FertilityState(ThreadLocalRandom.current().nextLong(), null);
 
-            return new GameSnapshot(header, terrainOrdinals, foods, agents, stats, difficultyKnobValues, fertility);
+            return new GameSnapshot(header, terrainOrdinals, foodTypes, foods, agents, stats, difficultyKnobValues, fertility);
         }
+    }
+
+    private static @NotNull List<Food.FoodType> readFoodTypes(@NotNull DataInputStream in) throws IOException {
+        int foodTypeCount = in.readInt();
+        if (foodTypeCount < 1 || foodTypeCount > MAX_FOOD_TYPE_COUNT) {
+            throw new IOException("Corrupt save file: bad number of food types.");
+        }
+        List<Food.FoodType> foodTypes = new ArrayList<>(foodTypeCount);
+        for (int foodTypeIndex = 0; foodTypeIndex < foodTypeCount; foodTypeIndex++) {
+            foodTypes.add(Food.FoodType.readFrom(in));
+        }
+        return List.copyOf(foodTypes);
     }
 
     private static @NotNull Map<String, Double> readDifficultyKnobValues(@NotNull DataInputStream in) throws IOException {
