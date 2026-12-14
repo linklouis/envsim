@@ -53,8 +53,9 @@ public class GroupSelectionPane extends VBox {
         killButton.setStyle("-fx-text-fill: #ff8888;");
         HBox actionRow = new HBox(8, feedButton, healButton, killButton);
 
+        Button freezeButton = createButton("Freeze...", this::freezeAfterAsking);
         Button clearButton = createButton("Clear Selection", agentInteractions::clearGroupSelection);
-        HBox clearRow = new HBox(clearButton);
+        HBox clearRow = new HBox(8, freezeButton, clearButton);
 
         Label hintLabel = new Label("Hold Shift and drag over the world to select a different area.");
         hintLabel.getStyleClass().add("caption-label");
@@ -82,6 +83,15 @@ public class GroupSelectionPane extends VBox {
         } else {
             countRefresher.stop();
         }
+    }
+
+    /**
+     * Asks which traits to freeze, then freezes them for every selected agent that is still alive, and their descendants
+     */
+    private void freezeAfterAsking() {
+        FreezeDialog.askForGroup(agentInteractions.countLivingInGroupSelection())
+                .filter(frozenTraits -> !frozenTraits.isEmpty())
+                .ifPresent(agentInteractions::freezeGroupSelection);
     }
 
     private void updateCountLabel() {

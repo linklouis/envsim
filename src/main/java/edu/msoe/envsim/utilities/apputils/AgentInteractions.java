@@ -6,6 +6,9 @@ import edu.msoe.envsim.entities.MobileEntity;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.AgentState;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.AgentData;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
+import edu.msoe.envsim.utilities.simutils.freezing.Lineage;
+import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
 import javafx.animation.Timeline;
@@ -124,7 +127,10 @@ public class AgentInteractions {
     public @NotNull CompletableFuture<List<Agent>> spawnCopies(@NotNull Agent agent, int copyCount) {
         return environment.callOnSimulationThread(() -> {
             AgentData agentData = agent.getAgentData();
-            return createCopies(agentData, agentData.position(), copyCount);
+            List<Agent> copies = createCopies(agentData, agentData.position(), copyCount);
+            // The copies have its freezes, and count as its descendants when one is lifted from it and its descendants
+            copies.forEach(copy -> copy.joinLineageAsChildOf(agent));
+            return copies;
         });
     }
 
@@ -181,9 +187,10 @@ public class AgentInteractions {
             AgentState originalState = agent.captureState();
             double healthShare = originalState.health() / originalState.data().size();
             AgentData editedDataInPlace = new AgentData(editedData, agent.getPosition());
+            // It is the same agent, so it stays where it was in its family tree
             AgentState editedState = new AgentState(editedDataInPlace, healthShare * editedDataInPlace.size(),
                     originalState.direction(), originalState.velocity(), originalState.speed(),
-                    originalState.wanderOffset(), originalState.birthTick());
+                    originalState.wanderOffset(), originalState.birthTick(), originalState.lineage());
 
             boolean agentWasSelected = environment.getSelectedAgent() == agent;
             agent.removeAfterEditing();
@@ -320,6 +327,93 @@ public class AgentInteractions {
             }
         }
         return members;
+    }
+
+
+    /*
+     * Freezing traits:
+     */
+
+    /**
+     * Freezes traits of {@code agent} and its descendants.
+     *
+     * @return Completes on the JavaFX thread
+     */
+    public @NotNull CompletableFuture<Void> freezeLineOf(@NotNull Agent agent, @NotNull FrozenTraits frozenTraits) {
+        return environment.callOnSimulationThread(() -> {
+            if (agent.isAlive()) {
+                agent.addFreeze(TraitFreeze.create("A generation " + agent.getAgentData().generation()
+                        + " agent and its descendants", frozenTraits));
+            }
+            return null;
+        });
+    }
+
+    /**
+     * Freezes traits of every living member of {@code agent}'s species, and their descendants, with one freeze.
+     *
+     * @return Completes on the JavaFX thread with how many agents were frozen
+     */
+    public @NotNull CompletableFuture<Integer> freezeSpeciesOf(@NotNull Agent agent, @NotNull FrozenTraits frozenTraits) {
+        return environment.callOnSimulationThread(() -> {
+            List<Agent> members = findLivingMembersOfSpecies(agent);
+            TraitFreeze freeze = TraitFreeze.create("A species of " + members.size() + " agents and their descendants", frozenTraits);
+            members.forEach(member -> member.addFreeze(freeze));
+            return members.size();
+        });
+    }
+
+    /**
+     * Freezes traits of every selected agent that is still alive, and their descendants, with one freeze.
+     *
+     * @return Completes on the JavaFX thread with how many agents were frozen
+     */
+    public @NotNull CompletableFuture<Integer> freezeGroupSelection(@NotNull FrozenTraits frozenTraits) {
+        List<Agent> agents = groupSelection;
+        return environment.callOnSimulationThread(() -> {
+            List<Agent> livingAgents = agents.stream().filter(Agent::isAlive).toList();
+            TraitFreeze freeze = TraitFreeze.create(livingAgents.size() + " selected agents and their descendants", frozenTraits);
+            livingAgents.forEach(agent -> agent.addFreeze(freeze));
+            return livingAgents.size();
+        });
+    }
+
+    /**
+     * Lifts a freeze from every living agent that has it.
+     *
+     * @return Completes on the JavaFX thread with how many agents it was lifted from
+     */
+    public @NotNull CompletableFuture<Integer> liftFreeze(@NotNull TraitFreeze freeze) {
+        return environment.callOnSimulationThread(() -> {
+            int[] liftedCount = {0};
+            environment.forEachLivingAgent(agent -> {
+                if (agent.removeFreeze(freeze.id())) liftedCount[0]++;
+            });
+            return liftedCount[0];
+        });
+    }
+
+    /**
+     * Lifts a freeze from {@code agent} and its living descendants, and nobody else.
+     *
+     * @return Completes on the JavaFX thread with how many agents it was lifted from
+     */
+    public @NotNull CompletableFuture<Integer> liftFreezeFromLineOf(@NotNull Agent agent, @NotNull TraitFreeze freeze) {
+        return environment.callOnSimulationThread(() -> {
+            Lineage ancestor = agent.getLineage();
+            if (ancestor == null) return agent.removeFreeze(freeze.id()) ? 1 : 0;
+            // Found before any freeze is taken away, since taking away an agent's last freeze also takes away its lineage
+            List<Agent> line = new ArrayList<>();
+            environment.forEachLivingAgent(other -> {
+                Lineage otherLineage = other.getLineage();
+                if (otherLineage != null && otherLineage.isWithin(ancestor)) line.add(other);
+            });
+            int liftedCount = 0;
+            for (Agent member : line) {
+                if (member.removeFreeze(freeze.id())) liftedCount++;
+            }
+            return liftedCount;
+        });
     }
 
 

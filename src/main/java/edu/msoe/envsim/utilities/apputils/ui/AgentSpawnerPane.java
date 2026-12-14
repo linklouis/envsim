@@ -336,7 +336,9 @@ public class AgentSpawnerPane extends VBox {
             return (problem != null) ? problem : "Unreadable";
         }
         UnitSystem unitSystem = AppSettings.getUnitSystem();
-        return "Gen " + UnitSystem.formatWholeNumber(data.generation()) + "  ·  size " + unitSystem.formatLength(data.size());
+        String description = "Gen " + UnitSystem.formatWholeNumber(data.generation()) + "  ·  size " + unitSystem.formatLength(data.size());
+        // Its copies will have its freezes too, so the player should know before spawning it
+        return data.freezes().isEmpty() ? description : description + "  ·  \uD83D\uDD12 frozen traits";
     }
 
     private void restyleCards() {

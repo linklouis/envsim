@@ -167,6 +167,16 @@
                 </VBox>
             </VBox>
 
+            <!-- Freezes Section. Filled in by AgentInspectorPane, and hidden while nothing about the agent is frozen -->
+            <VBox fx:id="freezesCard" style="-fx-background-color: rgba(40, 40, 40, 0.6); -fx-background-radius: 6; -fx-border-color: #444; -fx-border-radius: 6;">
+                <HBox fx:id="freezesHeader" alignment="CENTER_LEFT" style="-fx-padding: 8 10; -fx-cursor: hand;">
+                    <Label fx:id="freezesArrowLabel" text="▼" styleClass="telemetry-category-label" style="-fx-font-size: 9px;"/>
+                    <HBox minWidth="6"/>
+                    <Label text="FROZEN TRAITS" styleClass="telemetry-category-label"/>
+                </HBox>
+                <VBox fx:id="freezesContent" spacing="10" style="-fx-padding: 0 10 10 10;"/>
+            </VBox>
+
         </VBox>
     </ScrollPane>
 
@@ -198,6 +208,7 @@
                 </HBox>
                 <HBox spacing="6">
                     <Button text="Edit Stats..." styleClass="sim-button" focusTraversable="false" onAction="#editCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button text="Freeze..." styleClass="sim-button" focusTraversable="false" onAction="#freezeCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
                     <Button fx:id="highlightSpeciesButton" text="Highlight Species" styleClass="sim-button" focusTraversable="false" onAction="#toggleSpeciesHighlight" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
                 </HBox>
                 <HBox spacing="6">

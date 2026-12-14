@@ -309,9 +309,18 @@ public class Food extends StationaryEntity {
 
         @Contract("_ -> new")
         public @NotNull FoodPreference mutate(double mutationSize) {
+            return mutate(mutationSize, Set.of());
+        }
+
+        /**
+         * @param frozenFoodTypeIndices The foods whose preference stays exactly the same
+         */
+        @Contract("_, _ -> new")
+        public @NotNull FoodPreference mutate(double mutationSize, @NotNull Set<Integer> frozenFoodTypeIndices) {
             double[] mutatedPreferences = new double[preferences.length];
             for (int foodTypeIndex = 0; foodTypeIndex < mutatedPreferences.length; foodTypeIndex++) {
-                mutatedPreferences[foodTypeIndex] = mutateOne(preferences[foodTypeIndex], mutationSize);
+                mutatedPreferences[foodTypeIndex] = frozenFoodTypeIndices.contains(foodTypeIndex)
+                        ? preferences[foodTypeIndex] : mutateOne(preferences[foodTypeIndex], mutationSize);
             }
 
             // TODO: Eventually replace with making it more likely for more concentrated setups to happen, but generalists still possible
@@ -319,6 +328,7 @@ public class Food extends StationaryEntity {
             int iterations = 0;
             while (calculatePreferenceConcentration(mutatedPreferences) < MIN_PREFERENCE_CONCENTRATION && iterations++ < 25) {
                 for (int foodTypeIndex = 0; foodTypeIndex < mutatedPreferences.length; foodTypeIndex++) {
+                    if (frozenFoodTypeIndices.contains(foodTypeIndex)) continue;
                     mutatedPreferences[foodTypeIndex] = polarize(mutatedPreferences[foodTypeIndex] * 0.99, threshold);
                 }
                 threshold += (1.0 - threshold) / 2.0;

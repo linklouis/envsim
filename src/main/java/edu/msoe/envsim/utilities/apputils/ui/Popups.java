@@ -163,7 +163,7 @@ public final class Popups {
         return new SeveralChosen(answer.orElse(null), chosenIndices);
     }
 
-    private static @NotNull Dialog<ButtonType> createDialog(@NotNull String title, @NotNull String header, @NotNull Node body,
+    static @NotNull Dialog<ButtonType> createDialog(@NotNull String title, @NotNull String header, @NotNull Node body,
                                                             @NotNull ButtonType... buttonTypes) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(title);
@@ -190,7 +190,7 @@ public final class Popups {
         return dialog;
     }
 
-    private static @NotNull Node createMessageNode(@NotNull String message) {
+    static @NotNull Node createMessageNode(@NotNull String message) {
         Label messageLabel = createLabel(message, "value-label");
         if (message.length() <= LONGEST_MESSAGE_WITHOUT_SCROLLING) return messageLabel;
 

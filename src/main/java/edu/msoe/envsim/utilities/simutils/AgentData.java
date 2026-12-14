@@ -4,6 +4,9 @@ import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.other.NeuralNetwork;
 import edu.msoe.envsim.utilities.other.Vector;
+import edu.msoe.envsim.utilities.simutils.freezing.FreezableTrait;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
+import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
@@ -16,9 +19,14 @@ import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 
+/**
+ * @param freezes The freezes the player put on the agent or one of its ancestors, which stop some of its traits from
+ *                changing in its children. Its children get them too.
+ */
 public record AgentData(Vector position, Color color, double energy, double maxAcceleration, double turnSpeed, double size,
                         double visionRadius, double healthRegenSpeed, double swimSkill, double attack, double defense,
-                        double fieldOfView, Food.FoodPreference foodPreference, NeuralNetwork brain, int generation) {
+                        double fieldOfView, Food.FoodPreference foodPreference, NeuralNetwork brain, int generation,
+                        List<TraitFreeze> freezes) {
     public static final double MUTATION_CHANCE = 0.1;
     public static final double NEURON_MUTATION_SIZE = 0.05;
     public static final double ATTRIBUTE_MUTATION_SIZE = 0.1;
@@ -28,12 +36,16 @@ public record AgentData(Vector position, Color color, double energy, double maxA
      * The layout of an agent in a file. Version 1 had no header in agent files and wrote exactly three food preferences
      * with no count. Version 2 writes a count first, so adding a food type doesn't break saved agents. Version 3 agent
      * files also write the name of each food before the agent, so its preferences still match up after the player
-     * edits the food types. The agent itself is laid out the same as in version 2.
+     * edits the food types. The agent itself is laid out the same as in version 2. Version 4 adds the agent's freezes
+     * after its brain.
      * Raise this when {@link #writeTo} changes, and keep reading the older layouts in {@link #readFrom(DataInputStream, int, List, List)}.
      */
-    public static final int FORMAT_VERSION = 3;
+    public static final int FORMAT_VERSION = 4;
     public static final int FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES = 2;
     public static final int FIRST_FORMAT_VERSION_WITH_FOOD_NAMES = 3;
+    public static final int FIRST_FORMAT_VERSION_WITH_FREEZES = 4;
+    /** More freezes than this on one agent means the file is corrupt */
+    private static final int MAX_FREEZE_COUNT = 10_000;
     /** More foods than this in an agent file means the file is corrupt */
     private static final int MAX_FOOD_NAME_COUNT = 10_000;
     /** How many food preferences version 1 files hold. */
@@ -65,30 +77,54 @@ public record AgentData(Vector position, Color color, double energy, double maxA
         this(position, data.color(), data.energy(), data.maxAcceleration(),
                 data.turnSpeed(), data.size(), data.visionRadius(), data.healthRegenSpeed(),
                 data.swimSkill(), data.attack(), data.defense(), data.fieldOfView(),
-                data.foodPreference(), data.brain().copy(), data.generation());
+                data.foodPreference(), data.brain().copy(), data.generation(), data.freezes());
     }
 
     @Contract(" -> new")
     public @NotNull AgentData mutate() {
+        return mutate(FrozenTraits.NONE);
+    }
+
+    /**
+     * @param alsoFrozen Traits to keep the same on top of the ones this agent's own {@link #freezes} keep the same,
+     *                   like the ones frozen for the whole game
+     * @return A child of this agent, which has its freezes too
+     */
+    @Contract("_ -> new")
+    public @NotNull AgentData mutate(@NotNull FrozenTraits alsoFrozen) {
+        FrozenTraits frozen = FrozenTraits.unionOf(freezes).union(alsoFrozen);
         // Worked out first, so the child's vision radius is kept above the child's own size, not its parent's
-        double childSize = Math.max(mutateAttribute(size), Agent.MIN_SIZE);
+        double childSize = frozen.isFrozen(FreezableTrait.SIZE) ? size : Math.max(mutateAttribute(size), Agent.MIN_SIZE);
         return new AgentData(
                 position().add(Vector.random(100 + size() * 2)),
                 color(),
                 energy, // TODO: Children should actually get the cost subtracted from each parent's health (What did I mean by this?)
-                mutateAttribute(maxAcceleration),
-                mutateAttribute(turnSpeed),
+                mutateUnlessFrozen(maxAcceleration, FreezableTrait.MAX_ACCELERATION, frozen),
+                mutateUnlessFrozen(turnSpeed, FreezableTrait.TURN_SPEED, frozen),
                 childSize,
-                Math.max(mutateAttribute(visionRadius), childSize),
-                mutateAttribute(healthRegenSpeed),
-                Math.clamp(mutateAttribute(swimSkill), 0, 1),
-                mutateAttribute(attack),
-                mutateAttribute(defense),
-                Math.clamp(mutateAttribute(fieldOfView), 0, MAX_FOV),
-                foodPreference.mutate(ATTRIBUTE_MUTATION_SIZE),
-                this.brain.child(MUTATION_CHANCE, NEURON_MUTATION_SIZE),
-                generation + 1
+                frozen.isFrozen(FreezableTrait.VISION_RADIUS) ? visionRadius : Math.max(mutateAttribute(visionRadius), childSize),
+                mutateUnlessFrozen(healthRegenSpeed, FreezableTrait.HEALTH_REGEN_SPEED, frozen),
+                frozen.isFrozen(FreezableTrait.SWIM_SKILL) ? swimSkill : Math.clamp(mutateAttribute(swimSkill), 0, 1),
+                mutateUnlessFrozen(attack, FreezableTrait.ATTACK, frozen),
+                mutateUnlessFrozen(defense, FreezableTrait.DEFENSE, frozen),
+                frozen.isFrozen(FreezableTrait.FIELD_OF_VIEW) ? fieldOfView : Math.clamp(mutateAttribute(fieldOfView), 0, MAX_FOV),
+                foodPreference.mutate(ATTRIBUTE_MUTATION_SIZE, frozen.foodTypeIndices()),
+                frozen.isFrozen(FreezableTrait.BRAIN) ? brain.copy() : this.brain.child(MUTATION_CHANCE, NEURON_MUTATION_SIZE),
+                generation + 1,
+                freezes
         );
+    }
+
+    private double mutateUnlessFrozen(double attribute, @NotNull FreezableTrait trait, @NotNull FrozenTraits frozen) {
+        return frozen.isFrozen(trait) ? attribute : mutateAttribute(attribute);
+    }
+
+    /**
+     * @return The same agent with different freezes
+     */
+    public @NotNull AgentData withFreezes(@NotNull List<TraitFreeze> newFreezes) {
+        return new AgentData(position, color, energy, maxAcceleration, turnSpeed, size, visionRadius, healthRegenSpeed,
+                swimSkill, attack, defense, fieldOfView, foodPreference, brain, generation, List.copyOf(newFreezes));
     }
 
     /**
@@ -170,6 +206,11 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
         // Serialize Neural Networks
         brain.save(out);
+
+        out.writeInt(freezes.size());
+        for (TraitFreeze freeze : freezes) {
+            freeze.writeTo(out);
+        }
     }
 
     /**
@@ -263,9 +304,38 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
         NeuralNetwork brain = NeuralNetwork.load(in);
 
+        List<TraitFreeze> freezes = List.of();
+        if (formatVersion >= FIRST_FORMAT_VERSION_WITH_FREEZES) {
+            int freezeCount = in.readInt();
+            if (freezeCount < 0 || freezeCount > MAX_FREEZE_COUNT) throw new IOException("Corrupt agent: bad number of freezes.");
+            int[] currentIndexOfSavedFood = (savedFoodNames == null) ? null : findCurrentFoodIndices(savedFoodNames, foodTypes);
+            List<TraitFreeze> readFreezes = new ArrayList<>(freezeCount);
+            for (int freezeIndex = 0; freezeIndex < freezeCount; freezeIndex++) {
+                readFreezes.add(TraitFreeze.readFrom(in, currentIndexOfSavedFood));
+            }
+            freezes = List.copyOf(readFreezes);
+        }
+
         return new AgentData(new Vector(px, py), color, energy, speed, turnSpeed, size,
                 visionRadius, healthRegenSpeed, swimSkill, attack, defense, fieldOfView,
-                foodPreference, brain, generation);
+                foodPreference, brain, generation, freezes);
+    }
+
+    /**
+     * @return Where each of the saved foods is in {@code foodTypes}, by name, or -1 for one that isn't there
+     */
+    private static int @NotNull [] findCurrentFoodIndices(@NotNull List<String> savedFoodNames, @NotNull List<Food.FoodType> foodTypes) {
+        int[] currentIndices = new int[savedFoodNames.size()];
+        for (int savedIndex = 0; savedIndex < currentIndices.length; savedIndex++) {
+            currentIndices[savedIndex] = -1;
+            for (int foodTypeIndex = 0; foodTypeIndex < foodTypes.size(); foodTypeIndex++) {
+                if (foodTypes.get(foodTypeIndex).getDisplayName().equals(savedFoodNames.get(savedIndex))) {
+                    currentIndices[savedIndex] = foodTypeIndex;
+                    break;
+                }
+            }
+        }
+        return currentIndices;
     }
 
     /**

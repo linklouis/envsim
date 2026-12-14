@@ -14,6 +14,7 @@ import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
 import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
@@ -142,6 +143,8 @@ public class Environment extends Canvas {
     private int changedTilesLastY = -1;
     /** The game's terrain types, by ordinal, for the hot lookups. Changes with them, see {@link #useTerrainTypes}. */
     private volatile TerrainType[] terrainTypesByOrdinal = TerrainType.values();
+    /** Traits no agent's children get changed, on top of each agent's own freezes. Lifted when a new game starts. */
+    private volatile FrozenTraits globallyFrozenTraits = FrozenTraits.NONE;
     /** Called on the JavaFX thread whenever the game's terrain types change, so the brushes can follow */
     private @Nullable Runnable onTerrainTypesChanged = null;
 
@@ -886,6 +889,7 @@ public class Environment extends Canvas {
      * Removes every entity and resets the per-game counters. Callers must hold {@link #pauseLock}.
      */
     private void clearWorld() {
+        globallyFrozenTraits = FrozenTraits.NONE;
         mobileEntities.clear();
         // Agents born in the last step before the lock was taken are still waiting to be added, and belong to the old world
         pendingMobileEntities.clear();
@@ -949,7 +953,8 @@ public class Environment extends Canvas {
                     agentStates.size(), foodStates.size());
             return new GameSnapshot(header, TerrainType.getTerrainTypes(), terrainOrdinals, Food.getFoodTypes(), foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(),
-                    new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()));
+                    new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()),
+                    globallyFrozenTraits);
         }
     }
 
@@ -999,6 +1004,7 @@ public class Environment extends Canvas {
 
             clearWorld();
             useFoodTypes(snapshot.foodTypes());
+            globallyFrozenTraits = snapshot.globallyFrozenTraits();
             currentTick = header.tick();
             Agent.setGlobalEnergyLossFactor(header.energyLossFactor());
             DifficultyKnob.restoreValues(snapshot.difficultyKnobValues());
@@ -1888,6 +1894,33 @@ public class Environment extends Canvas {
      */
     public @NotNull List<MobileEntity> getMobileEntities() {
         return Collections.unmodifiableList(mobileEntities);
+    }
+
+    /**
+     * Calls {@code action} with every living agent, including ones born this step that haven't been added yet. Must be
+     * called on the simulation thread while it runs.
+     */
+    public void forEachLivingAgent(@NotNull Consumer<Agent> action) {
+        for (Collection<MobileEntity> entities : List.<Collection<MobileEntity>>of(mobileEntities, pendingMobileEntities)) {
+            for (MobileEntity entity : entities) {
+                if (entity instanceof Agent agent && agent.isAlive()) action.accept(agent);
+            }
+        }
+    }
+
+    /**
+     * @return Traits no agent's children get changed, on top of each agent's own freezes
+     */
+    public @NotNull FrozenTraits getGloballyFrozenTraits() {
+        return globallyFrozenTraits;
+    }
+
+    /**
+     * @param frozenTraits Traits no agent's children get changed from now on, for the rest of this game.
+     *                     {@link FrozenTraits#NONE} lifts the freeze.
+     */
+    public void setGloballyFrozenTraits(@NotNull FrozenTraits frozenTraits) {
+        globallyFrozenTraits = frozenTraits;
     }
 
     public @NotNull Vector getViewCenterWorldPosition() {

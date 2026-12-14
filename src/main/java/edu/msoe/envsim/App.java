@@ -9,6 +9,7 @@ import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
+import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
 import edu.msoe.envsim.utilities.other.Vector;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -410,7 +411,40 @@ public class App extends Application {
             public void killSpecies(@NotNull Agent agent) {
                 killSpeciesAfterAsking(agent);
             }
+
+            @Override
+            public void freeze(@NotNull Agent agent) {
+                freezeAfterAsking(agent);
+            }
+
+            @Override
+            public void liftFreeze(@NotNull TraitFreeze freeze) {
+                agentInteractions.liftFreeze(freeze).thenAccept(liftedCount ->
+                        toastLabel.show("Lifted the freeze from " + UnitSystem.formatWholeNumber(liftedCount) + " agents"));
+            }
+
+            @Override
+            public void liftFreezeFromLine(@NotNull Agent agent, @NotNull TraitFreeze freeze) {
+                agentInteractions.liftFreezeFromLineOf(agent, freeze).thenAccept(liftedCount ->
+                        toastLabel.show("Lifted the freeze from this agent and " + UnitSystem.formatWholeNumber(liftedCount - 1)
+                                + " of its descendants"));
+            }
         };
+    }
+
+    /**
+     * Asks which traits to freeze, and whether for the agent's line or its whole species, then freezes them.
+     */
+    private void freezeAfterAsking(@NotNull Agent agent) {
+        FreezeDialog.Choice choice = FreezeDialog.askForAgent().orElse(null);
+        if (choice == null || choice.frozenTraits().isEmpty()) return;
+        if (choice.scope() == FreezeDialog.Scope.SPECIES) {
+            agentInteractions.freezeSpeciesOf(agent, choice.frozenTraits()).thenAccept(frozenCount ->
+                    toastLabel.show("Froze the traits of " + UnitSystem.formatWholeNumber(frozenCount) + " agents"));
+        } else {
+            agentInteractions.freezeLineOf(agent, choice.frozenTraits())
+                    .thenRun(() -> toastLabel.show("Froze the traits of this agent and its descendants"));
+        }
     }
 
     /**

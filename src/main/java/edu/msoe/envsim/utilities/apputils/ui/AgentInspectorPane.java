@@ -6,6 +6,9 @@ import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.AgentData;
+import edu.msoe.envsim.utilities.simutils.freezing.FreezableTrait;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
+import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
 import javafx.beans.property.DoubleProperty;
 import javafx.beans.property.SimpleDoubleProperty;
 import javafx.fxml.FXML;
@@ -14,6 +17,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -58,7 +62,19 @@ public class AgentInspectorPane extends VBox {
 
         /** Asks first, since it can kill a lot of agents */
         void killSpecies(@NotNull Agent agent);
+
+        /** Asks which traits to freeze, and for whom */
+        void freeze(@NotNull Agent agent);
+
+        /** Lifts {@code freeze} from every agent that has it */
+        void liftFreeze(@NotNull TraitFreeze freeze);
+
+        /** Lifts {@code freeze} from {@code agent} and its descendants only */
+        void liftFreezeFromLine(@NotNull Agent agent, @NotNull TraitFreeze freeze);
     }
+
+    /** Put after the value of a trait that won't change in the agent's children */
+    private static final String FROZEN_MARK = "  \uD83D\uDD12";
 
     @FXML private Label generationHeaderLabel, deadBannerLabel;
     @FXML private Button unitsButton, followButton, killButton, descendantButton, highlightSpeciesButton;
@@ -76,10 +92,17 @@ public class AgentInspectorPane extends VBox {
     private @Nullable List<Food.FoodType> legendFoodTypes = null;
 
     // Collapsible sections
-    @FXML private HBox vitalsHeader, dynamicsHeader, attributesHeader, foodHeader, actionsHeader;
-    @FXML private VBox vitalsContent, dynamicsContent, attributesContent, foodContent, actionsContent;
-    @FXML private Label vitalsArrowLabel, dynamicsArrowLabel, attributesArrowLabel, foodArrowLabel, actionsArrowLabel;
-    @FXML private VBox actionsCard;
+    @FXML private HBox vitalsHeader, dynamicsHeader, attributesHeader, foodHeader, actionsHeader, freezesHeader;
+    @FXML private VBox vitalsContent, dynamicsContent, attributesContent, foodContent, actionsContent, freezesContent;
+    @FXML private Label vitalsArrowLabel, dynamicsArrowLabel, attributesArrowLabel, foodArrowLabel, actionsArrowLabel, freezesArrowLabel;
+    @FXML private VBox actionsCard, freezesCard;
+    /*
+     * What the freezes section was last filled in for, so it is only made again when something changes, not every frame
+     */
+    private @Nullable Agent freezesShownFor = null;
+    private @Nullable List<TraitFreeze> freezesShown = null;
+    private @Nullable FrozenTraits globallyFrozenShown = null;
+    private boolean freezesShownForLivingAgent = false;
 
     private final Runnable onCloseCallback;
     private final Consumer<Agent> onGoToAgentCallback;
@@ -140,6 +163,7 @@ public class AgentInspectorPane extends VBox {
         makeCollapsible(attributesHeader, attributesContent, attributesArrowLabel);
         makeCollapsible(foodHeader, foodContent, foodArrowLabel);
         makeCollapsible(actionsHeader, actionsContent, actionsArrowLabel);
+        makeCollapsible(freezesHeader, freezesContent, freezesArrowLabel);
     }
 
     public void setAgentActions(@Nullable AgentActions agentActions) {
@@ -268,6 +292,11 @@ public class AgentInspectorPane extends VBox {
     }
 
     @FXML
+    private void freezeCurrentAgent() {
+        actOnCurrentAgent(AgentActions::freeze);
+    }
+
+    @FXML
     private void goToMostRecentDescendant() {
         if (currentAgent == null) return;
 
@@ -328,26 +357,100 @@ public class AgentInspectorPane extends VBox {
         headingCompass.draw(agent.getHeadingAngle(), agent.getWanderPull(), agent.getJitterRequested(), agent.getRequestedTurnFraction());
         wanderLabel.setText(describeWanderPull(agent.getWanderPull()));
 
-        // Attributes
-        maxSpeedLabel.setText(UnitSystem.formatNumber(data.maxAcceleration()));
-        turnSpeedLabel.setText(UnitSystem.formatNumber(data.turnSpeed()));
-        visionLabel.setText(units.formatLength(data.visionRadius()));
-        fovLabel.setText(UnitSystem.formatAngle(data.fieldOfView()));
-        regenLabel.setText(units.formatSpeed(data.healthRegenSpeed()));
-        swimSkillLabel.setText(UnitSystem.formatNumber(data.swimSkill()));
-        attackLabel.setText(UnitSystem.formatNumber(data.attack()));
-        defenseLabel.setText(UnitSystem.formatNumber(data.defense()));
+        // Attributes, with a lock after the ones that won't change in its children
+        FrozenTraits frozen = agent.getFrozenTraits();
+        maxSpeedLabel.setText(markIfFrozen(UnitSystem.formatNumber(data.maxAcceleration()), FreezableTrait.MAX_ACCELERATION, frozen));
+        turnSpeedLabel.setText(markIfFrozen(UnitSystem.formatNumber(data.turnSpeed()), FreezableTrait.TURN_SPEED, frozen));
+        visionLabel.setText(markIfFrozen(units.formatLength(data.visionRadius()), FreezableTrait.VISION_RADIUS, frozen));
+        fovLabel.setText(markIfFrozen(UnitSystem.formatAngle(data.fieldOfView()), FreezableTrait.FIELD_OF_VIEW, frozen));
+        regenLabel.setText(markIfFrozen(units.formatSpeed(data.healthRegenSpeed()), FreezableTrait.HEALTH_REGEN_SPEED, frozen));
+        swimSkillLabel.setText(markIfFrozen(UnitSystem.formatNumber(data.swimSkill()), FreezableTrait.SWIM_SKILL, frozen));
+        attackLabel.setText(markIfFrozen(UnitSystem.formatNumber(data.attack()), FreezableTrait.ATTACK, frozen));
+        defenseLabel.setText(markIfFrozen(UnitSystem.formatNumber(data.defense()), FreezableTrait.DEFENSE, frozen));
+        healthLabel.setText(markIfFrozen(healthLabel.getText(), FreezableTrait.SIZE, frozen));
 
         // Food preferences
         double[] foodPreferences = data.foodPreference().preferences();
         setupFoodLegend();
         for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
-            foodLabels[foodTypeIndex].setText(Food.getTypeName(foodTypeIndex) + ": " + UnitSystem.formatNumber(foodPreferences[foodTypeIndex]));
+            String foodText = Food.getTypeName(foodTypeIndex) + ": " + UnitSystem.formatNumber(foodPreferences[foodTypeIndex]);
+            foodLabels[foodTypeIndex].setText(frozen.isFoodFrozen(foodTypeIndex) ? foodText + FROZEN_MARK : foodText);
         }
+
+        showFreezes(agent);
 
         foodRadarChart.draw(foodPreferences);
 
         setVisible(true);
+    }
+
+    private static @NotNull String markIfFrozen(@NotNull String text, @NotNull FreezableTrait trait, @NotNull FrozenTraits frozen) {
+        return frozen.isFrozen(trait) ? text + FROZEN_MARK : text;
+    }
+
+    /**
+     * Fills in the freezes section: each of the agent's own freezes, with buttons to lift it, and what is frozen for
+     * the whole game. Only made again when one of those changes.
+     */
+    private void showFreezes(@NotNull Agent agent) {
+        List<TraitFreeze> freezes = agent.getFreezes();
+        FrozenTraits globallyFrozen = agent.getGloballyFrozenTraits();
+        boolean agentIsAlive = agent.isAlive();
+        if (agent == freezesShownFor && freezes == freezesShown && globallyFrozen.equals(globallyFrozenShown)
+                && agentIsAlive == freezesShownForLivingAgent) return;
+        freezesShownFor = agent;
+        freezesShown = freezes;
+        globallyFrozenShown = globallyFrozen;
+        freezesShownForLivingAgent = agentIsAlive;
+
+        boolean anythingFrozen = !freezes.isEmpty() || !globallyFrozen.isEmpty();
+        freezesCard.setVisible(anythingFrozen);
+        freezesCard.setManaged(anythingFrozen);
+        freezesContent.getChildren().clear();
+
+        List<String> foodNames = Food.getFoodTypes().stream().map(Food.FoodType::getDisplayName).toList();
+        for (TraitFreeze freeze : freezes) {
+            Label descriptionLabel = new Label(freeze.description());
+            descriptionLabel.getStyleClass().add("value-label");
+            descriptionLabel.setStyle("-fx-font-weight: bold;");
+            descriptionLabel.setWrapText(true);
+            Label traitsLabel = new Label(freeze.frozenTraits().describe(foodNames));
+            traitsLabel.getStyleClass().add("caption-label");
+            traitsLabel.setWrapText(true);
+            VBox freezeBox = new VBox(4, descriptionLabel, traitsLabel);
+
+            if (agentIsAlive) {
+                Button liftButton = createSmallButton("Lift From All", () -> {
+                    if (agentActions != null) agentActions.liftFreeze(freeze);
+                });
+                Button liftFromLineButton = createSmallButton("Lift From This Line", () -> {
+                    if (agentActions != null && currentAgent != null) agentActions.liftFreezeFromLine(currentAgent, freeze);
+                });
+                freezeBox.getChildren().add(new HBox(6, liftButton, liftFromLineButton));
+            }
+            freezesContent.getChildren().add(freezeBox);
+        }
+
+        if (!globallyFrozen.isEmpty()) {
+            Label wholeGameLabel = new Label("Every agent (lift in the menu)");
+            wholeGameLabel.getStyleClass().add("value-label");
+            wholeGameLabel.setStyle("-fx-font-weight: bold;");
+            Label traitsLabel = new Label(globallyFrozen.describe(foodNames));
+            traitsLabel.getStyleClass().add("caption-label");
+            traitsLabel.setWrapText(true);
+            freezesContent.getChildren().add(new VBox(4, wholeGameLabel, traitsLabel));
+        }
+    }
+
+    private static @NotNull Button createSmallButton(@NotNull String text, @NotNull Runnable action) {
+        Button button = new Button(text);
+        button.getStyleClass().add("sim-button");
+        button.setStyle("-fx-font-size: 11px;");
+        button.setFocusTraversable(false);
+        button.setMaxWidth(Double.MAX_VALUE);
+        HBox.setHgrow(button, Priority.ALWAYS);
+        button.setOnAction(_ -> action.run());
+        return button;
     }
 
     /**

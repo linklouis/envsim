@@ -328,7 +328,7 @@ public class AgentEditorPane extends StackPane {
     }
 
     /**
-     * @return The data the editors describe, with the brain, color, place and generation of what the editor started from
+     * @return The data the editors describe, with the brain, color, place, generation and freezes of what the editor started from
      */
     private @NotNull AgentData buildEditedData() {
         double size = sizeEditor.getValue();
@@ -348,7 +348,8 @@ public class AgentEditorPane extends StackPane {
                 Math.toRadians(fieldOfViewEditor.getValue()),
                 new Food.FoodPreference(readFoodPreferences()),
                 originalData.brain(),
-                originalData.generation());
+                originalData.generation(),
+                originalData.freezes());
     }
 
     private double @NotNull [] readFoodPreferences() {

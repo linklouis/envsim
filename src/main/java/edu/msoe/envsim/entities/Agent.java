@@ -5,6 +5,9 @@ import edu.msoe.envsim.utilities.apputils.CauseOfDeath;
 import edu.msoe.envsim.utilities.other.*;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.*;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
+import edu.msoe.envsim.utilities.simutils.freezing.Lineage;
+import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.AgentState;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
@@ -266,6 +269,15 @@ public class Agent extends MobileEntity {
     /** The newest child of this agent that hasn't died, or if every child has, the newest child's own newest child, and so on. Written when agents die, which can be off the simulation thread. */
     private volatile @Nullable WeakReference<Agent> mostRecentChildReference = null;
 
+    // FREEZES
+    /**
+     * Freezes the player put on this agent or one of its ancestors, which stop some traits from changing in its children.
+     * Only changed on the simulation thread, but the inspector reads it.
+     */
+    private volatile List<TraitFreeze> freezes;
+    /** Where this agent is in its family tree, while it has a freeze. See {@link Lineage}. */
+    private @Nullable Lineage lineage;
+
     // COLLISION HANDLING
     private final List<Entity> collisions = new ArrayList<>();
     // TODO: Do we need this? What is it doing?
@@ -321,7 +333,8 @@ public class Agent extends MobileEntity {
                 Math.random() * (Math.PI - 0.5) + 0.5,
                 Food.FoodPreference.random(),
                 new NeuralNetwork(new int[] {NUM_INPUTS, 16, 4}),
-                0
+                0,
+                List.of()
         );
     }
 
@@ -364,6 +377,8 @@ public class Agent extends MobileEntity {
         perTickFoodPreferenceCost = Math.pow(foodPreference.getTotalPreferenceAmount(), PASSIVE_FOOD_PREFERENCE_EXPONENT) * PASSIVE_FOOD_PREFERENCE_COST;
 
         generation = agentData.generation();
+        freezes = List.copyOf(agentData.freezes());
+        lineage = freezes.isEmpty() ? null : Lineage.createRoot();
         birthTick = env.getCurrentTick();
 
         direction = Vector.random(1);
@@ -726,7 +741,9 @@ public class Agent extends MobileEntity {
 
     private void reproduce() {
         energy = Math.min(energy, calculateCloneThreshold() * SINGLE_CLONE_ENERGY_LIMIT) / 2;
-        Agent child = new Agent(getAgentData().mutate(), environment);
+        // Traits frozen for this agent's line or for the whole game stay the same
+        Agent child = new Agent(getAgentData().mutate(environment.getGloballyFrozenTraits()), environment);
+        if (lineage != null) child.lineage = lineage.createChild();
         child.parentReference = new WeakReference<>(this);
         mostRecentChildReference = new WeakReference<>(child);
     }
@@ -939,7 +956,8 @@ public class Agent extends MobileEntity {
                 this.fieldOfView,
                 this.foodPreference,
                 this.brain,
-                this.generation
+                this.generation,
+                this.freezes
         );
     }
 
@@ -1405,7 +1423,7 @@ public class Agent extends MobileEntity {
      * {@code AgentData} doesn't hold (current health, heading, velocity, speed, wander offset and birth tick).
      */
     public @NotNull AgentState captureState() {
-        return new AgentState(getAgentData(), getRadius(), direction, velocity, speed, currentWanderOffset, birthTick);
+        return new AgentState(getAgentData(), getRadius(), direction, velocity, speed, currentWanderOffset, birthTick, lineage);
     }
 
     /**
@@ -1415,7 +1433,76 @@ public class Agent extends MobileEntity {
     public static @NotNull Agent restore(@NotNull AgentState state, @NotNull Environment env) {
         Agent agent = new Agent(state.data(), env, state.data().position());
         agent.restoreMovementState(state);
+        if (state.lineage() != null && !agent.freezes.isEmpty()) agent.lineage = state.lineage();
         return agent;
+    }
+
+
+    /*
+     * Freezes:
+     */
+
+    public @NotNull List<TraitFreeze> getFreezes() {
+        return freezes;
+    }
+
+    /**
+     * @return Everything frozen for this agent: by its own freezes, and for the whole game
+     */
+    public @NotNull FrozenTraits getFrozenTraits() {
+        return FrozenTraits.unionOf(freezes).union(environment.getGloballyFrozenTraits());
+    }
+
+    /**
+     * @return What is frozen for every agent in the game, on top of this agent's own freezes
+     */
+    public @NotNull FrozenTraits getGloballyFrozenTraits() {
+        return environment.getGloballyFrozenTraits();
+    }
+
+    /**
+     * @return Where this agent is in its family tree, or {@code null} if it has no freezes
+     */
+    public @Nullable Lineage getLineage() {
+        return lineage;
+    }
+
+    /**
+     * Puts a freeze on this agent, which its children will have too. An agent can have any number of freezes. Must be
+     * called on the simulation thread while it runs.
+     */
+    public void addFreeze(@NotNull TraitFreeze freeze) {
+        for (TraitFreeze existingFreeze : freezes) {
+            if (existingFreeze.id() == freeze.id()) return;
+        }
+        List<TraitFreeze> newFreezes = new ArrayList<>(freezes);
+        newFreezes.add(freeze);
+        freezes = List.copyOf(newFreezes);
+        if (lineage == null) lineage = Lineage.createRoot();
+    }
+
+    /**
+     * Takes away the freeze with this id, if the agent has it. Children it has from now on won't have it either.
+     * Must be called on the simulation thread while it runs.
+     *
+     * @return Whether it had the freeze
+     */
+    public boolean removeFreeze(long freezeId) {
+        List<TraitFreeze> newFreezes = new ArrayList<>(freezes);
+        boolean removed = newFreezes.removeIf(freeze -> freeze.id() == freezeId);
+        if (!removed) return false;
+        freezes = List.copyOf(newFreezes);
+        if (freezes.isEmpty()) lineage = null;
+        return true;
+    }
+
+    /**
+     * Makes this agent part of {@code other}'s family tree as if it were its child, for copies of an agent the player
+     * makes, so lifting a freeze from the agent and its descendants covers them too. Must be called on the simulation
+     * thread while it runs.
+     */
+    public void joinLineageAsChildOf(@NotNull Agent other) {
+        if (other.lineage != null && !freezes.isEmpty()) lineage = other.lineage.createChild();
     }
 
     private void restoreMovementState(@NotNull AgentState state) {

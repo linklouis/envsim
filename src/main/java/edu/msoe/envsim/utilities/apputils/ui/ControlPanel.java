@@ -163,8 +163,10 @@ public class ControlPanel extends VBox {
         // ---- Agents section ----
         libraryPanel = new AgentSpawnerPane(environment, agentInteractions, agentEditorPane);
         libraryToggleButton = createButton("", () -> setLibraryOpen(!isLibraryOpen()));
-        stretch(libraryToggleButton);
-        CollapsibleSection agentsSection = new CollapsibleSection("AGENTS", true, libraryToggleButton);
+        Button freezeForEveryoneButton = createButton("Freeze Traits for Everyone...", () ->
+                FreezeDialog.askForWholeGame(environment.getGloballyFrozenTraits()).ifPresent(environment::setGloballyFrozenTraits));
+        stretch(libraryToggleButton, freezeForEveryoneButton);
+        CollapsibleSection agentsSection = new CollapsibleSection("AGENTS", true, libraryToggleButton, freezeForEveryoneButton);
 
         // ---- Drawer ----
         Label drawerTitle = new Label("Menu");

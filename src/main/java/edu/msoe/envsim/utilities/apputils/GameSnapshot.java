@@ -6,6 +6,8 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.apputils.stats.StatsHistory;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
+import edu.msoe.envsim.utilities.simutils.freezing.Lineage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -19,6 +21,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -42,7 +45,10 @@ import java.util.concurrent.ThreadLocalRandom;
  *     <li>Food types: how many, then each one (version 10 and later). Older saves were played with the built-in foods.
  *         Version 10 gave each food a weight for each built-in terrain type, and later versions name the terrain types by id.</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
- *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
+ *     <li>Freezes (version 13 and later): how many lineages, then each one's parent (by its place in the list, or -1),
+ *         and then the traits frozen for the whole game</li>
+ *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state, birth
+ *         tick, and (version 13 and later) its lineage's place in the list, or -1</li>
  *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6, genetic spread from version 7, trait ranges from version 9 and swim skill from version 12)</li>
  *     <li>Difficulty knobs: how many, then each knob's name and value</li>
  *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
@@ -62,13 +68,14 @@ import java.util.concurrent.ThreadLocalRandom;
  * @param difficultyKnobValues The value of every {@link DifficultyKnob}, by the knob's name
  * @param fertility       The ground's seed and how used up the soil is. Kept out of the {@link Header} because it is big,
  *                        and the header is read on its own to list saves.
+ * @param globallyFrozenTraits Traits frozen for every agent in the game
  */
 public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> terrainTypes, byte @NotNull [] terrainOrdinals,
                            @NotNull List<Food.FoodType> foodTypes,
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
-                           @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 12;
+                           @NotNull FertilityState fertility, @NotNull FrozenTraits globallyFrozenTraits) {
+    public static final int FORMAT_VERSION = 13;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
@@ -87,6 +94,10 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
     private static final int FIRST_FORMAT_VERSION_WITH_TERRAIN_TYPES = 11;
     /** Older saves' stats samples don't have the swim skill, so the swim skill chart has a gap where they are. */
     private static final int FIRST_FORMAT_VERSION_WITH_SWIM_STATS = 12;
+    /** Older saves' agents have no freezes, and there was nothing frozen for the whole game */
+    private static final int FIRST_FORMAT_VERSION_WITH_FREEZES = 13;
+    /** More lineages than this means the save is corrupt */
+    private static final int MAX_LINEAGE_COUNT = 100_000_000;
     /** More food types than this means the save is corrupt */
     private static final int MAX_FOOD_TYPE_COUNT = 10_000;
     /** Older saves wrote a regrowth timer for every plant. A plant that is eaten is removed now, so newer saves don't have one. */
@@ -135,9 +146,11 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
      * @param speed      The agent's current speed
      * @param wanderOffset The agent's current random-wander offset
      * @param birthTick  The simulation tick the agent was born on, which is what its age is counted from
+     * @param lineage    Where the agent is in its family tree, which only agents with a freeze have (see {@link Lineage})
      */
     public record AgentState(@NotNull AgentData data, double health, @NotNull Vector direction,
-                             @NotNull Vector velocity, double speed, double wanderOffset, int birthTick) {
+                             @NotNull Vector velocity, double speed, double wanderOffset, int birthTick,
+                             @Nullable Lineage lineage) {
     }
 
     /**
@@ -196,6 +209,17 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                     out.writeInt(food.foodTypeIndex());
                 }
 
+                // Every lineage the agents are part of, parents before children, so the family trees can be put back
+                List<Lineage> lineages = collectLineages(snapshot.agents());
+                Map<Lineage, Integer> lineageIndices = new IdentityHashMap<>();
+                out.writeInt(lineages.size());
+                for (Lineage lineage : lineages) {
+                    Lineage parent = lineage.getParent();
+                    out.writeInt(parent == null ? -1 : lineageIndices.get(parent));
+                    lineageIndices.put(lineage, lineageIndices.size());
+                }
+                snapshot.globallyFrozenTraits().writeTo(out);
+
                 for (AgentState agent : snapshot.agents()) {
                     agent.data().writeTo(out);
                     out.writeDouble(agent.health());
@@ -206,6 +230,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                     out.writeDouble(agent.speed());
                     out.writeDouble(agent.wanderOffset());
                     out.writeInt(agent.birthTick());
+                    out.writeInt(agent.lineage() == null ? -1 : lineageIndices.get(agent.lineage()));
                 }
 
                 snapshot.stats().writeTo(out);
@@ -303,8 +328,14 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                 foods.add(new FoodState(x, y, maxSize, radius, foodTypeIndex));
             }
 
+            boolean hasFreezes = header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FREEZES;
+            List<Lineage> lineages = hasFreezes ? readLineages(in) : List.of();
+            FrozenTraits globallyFrozenTraits = hasFreezes ? FrozenTraits.readFrom(in, null) : FrozenTraits.NONE;
+
             List<AgentState> agents = new ArrayList<>(Math.min(header.agentCount(), MAX_INITIAL_LIST_CAPACITY));
-            int agentFormatVersion = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES) ? AgentData.FORMAT_VERSION : 1;
+            // The agents were written in the layout of agent files of the same time, which got freezes at the same time
+            int agentFormatVersion = hasFreezes ? AgentData.FIRST_FORMAT_VERSION_WITH_FREEZES
+                    : (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_SIZED_FOOD_PREFERENCES) ? AgentData.FIRST_FORMAT_VERSION_WITH_FOOD_NAMES : 1;
             for (int agentIndex = 0; agentIndex < header.agentCount(); agentIndex++) {
                 // The agents' preferences are in the order of the save's own food types
                 AgentData data = AgentData.readFrom(in, agentFormatVersion, null, foodTypes);
@@ -314,7 +345,13 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                 double speed = in.readDouble();
                 double wanderOffset = in.readDouble();
                 int birthTick = in.readInt();
-                agents.add(new AgentState(data, health, direction, velocity, speed, wanderOffset, birthTick));
+                Lineage lineage = null;
+                if (hasFreezes) {
+                    int lineageIndex = in.readInt();
+                    if (lineageIndex < -1 || lineageIndex >= lineages.size()) throw new IOException("Corrupt save file: unknown lineage.");
+                    if (lineageIndex >= 0) lineage = lineages.get(lineageIndex);
+                }
+                agents.add(new AgentState(data, health, direction, velocity, speed, wanderOffset, birthTick, lineage));
             }
 
             StatsHistory stats = StatsHistory.readFrom(in, header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_COUNT_STATS,
@@ -327,8 +364,42 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
             FertilityState fertility = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FERTILITY)
                     ? readFertilityState(in, header) : new FertilityState(ThreadLocalRandom.current().nextLong(), null);
 
-            return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foods, agents, stats, difficultyKnobValues, fertility);
+            return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foods, agents, stats, difficultyKnobValues,
+                    fertility, globallyFrozenTraits);
         }
+    }
+
+    /**
+     * @return Every lineage the agents are in, and every one those come from, each once, with each one's parent before it
+     */
+    private static @NotNull List<Lineage> collectLineages(@NotNull List<AgentState> agents) {
+        List<Lineage> lineages = new ArrayList<>();
+        Map<Lineage, Boolean> collected = new IdentityHashMap<>();
+        List<Lineage> notYetCollected = new ArrayList<>();
+        for (AgentState agent : agents) {
+            // Up the tree until one already collected, then added from the top down
+            notYetCollected.clear();
+            for (Lineage lineage = agent.lineage(); lineage != null && !collected.containsKey(lineage); lineage = lineage.getParent()) {
+                notYetCollected.add(lineage);
+            }
+            for (int index = notYetCollected.size() - 1; index >= 0; index--) {
+                collected.put(notYetCollected.get(index), true);
+                lineages.add(notYetCollected.get(index));
+            }
+        }
+        return lineages;
+    }
+
+    private static @NotNull List<Lineage> readLineages(@NotNull DataInputStream in) throws IOException {
+        int lineageCount = in.readInt();
+        if (lineageCount < 0 || lineageCount > MAX_LINEAGE_COUNT) throw new IOException("Corrupt save file: bad number of lineages.");
+        List<Lineage> lineages = new ArrayList<>(Math.min(lineageCount, MAX_INITIAL_LIST_CAPACITY));
+        for (int lineageIndex = 0; lineageIndex < lineageCount; lineageIndex++) {
+            int parentIndex = in.readInt();
+            if (parentIndex < -1 || parentIndex >= lineageIndex) throw new IOException("Corrupt save file: bad lineage.");
+            lineages.add(parentIndex < 0 ? Lineage.createRoot() : lineages.get(parentIndex).createChild());
+        }
+        return lineages;
     }
 
     private static @NotNull List<Food.FoodType> readFoodTypes(@NotNull DataInputStream in, boolean terrainTypesById) throws IOException {
