@@ -313,7 +313,7 @@ public class AgentInspectorPane extends VBox {
         energyLabel.setText(UnitSystem.formatNumber(data.energy()) + " / " + UnitSystem.formatNumber(agent.calculateCloneThreshold()));
         healthLabel.setText(units.lengthValue(agent.getRadius()) + " / " + units.formatLength(data.size()));
         massLabel.setText(units.formatMass(agent.getMass()));
-        terrainLabel.setText(agent.getTerrainType().name());
+        terrainLabel.setText(agent.getTerrainType().getDisplayName());
         actionLabel.setText(agent.getPriority());
         ageLabel.setText(units.formatDuration(agent.getAgeInTicks()));
         int biteCooldownTicks = agent.getBiteCooldownTicks();

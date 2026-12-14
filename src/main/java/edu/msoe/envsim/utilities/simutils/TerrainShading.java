@@ -1,9 +1,9 @@
 package edu.msoe.envsim.utilities.simutils;
 
-import javafx.scene.paint.Color;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.stream.IntStream;
 
 /**
@@ -26,10 +26,6 @@ import java.util.stream.IntStream;
  * </p>
  */
 public final class TerrainShading {
-    private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
-    private static final int TERRAIN_TYPE_COUNT = TERRAIN_TYPES.length;
-    /** Each terrain type's color as an ARGB number, by ordinal. */
-    private static final int[] TERRAIN_COLORS_ARGB = createTerrainColors();
     private static final byte NO_TILE = -1;
 
     /**
@@ -50,7 +46,10 @@ public final class TerrainShading {
     /** Each terrain type gets its own noise, made from this seed and its ordinal, so their patches don't line up. */
     private static final int NOISE_SEED = 0x51ED27;
 
-    /** Gives the shading the terrain of each tile. Called from other threads, so it must be safe to read from them. */
+    /**
+     * Gives the shading the terrain of each tile, from the list of terrain types the picture is drawn with.
+     * Called from other threads, so it must be safe to read from them.
+     */
     @FunctionalInterface
     public interface TileSource {
         /** @return The terrain at a tile that is inside the terrain, or {@code null} if it hasn't been set yet */
@@ -83,13 +82,14 @@ public final class TerrainShading {
      * @return The terrain type's color as one ARGB number, the form pixels are written in
      */
     public static int argbColorOf(@NotNull TerrainType terrainType) {
-        return TERRAIN_COLORS_ARGB[terrainType.ordinal()];
+        return terrainType.getArgbColor();
     }
 
     /**
      * Draws part of a picture of the terrain. A whole picture is drawn by asking for all of its pixels, and a picture
      * whose terrain changed can be patched by drawing just the pixels near the change.
      *
+     * @param terrainTypes The terrain types {@code source} gives, by ordinal
      * @param area        The part of the terrain the whole picture shows, and its size in pixels
      * @param firstPixelX The column of the picture's pixels to start drawing at
      * @param firstPixelY The row of the picture's pixels to start drawing at
@@ -98,14 +98,15 @@ public final class TerrainShading {
      * @param radii       How many tiles each pair of terrains reaches into each other. Zero draws a hard edge.
      * @return One ARGB color per pixel drawn, row by row. Tiles that haven't been set are transparent.
      */
-    public static int @NotNull [] render(@NotNull TileSource source, int terrainWidthInTiles, int terrainHeightInTiles,
+    public static int @NotNull [] render(@NotNull TileSource source, @NotNull List<TerrainType> terrainTypes,
+                                         int terrainWidthInTiles, int terrainHeightInTiles,
                                          @NotNull PictureArea area, int firstPixelX, int firstPixelY,
                                          int pixelsWide, int pixelsHigh, @NotNull TerrainBlendRadii radii) {
         int[] pixels = new int[pixelsWide * pixelsHigh];
         if (pixelsWide <= 0 || pixelsHigh <= 0) return pixels;
 
         Strip.Setup setup = new Strip.Setup(source, terrainWidthInTiles, terrainHeightInTiles, area, firstPixelX, pixelsWide,
-                radii, pixels);
+                radii.forTypes(terrainTypes), colorsOf(terrainTypes), pixels);
         int kernelRadius = setup.kernel().length / 2;
         int stripPixelRows = Math.max(1, (int) Math.ceil(Math.max(MIN_STRIP_TILE_ROWS, 4 * (kernelRadius + 1)) * area.pixelsPerTileY()));
         int stripCount = (pixelsHigh + stripPixelRows - 1) / stripPixelRows;
@@ -126,13 +127,18 @@ public final class TerrainShading {
     private static final class Strip {
         /** What every strip of one picture shares. */
         private record Setup(@NotNull TileSource source, int terrainWidthInTiles, int terrainHeightInTiles,
-                             @NotNull PictureArea area, int firstPixelX, int pixelsWide, @NotNull TerrainBlendRadii radii,
-                             int @NotNull [] pixels, float @NotNull [] kernel, double kernelTotal) {
+                             @NotNull PictureArea area, int firstPixelX, int pixelsWide, TerrainBlendRadii.@NotNull ForTypes radii,
+                             int @NotNull [] colors, int @NotNull [] pixels, float @NotNull [] kernel, double kernelTotal) {
             Setup(@NotNull TileSource source, int terrainWidthInTiles, int terrainHeightInTiles, @NotNull PictureArea area,
-                  int firstPixelX, int pixelsWide, @NotNull TerrainBlendRadii radii, int @NotNull [] pixels) {
+                  int firstPixelX, int pixelsWide, TerrainBlendRadii.@NotNull ForTypes radii, int @NotNull [] colors,
+                  int @NotNull [] pixels) {
                 // The blur reaches as far as the widest blend, and each pair scales it down to its own radius
-                this(source, terrainWidthInTiles, terrainHeightInTiles, area, firstPixelX, pixelsWide, radii, pixels,
+                this(source, terrainWidthInTiles, terrainHeightInTiles, area, firstPixelX, pixelsWide, radii, colors, pixels,
                         createKernel(radii.largest()), totalOf(createKernel(radii.largest())));
+            }
+
+            int terrainTypeCount() {
+                return colors.length;
             }
         }
 
@@ -206,7 +212,7 @@ public final class TerrainShading {
 
             centerTypes = new byte[centersWide * centersHigh];
             // Along rows: every tile adds its share to the tiles near it in its row
-            float[][] blurredAlongRows = new float[TERRAIN_TYPE_COUNT][readHigh * centersWide];
+            float[][] blurredAlongRows = new float[setup.terrainTypeCount()][readHigh * centersWide];
             for (int readRow = 0; readRow < readHigh; readRow++) {
                 int tileY = firstReadY + readRow;
                 for (int readColumn = 0; readColumn < readWide; readColumn++) {
@@ -230,8 +236,8 @@ public final class TerrainShading {
             }
 
             // Along columns
-            amountsAround = new float[TERRAIN_TYPE_COUNT][centersWide * centersHigh];
-            for (int type = 0; type < TERRAIN_TYPE_COUNT; type++) {
+            amountsAround = new float[setup.terrainTypeCount()][centersWide * centersHigh];
+            for (int type = 0; type < setup.terrainTypeCount(); type++) {
                 float[] source = blurredAlongRows[type];
                 float[] destination = amountsAround[type];
                 for (int centerRow = 0; centerRow < centersHigh; centerRow++) {
@@ -262,8 +268,9 @@ public final class TerrainShading {
             byte ownType = centerTypes[ownRow * centersWide + ownColumn];
             if (ownType == NO_TILE) return 0;
 
-            int ownColor = TERRAIN_COLORS_ARGB[ownType];
-            TerrainBlendRadii radii = setup.radii();
+            int[] colors = setup.colors();
+            int ownColor = colors[ownType];
+            TerrainBlendRadii.ForTypes radii = setup.radii();
             if (radii.largest() <= 0) return ownColor;
 
             // Between the middles of the four tiles nearest the pixel
@@ -289,9 +296,9 @@ public final class TerrainShading {
             double red = 0;
             double green = 0;
             double blue = 0;
-            for (int type = 0; type < TERRAIN_TYPE_COUNT; type++) {
+            for (int type = 0; type < setup.terrainTypeCount(); type++) {
                 if (type == ownType) continue;
-                double pairRadius = radii.between(ownType, type);
+                double pairRadius = radii.radii()[ownType][type];
                 if (pairRadius <= 0) continue;
 
                 double amount = amountAt(amountsAround[type], topLeft, bottomLeft, shareRight, shareBottom) / setup.kernelTotal();
@@ -302,7 +309,7 @@ public final class TerrainShading {
 
                 // A round pair has no noise, so its edge is the smooth shape of the blur, and it fades across a wide rim
                 // instead of a thin one. Ragged pairs are all noise and thin rims.
-                double roundness = radii.roundnessBetween(ownType, type);
+                double roundness = radii.roundness()[ownType][type];
                 double noiseStrength = NOISE_STRENGTH * (1 - roundness);
                 double edgeSoftness = PATCH_EDGE_SOFTNESS + (ROUND_EDGE_SOFTNESS - PATCH_EDGE_SOFTNESS) * roundness;
                 // Past where even the strongest noise could win, which saves working the noise out
@@ -321,7 +328,7 @@ public final class TerrainShading {
 
                 // A smooth share for the color gradient: a half at the edge, nothing a blend radius in
                 double gradientShare = 0.5 * Math.max(0, 1 + nearness);
-                int color = TERRAIN_COLORS_ARGB[type];
+                int color = colors[type];
                 red += gradientShare * ((color >> 16) & 0xFF);
                 green += gradientShare * ((color >> 8) & 0xFF);
                 blue += gradientShare * (color & 0xFF);
@@ -337,7 +344,7 @@ public final class TerrainShading {
 
             // Where the claim is almost even with the pixel's own terrain, the colors are mixed, which smooths the rim of each patch
             double winnerShare = smoothStep(-1, 1, winningClaim);
-            int winningColor = TERRAIN_COLORS_ARGB[winningType];
+            int winningColor = colors[winningType];
             return 0xFF000000
                     | (mixChannel(ownColor >> 16, winningColor >> 16, winnerShare, red / totalWeight) << 16)
                     | (mixChannel(ownColor >> 8, winningColor >> 8, winnerShare, green / totalWeight) << 8)
@@ -443,14 +450,10 @@ public final class TerrainShading {
         return total * total;
     }
 
-    private static int @NotNull [] createTerrainColors() {
-        int[] colors = new int[TERRAIN_TYPE_COUNT];
-        for (int index = 0; index < TERRAIN_TYPE_COUNT; index++) {
-            Color color = TERRAIN_TYPES[index].getColor();
-            colors[index] = 0xFF000000
-                    | ((int) Math.round(color.getRed() * 255) << 16)
-                    | ((int) Math.round(color.getGreen() * 255) << 8)
-                    | (int) Math.round(color.getBlue() * 255);
+    private static int @NotNull [] colorsOf(@NotNull List<TerrainType> terrainTypes) {
+        int[] colors = new int[terrainTypes.size()];
+        for (int index = 0; index < colors.length; index++) {
+            colors[index] = terrainTypes.get(index).getArgbColor();
         }
         return colors;
     }

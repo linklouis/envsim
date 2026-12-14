@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
 import edu.msoe.envsim.utilities.simutils.TerrainShading;
+import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.TerrainShading.PictureArea;
 import edu.msoe.envsim.utilities.simutils.TerrainShading.TileSource;
 import javafx.application.Platform;
@@ -12,6 +13,7 @@ import javafx.scene.image.WritableImage;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
@@ -41,6 +43,8 @@ public final class TerrainBlendOverlay {
     private final Runnable onPictureReady;
 
     private @Nullable TileSource source = null;
+    /** The terrain types {@link #source} gives, by ordinal */
+    private List<TerrainType> terrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
     private int terrainWidthInTiles = 0;
     private int terrainHeightInTiles = 0;
     /** Goes up whenever the terrain is replaced, so a picture of the old terrain that finishes late is thrown away. */
@@ -68,12 +72,15 @@ public final class TerrainBlendOverlay {
     }
 
     /**
-     * Switches to a different terrain, or to none if {@code newSource} is {@code null}.
+     * Switches to a different terrain, or to none if {@code newSource} is {@code null}. Also called when the terrain types
+     * of the same terrain change, since that changes how it looks.
      *
-     * @param newSource Will be read from other threads while pictures are drawn
+     * @param newSource       Will be read from other threads while pictures are drawn
+     * @param newTerrainTypes The terrain types {@code newSource} gives, by ordinal
      */
-    public void setTerrain(@Nullable TileSource newSource, int widthInTiles, int heightInTiles) {
+    public void setTerrain(@Nullable TileSource newSource, @NotNull List<TerrainType> newTerrainTypes, int widthInTiles, int heightInTiles) {
         source = newSource;
+        terrainTypes = newTerrainTypes;
         terrainWidthInTiles = widthInTiles;
         terrainHeightInTiles = heightInTiles;
         terrainVersion++;
@@ -112,7 +119,7 @@ public final class TerrainBlendOverlay {
             pictureMatchesTerrain = false;
             return;
         }
-        int[] pixels = TerrainShading.render(source, terrainWidthInTiles, terrainHeightInTiles, pictureArea,
+        int[] pixels = TerrainShading.render(source, terrainTypes, terrainWidthInTiles, terrainHeightInTiles, pictureArea,
                 firstPixelX, firstPixelY, pixelsWide, pixelsHigh, pictureBlendRadii);
         picture.getPixelWriter().setPixels(firstPixelX, firstPixelY, pixelsWide, pixelsHigh,
                 PixelFormat.getIntArgbInstance(), pixels, 0, pixelsWide);
@@ -184,6 +191,7 @@ public final class TerrainBlendOverlay {
                 Math.max(1, (int) Math.round(tilesWide * pixelsPerTile)), Math.max(1, (int) Math.round(tilesHigh * pixelsPerTile)));
 
         TileSource sourceToDraw = source;
+        List<TerrainType> terrainTypesToDraw = terrainTypes;
         int widthInTiles = terrainWidthInTiles;
         int heightInTiles = terrainHeightInTiles;
         int versionToDraw = terrainVersion;
@@ -194,7 +202,7 @@ public final class TerrainBlendOverlay {
         editedLastTileY = -1;
 
         CompletableFuture
-                .supplyAsync(() -> TerrainShading.render(sourceToDraw, widthInTiles, heightInTiles, area,
+                .supplyAsync(() -> TerrainShading.render(sourceToDraw, terrainTypesToDraw, widthInTiles, heightInTiles, area,
                         0, 0, area.pixelsWide(), area.pixelsHigh(), blendRadii))
                 .whenComplete((pixels, error) -> Platform.runLater(() -> {
                     drawingNewPicture = false;

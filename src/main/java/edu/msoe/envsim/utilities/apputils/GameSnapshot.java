@@ -36,8 +36,11 @@ import java.util.concurrent.ThreadLocalRandom;
  * </p>
  * <ol>
  *     <li>{@link Header}, which is small enough to read on its own to list saves without loading them</li>
- *     <li>Terrain: one byte per tile holding the {@link TerrainType} ordinal, in {@code terrainData[x][y]} order</li>
- *     <li>Food types: how many, then each one (version 10 and later). Older saves were played with the built-in foods.</li>
+ *     <li>Terrain types: the game's terrain types (see {@link TerrainType#writeListTo}, version 11 and later). Older saves
+ *         were played with the built-in terrain types.</li>
+ *     <li>Terrain: one byte per tile holding its {@link TerrainType}'s place in the terrain types, in {@code terrainData[x][y]} order</li>
+ *     <li>Food types: how many, then each one (version 10 and later). Older saves were played with the built-in foods.
+ *         Version 10 gave each food a weight for each built-in terrain type, and later versions name the terrain types by id.</li>
  *     <li>Food: {@link Header#foodCount()} entries</li>
  *     <li>Agents: {@link Header#agentCount()} entries, each an {@link AgentData} followed by its movement state and birth tick</li>
  *     <li>Stats: the {@link StatsHistory} the stats screen draws (with food counts from version 6, genetic spread from version 7 and trait ranges from version 9)</li>
@@ -50,6 +53,7 @@ import java.util.concurrent.ThreadLocalRandom;
  * </p>
  *
  * @param header          Summary values, also written at the very start of the file
+ * @param terrainTypes    The terrain types the game is played with. The terrain refers to them by their place in this list.
  * @param terrainOrdinals One byte per terrain tile
  * @param foodTypes       The foods the game is played with. Food and agents' preferences refer to them by their place in this list.
  * @param foods           Every piece of food
@@ -59,11 +63,12 @@ import java.util.concurrent.ThreadLocalRandom;
  * @param fertility       The ground's seed and how used up the soil is. Kept out of the {@link Header} because it is big,
  *                        and the header is read on its own to list saves.
  */
-public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdinals, @NotNull List<Food.FoodType> foodTypes,
+public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> terrainTypes, byte @NotNull [] terrainOrdinals,
+                           @NotNull List<Food.FoodType> foodTypes,
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility) {
-    public static final int FORMAT_VERSION = 10;
+    public static final int FORMAT_VERSION = 11;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
@@ -78,6 +83,8 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
     private static final int FIRST_FORMAT_VERSION_WITH_TRAIT_RANGE_STATS = 9;
     /** Older saves don't have their own food types, since they were all played with the built-in foods. */
     private static final int FIRST_FORMAT_VERSION_WITH_FOOD_TYPES = 10;
+    /** Saves before this were played with the built-in terrain types, and their foods' terrain weights were in built-in order */
+    private static final int FIRST_FORMAT_VERSION_WITH_TERRAIN_TYPES = 11;
     /** More food types than this means the save is corrupt */
     private static final int MAX_FOOD_TYPE_COUNT = 10_000;
     /** Older saves wrote a regrowth timer for every plant. A plant that is eaten is removed now, so newer saves don't have one. */
@@ -171,6 +178,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             try (DataOutputStream out = new DataOutputStream(
                     new BufferedOutputStream(Files.newOutputStream(temporaryPath), WRITE_BUFFER_BYTES))) {
                 writeHeader(out, header);
+                TerrainType.writeListTo(out, snapshot.terrainTypes());
                 out.write(snapshot.terrainOrdinals());
 
                 out.writeInt(snapshot.foodTypes().size());
@@ -269,10 +277,12 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
                         + header.brainInputCount() + " inputs, but this build uses " + expectedBrainInputCount + ").");
             }
 
-            byte[] terrainOrdinals = readTerrain(in, header);
+            boolean hasTerrainTypes = header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_TERRAIN_TYPES;
+            List<TerrainType> terrainTypes = hasTerrainTypes ? TerrainType.readListFrom(in) : TerrainType.BUILT_IN_TERRAIN_TYPES;
+            byte[] terrainOrdinals = readTerrain(in, header, terrainTypes.size());
 
             List<Food.FoodType> foodTypes = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FOOD_TYPES)
-                    ? readFoodTypes(in) : Food.BUILT_IN_FOOD_TYPES;
+                    ? readFoodTypes(in, hasTerrainTypes) : Food.BUILT_IN_FOOD_TYPES;
 
             List<FoodState> foods = new ArrayList<>(Math.min(header.foodCount(), MAX_INITIAL_LIST_CAPACITY));
             int foodTypeCount = foodTypes.size();
@@ -314,18 +324,18 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
             FertilityState fertility = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_FERTILITY)
                     ? readFertilityState(in, header) : new FertilityState(ThreadLocalRandom.current().nextLong(), null);
 
-            return new GameSnapshot(header, terrainOrdinals, foodTypes, foods, agents, stats, difficultyKnobValues, fertility);
+            return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foods, agents, stats, difficultyKnobValues, fertility);
         }
     }
 
-    private static @NotNull List<Food.FoodType> readFoodTypes(@NotNull DataInputStream in) throws IOException {
+    private static @NotNull List<Food.FoodType> readFoodTypes(@NotNull DataInputStream in, boolean terrainTypesById) throws IOException {
         int foodTypeCount = in.readInt();
         if (foodTypeCount < 1 || foodTypeCount > MAX_FOOD_TYPE_COUNT) {
             throw new IOException("Corrupt save file: bad number of food types.");
         }
         List<Food.FoodType> foodTypes = new ArrayList<>(foodTypeCount);
         for (int foodTypeIndex = 0; foodTypeIndex < foodTypeCount; foodTypeIndex++) {
-            foodTypes.add(Food.FoodType.readFrom(in));
+            foodTypes.add(Food.FoodType.readFrom(in, terrainTypesById));
         }
         return List.copyOf(foodTypes);
     }
@@ -401,7 +411,7 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
         return header;
     }
 
-    private static byte @NotNull [] readTerrain(@NotNull DataInputStream in, @NotNull Header header) throws IOException {
+    private static byte @NotNull [] readTerrain(@NotNull DataInputStream in, @NotNull Header header, int terrainTypeCount) throws IOException {
         long tileCount = (long) header.terrainWidth() * header.terrainHeight();
         if (tileCount <= 0 || tileCount > MAX_TERRAIN_TILES) {
             throw new IOException("Corrupt save file: bad terrain size " + header.terrainWidth() + "x" + header.terrainHeight() + ".");
@@ -410,7 +420,6 @@ public record GameSnapshot(@NotNull Header header, byte @NotNull [] terrainOrdin
         byte[] terrainOrdinals = new byte[(int) tileCount];
         in.readFully(terrainOrdinals);
 
-        int terrainTypeCount = TerrainType.values().length;
         for (byte ordinal : terrainOrdinals) {
             if (ordinal < 0 || ordinal >= terrainTypeCount) {
                 throw new IOException("Corrupt save file: unknown terrain type " + ordinal + ".");

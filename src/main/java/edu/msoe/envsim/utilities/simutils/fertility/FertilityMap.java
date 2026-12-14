@@ -99,7 +99,6 @@ public final class FertilityMap {
     private static final int MAX_TRACKED_WATER_DISTANCE = 254;
     private static final int NO_WATER_CODE = 255;
 
-    private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
 
     private final FoodHabitat[] habitatByFoodType;
     private final double tileSizeInWorldUnits;
@@ -232,13 +231,15 @@ public final class FertilityMap {
     }
 
     private void buildHabitatWeightTable() {
-        habitatWeightTable = new double[habitatByFoodType.length][TERRAIN_TYPES.length][WATER_DISTANCE_CODE_COUNT];
+        // The game's terrain types can grow while it is played, so they are looked up each time the terrain changes
+        TerrainType[] terrainTypes = TerrainType.values();
+        habitatWeightTable = new double[habitatByFoodType.length][terrainTypes.length][WATER_DISTANCE_CODE_COUNT];
         for (int foodTypeIndex = 0; foodTypeIndex < habitatByFoodType.length; foodTypeIndex++) {
-            for (int terrainIndex = 0; terrainIndex < TERRAIN_TYPES.length; terrainIndex++) {
+            for (int terrainIndex = 0; terrainIndex < terrainTypes.length; terrainIndex++) {
                 for (int waterDistanceCode = 0; waterDistanceCode < WATER_DISTANCE_CODE_COUNT; waterDistanceCode++) {
                     int distanceToWater = (waterDistanceCode == NO_WATER_CODE) ? WaterDistanceField.NO_WATER : waterDistanceCode;
                     habitatWeightTable[foodTypeIndex][terrainIndex][waterDistanceCode] =
-                            habitatByFoodType[foodTypeIndex].weightAt(TERRAIN_TYPES[terrainIndex], distanceToWater);
+                            habitatByFoodType[foodTypeIndex].weightAt(terrainTypes[terrainIndex], distanceToWater);
                 }
             }
         }

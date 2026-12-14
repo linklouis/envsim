@@ -16,6 +16,7 @@ import java.io.DataOutputStream;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 
 public class Food extends StationaryEntity {
@@ -85,8 +86,6 @@ public class Food extends StationaryEntity {
      * change once made, so the food library makes a new one whenever the player edits one.
      */
     public static final class FoodType {
-        private static final int TERRAIN_TYPE_COUNT = TerrainType.values().length;
-
         private final String displayName;
         private final Color color;
         private final FoodHabitat foodHabitat;
@@ -163,10 +162,12 @@ public class Food extends StationaryEntity {
             out.writeDouble(color.getRed());
             out.writeDouble(color.getGreen());
             out.writeDouble(color.getBlue());
-            out.writeInt(TERRAIN_TYPE_COUNT);
-            for (TerrainType terrainType : TerrainType.values()) {
-                out.writeDouble(foodHabitat.getGrowthWeight(terrainType));
-                out.writeDouble(foodHabitat.getWaterEdgeWeight(terrainType));
+            Set<String> terrainTypeIds = foodHabitat.getTerrainTypeIdsGrownOn();
+            out.writeInt(terrainTypeIds.size());
+            for (String terrainTypeId : terrainTypeIds) {
+                out.writeUTF(terrainTypeId);
+                out.writeDouble(foodHabitat.getGrowthWeight(terrainTypeId));
+                out.writeDouble(foodHabitat.getWaterEdgeWeight(terrainTypeId));
             }
             out.writeDouble(foodHabitat.getPreferredWaterDistanceInTiles());
             out.writeDouble(foodHabitat.getWaterEdgeWidthInTiles());
@@ -176,9 +177,12 @@ public class Food extends StationaryEntity {
         }
 
         /**
-         * Reads a food type written by {@link #writeTo}. Terrain types added since it was written don't grow it.
+         * Reads a food type written by {@link #writeTo}.
+         *
+         * @param terrainTypesById Whether it was written after terrain types could be added, when each terrain type was
+         *                         written with its id. Before that, there was a weight for each built-in terrain type, in order.
          */
-        public static @NotNull FoodType readFrom(@NotNull DataInputStream in) throws IOException {
+        public static @NotNull FoodType readFrom(@NotNull DataInputStream in, boolean terrainTypesById) throws IOException {
             String displayName = in.readUTF();
             Color color = new Color(readFraction(in), readFraction(in), readFraction(in), 1);
             int savedTerrainTypeCount = in.readInt();
@@ -186,13 +190,20 @@ public class Food extends StationaryEntity {
                 throw new IOException("Corrupt food type: bad number of terrain types.");
             }
             FoodHabitat.Builder habitatBuilder = FoodHabitat.builder();
-            TerrainType[] terrainTypes = TerrainType.values();
+            List<TerrainType> builtInTerrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
             for (int terrainIndex = 0; terrainIndex < savedTerrainTypeCount; terrainIndex++) {
+                String terrainTypeId = terrainTypesById ? in.readUTF() : null;
                 double growthWeight = in.readDouble();
                 double waterEdgeWeight = in.readDouble();
-                if (terrainIndex < terrainTypes.length) {
-                    habitatBuilder.growsOn(terrainTypes[terrainIndex], growthWeight)
-                            .growsAlongWaterOn(terrainTypes[terrainIndex], waterEdgeWeight);
+                if (terrainTypeId == null && terrainIndex < builtInTerrainTypes.size()) {
+                    terrainTypeId = builtInTerrainTypes.get(terrainIndex).getId();
+                }
+                if (terrainTypeId != null) {
+                    try {
+                        habitatBuilder.growsOn(terrainTypeId, growthWeight).growsAlongWaterOn(terrainTypeId, waterEdgeWeight);
+                    } catch (IllegalArgumentException exception) {
+                        throw new IOException("Corrupt food type '" + displayName + "': " + exception.getMessage(), exception);
+                    }
                 }
             }
             habitatBuilder.withWaterEdgeShape(in.readDouble(), in.readDouble());

@@ -4,6 +4,7 @@ import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.entities.Food.FoodType;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
+import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.fertility.FoodHabitat;
@@ -27,7 +28,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -79,8 +80,14 @@ public class FoodTypesContent extends HBox {
 
     private final TextField nameField = new TextField();
     private final ColorPicker colorPicker = new ColorPicker();
-    private final Map<TerrainType, NumberControl> growthWeightControls = new EnumMap<>(TerrainType.class);
-    private final Map<TerrainType, NumberControl> waterEdgeWeightControls = new EnumMap<>(TerrainType.class);
+    /** The terrain types in the terrain library, which get a row each in "Where it grows" */
+    private List<TerrainType> terrainTypes = List.of();
+    /** Holds a row for each terrain type, which are made again when the terrain library changes */
+    private final VBox terrainRowsBox = new VBox();
+    /** By terrain type id */
+    private final Map<String, NumberControl> growthWeightControls = new LinkedHashMap<>();
+    /** By terrain type id */
+    private final Map<String, NumberControl> waterEdgeWeightControls = new LinkedHashMap<>();
     private final NumberControl preferredWaterDistanceControl;
     private final NumberControl waterEdgeWidthControl;
     private final NumberControl ticksToGrowHalfwayControl;
@@ -134,18 +141,10 @@ public class FoodTypesContent extends HBox {
                 createRow("Name and color", "How the food is listed and drawn.", nameRow),
                 createRow("Copy or delete", "A game needs at least one food.", foodButtonsRow));
 
-        // Where it grows: one row per terrain, with how well it grows anywhere there and how much more along water
+        // Where it grows: one row per terrain (see rebuildTerrainRows), with how well it grows anywhere there and how much more along water
         List<Node> habitatRows = new ArrayList<>();
         habitatRows.add(createHabitatHeadings());
-        for (TerrainType terrainType : TerrainType.values()) {
-            NumberControl growthWeightControl = new NumberControl(0, MAX_GROWTH_WEIGHT, 0.05,
-                    weight -> weight <= 0 ? "Never" : String.format(Locale.US, "%.2f", weight));
-            NumberControl waterEdgeWeightControl = new NumberControl(0, MAX_WATER_EDGE_WEIGHT, 0.5,
-                    weight -> weight <= 0 ? "None" : String.format(Locale.US, "+%.1f", weight));
-            growthWeightControls.put(terrainType, growthWeightControl);
-            waterEdgeWeightControls.put(terrainType, waterEdgeWeightControl);
-            habitatRows.add(createTerrainRow(ControlPanel.displayNameOf(terrainType), growthWeightControl, waterEdgeWeightControl));
-        }
+        habitatRows.add(terrainRowsBox);
         Label habitatExplanation = createDescription("Anywhere is how densely the food grows all over that terrain, where 1 "
                 + "is an ordinary amount. Along water is how much more densely it grows near water there. A shoreline is a thin "
                 + "strip, so it needs a big number (tens) for the food to still be common.");
@@ -205,6 +204,7 @@ public class FoodTypesContent extends HBox {
      * Reads the food library again. Call whenever the page is shown.
      */
     public void refresh() {
+        rebuildTerrainRows();
         foodTypes.clear();
         try {
             foodTypes.addAll(FoodLibrary.load());
@@ -218,6 +218,34 @@ public class FoodTypesContent extends HBox {
         rebuildFoodList();
         fillInControls();
         editorScrollPane.setVvalue(0);
+    }
+
+    /**
+     * Gives each terrain type in the terrain library its row in "Where it grows", if they have changed since last time.
+     */
+    private void rebuildTerrainRows() {
+        List<TerrainType> libraryTerrainTypes;
+        try {
+            libraryTerrainTypes = TerrainLibrary.load();
+        } catch (IOException exception) {
+            libraryTerrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
+        }
+        if (libraryTerrainTypes.equals(terrainTypes)) return;
+
+        terrainTypes = libraryTerrainTypes;
+        growthWeightControls.clear();
+        waterEdgeWeightControls.clear();
+        terrainRowsBox.getChildren().clear();
+        for (TerrainType terrainType : terrainTypes) {
+            NumberControl growthWeightControl = new NumberControl(0, MAX_GROWTH_WEIGHT, 0.05,
+                    weight -> weight <= 0 ? "Never" : String.format(Locale.US, "%.2f", weight));
+            NumberControl waterEdgeWeightControl = new NumberControl(0, MAX_WATER_EDGE_WEIGHT, 0.5,
+                    weight -> weight <= 0 ? "None" : String.format(Locale.US, "+%.1f", weight));
+            growthWeightControls.put(terrainType.getId(), growthWeightControl);
+            waterEdgeWeightControls.put(terrainType.getId(), waterEdgeWeightControl);
+            if (!terrainRowsBox.getChildren().isEmpty()) terrainRowsBox.getChildren().add(createDivider());
+            terrainRowsBox.getChildren().add(createTerrainRow(terrainType.getDisplayName(), growthWeightControl, waterEdgeWeightControl));
+        }
     }
 
     /**
@@ -335,9 +363,9 @@ public class FoodTypesContent extends HBox {
         fillingInControls = true;
         nameField.setText(foodType.getDisplayName());
         colorPicker.setValue(foodType.getColor());
-        for (TerrainType terrainType : TerrainType.values()) {
-            growthWeightControls.get(terrainType).setValue(habitat.getGrowthWeight(terrainType));
-            waterEdgeWeightControls.get(terrainType).setValue(habitat.getWaterEdgeWeight(terrainType));
+        for (TerrainType terrainType : terrainTypes) {
+            growthWeightControls.get(terrainType.getId()).setValue(habitat.getGrowthWeight(terrainType));
+            waterEdgeWeightControls.get(terrainType.getId()).setValue(habitat.getWaterEdgeWeight(terrainType));
         }
         preferredWaterDistanceControl.setValue(habitat.getPreferredWaterDistanceInTiles());
         waterEdgeWidthControl.setValue(habitat.getWaterEdgeWidthInTiles());
@@ -382,9 +410,15 @@ public class FoodTypesContent extends HBox {
         }
 
         FoodHabitat.Builder habitatBuilder = FoodHabitat.builder();
-        for (TerrainType terrainType : TerrainType.values()) {
-            habitatBuilder.growsOn(terrainType, growthWeightControls.get(terrainType).getValue());
-            habitatBuilder.growsAlongWaterOn(terrainType, waterEdgeWeightControls.get(terrainType).getValue());
+        // Terrain types the terrain library doesn't have (anymore) keep their weights, since they have no row to change them
+        FoodHabitat oldHabitat = foodTypes.get(selectedIndex).getFoodHabitat();
+        for (String terrainTypeId : oldHabitat.getTerrainTypeIdsGrownOn()) {
+            habitatBuilder.growsOn(terrainTypeId, oldHabitat.getGrowthWeight(terrainTypeId));
+            habitatBuilder.growsAlongWaterOn(terrainTypeId, oldHabitat.getWaterEdgeWeight(terrainTypeId));
+        }
+        for (TerrainType terrainType : terrainTypes) {
+            habitatBuilder.growsOn(terrainType, growthWeightControls.get(terrainType.getId()).getValue());
+            habitatBuilder.growsAlongWaterOn(terrainType, waterEdgeWeightControls.get(terrainType.getId()).getValue());
         }
         habitatBuilder.withWaterEdgeShape(preferredWaterDistanceControl.getValue(), waterEdgeWidthControl.getValue());
         FoodType editedFoodType = new FoodType(name, colorPicker.getValue(), habitatBuilder.build(),
@@ -548,14 +582,7 @@ public class FoodTypesContent extends HBox {
         VBox box = new VBox();
         box.getStyleClass().add("settings-group");
         for (int rowIndex = 0; rowIndex < rows.length; rowIndex++) {
-            if (rowIndex > 0) {
-                Region divider = new Region();
-                divider.getStyleClass().add("settings-divider");
-                divider.setMinHeight(1);
-                divider.setPrefHeight(1);
-                divider.setMaxHeight(1);
-                box.getChildren().add(divider);
-            }
+            if (rowIndex > 0) box.getChildren().add(createDivider());
             box.getChildren().add(rows[rowIndex]);
         }
         if (title == null) return box;
@@ -563,6 +590,15 @@ public class FoodTypesContent extends HBox {
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("settings-group-title");
         return new VBox(8, titleLabel, box);
+    }
+
+    private static @NotNull Region createDivider() {
+        Region divider = new Region();
+        divider.getStyleClass().add("settings-divider");
+        divider.setMinHeight(1);
+        divider.setPrefHeight(1);
+        divider.setMaxHeight(1);
+        return divider;
     }
 
     /**

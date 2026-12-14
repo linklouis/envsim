@@ -5,9 +5,11 @@ import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
+import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
 import edu.msoe.envsim.utilities.simutils.TerrainShading;
+import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -31,10 +33,7 @@ import javafx.scene.shape.Rectangle;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
@@ -152,6 +151,7 @@ public class MainMenuPane extends StackPane {
     private @Nullable String backgroundTerrainName = null;
     private long backgroundTerrainModifiedTime = 0;
     private @Nullable TerrainBlendRadii backgroundBlendRadii = null;
+    private long backgroundTerrainLibraryModifiedTime = -1;
 
     private final List<VBox> pages = new ArrayList<>();
     private final VBox homePage;
@@ -355,14 +355,17 @@ public class MainMenuPane extends StackPane {
         File terrainFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
         long modifiedTime = terrainFile.lastModified();
         TerrainBlendRadii blendRadii = AppSettings.getEffectiveTerrainBlendRadii();
+        long terrainLibraryModifiedTime = TerrainLibrary.lastModified();
         if (terrainName.equals(backgroundTerrainName) && modifiedTime == backgroundTerrainModifiedTime
-                && blendRadii.equals(backgroundBlendRadii)) return;
+                && blendRadii.equals(backgroundBlendRadii) && terrainLibraryModifiedTime == backgroundTerrainLibraryModifiedTime) return;
 
         backgroundTerrainName = terrainName;
         backgroundTerrainModifiedTime = modifiedTime;
         backgroundBlendRadii = blendRadii;
+        backgroundTerrainLibraryModifiedTime = terrainLibraryModifiedTime;
+        List<TerrainType> libraryTerrainTypes = TerrainLibrary.loadOrUseBuiltIn();
         CompletableFuture
-                .supplyAsync(() -> drawBackground(terrainFile, blendRadii))
+                .supplyAsync(() -> drawBackground(terrainFile, libraryTerrainTypes, blendRadii))
                 .thenAccept(background -> Platform.runLater(() -> {
                     // Only the newest request counts, in case the default changed while this one was loading
                     if (!terrainName.equals(backgroundTerrainName)) return;
@@ -375,14 +378,17 @@ public class MainMenuPane extends StackPane {
     /**
      * @return A picture of the terrain with a pixel (or a few, if its edges are soft) for each tile, or {@code null} if it can't be read
      */
-    private static @Nullable Image drawBackground(@NotNull File terrainFile, @NotNull TerrainBlendRadii blendRadii) {
+    private static @Nullable Image drawBackground(@NotNull File terrainFile, @NotNull List<TerrainType> libraryTerrainTypes,
+                                                  @NotNull TerrainBlendRadii blendRadii) {
         try {
-            TerrainGrid terrain = TerrainGrid.load(terrainFile);
+            // In the library's colors, the way it will look in a game
+            TerrainGrid fileTerrain = TerrainGrid.load(terrainFile);
+            TerrainGrid terrain = fileTerrain.withTerrainTypes(fileTerrain.terrainTypesToUseWith(libraryTerrainTypes));
             int widthInTiles = terrain.getWidth();
             int heightInTiles = terrain.getHeight();
             // A pixel per tile, which is about as much detail as the menu shows. A blend radius of zero gives plain tiles.
             TerrainShading.PictureArea wholeTerrain = new TerrainShading.PictureArea(0, 0, widthInTiles, heightInTiles, widthInTiles, heightInTiles);
-            int[] pixels = TerrainShading.render(terrain::get, widthInTiles, heightInTiles, wholeTerrain,
+            int[] pixels = TerrainShading.render(terrain::get, terrain.getTerrainTypes(), widthInTiles, heightInTiles, wholeTerrain,
                     0, 0, widthInTiles, heightInTiles, blendRadii);
 
             WritableImage picture = new WritableImage(widthInTiles, heightInTiles);
@@ -709,12 +715,8 @@ public class MainMenuPane extends StackPane {
      * Any size is fine, since the world is resized to fit the terrain.
      */
     private @Nullable String describeTerrainIncompatibility(@NotNull File terrainFile) {
-        try (DataInputStream input = new DataInputStream(new BufferedInputStream(new FileInputStream(terrainFile)))) {
-            int fileWidth = input.readInt();
-            int fileHeight = input.readInt();
-            if (fileWidth <= 0 || fileHeight <= 0 || (long) fileWidth * fileHeight > TerrainGrid.MAX_TILE_COUNT) {
-                return "Unusable terrain size: " + fileWidth + "x" + fileHeight + ".";
-            }
+        try {
+            TerrainGrid.readSize(terrainFile);
             return null;
         } catch (IOException exception) {
             return "Could not read terrain file: " + exception.getMessage();
@@ -732,7 +734,8 @@ public class MainMenuPane extends StackPane {
      */
     static void showTerrainThumbnailWhenLoaded(@NotNull File terrainFile, @NotNull ImageView thumbnailView, int width, int height) {
         thumbnailView.setImage(new WritableImage(width, height));
-        CompletableFuture.supplyAsync(() -> TerrainGrid.loadThumbnailPixels(terrainFile, width, height))
+        List<TerrainType> libraryTerrainTypes = TerrainLibrary.loadOrUseBuiltIn();
+        CompletableFuture.supplyAsync(() -> TerrainGrid.loadThumbnailPixels(terrainFile, width, height, libraryTerrainTypes))
                 .thenAcceptAsync(pixels -> thumbnailView.setImage(createThumbnailImage(pixels, width, height)), Platform::runLater);
     }
 

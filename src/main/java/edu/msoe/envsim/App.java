@@ -4,6 +4,7 @@ import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
+import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
@@ -102,6 +103,7 @@ public class App extends Application {
         agentEditorPane = new AgentEditorPane(gamePane, environment, agentInteractions);
         controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, agentEditorPane, this::showMainMenu, this::showStats);
         inspectorPane.setAgentActions(createAgentActions());
+        environment.setOnTerrainTypesChanged(controlPanel::rebuildTerrainPalette);
         GroupSelectionPane groupSelectionPane = new GroupSelectionPane(agentInteractions);
         SpeciesHighlightBanner speciesHighlightBanner = new SpeciesHighlightBanner(agentInteractions);
 
@@ -195,10 +197,18 @@ public class App extends Application {
                     exception.getMessage());
             foodTypes = Food.BUILT_IN_FOOD_TYPES;
         }
+        List<TerrainType> terrainTypes;
+        try {
+            terrainTypes = TerrainLibrary.load();
+        } catch (IOException exception) {
+            showErrorPopup("Could Not Read Terrain Types", "The terrain library couldn't be read, so this game uses the built-in terrain types.",
+                    exception.getMessage());
+            terrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
+        }
 
         CompletableFuture<Void> worldCreation;
         try {
-            worldCreation = environment.startNewWorldInBackground(terrainFile, foodTypes, () -> {
+            worldCreation = environment.startNewWorldInBackground(terrainFile, foodTypes, terrainTypes, () -> {
                 // The starting counts are for the default world, so a bigger or smaller world gets proportionally more or fewer
                 Vector worldSize = environment.getSize();
                 double worldAreaRatio = worldSize.x() * worldSize.y() / defaultWorldArea;
@@ -590,6 +600,12 @@ public class App extends Application {
                 case KeyCode.DIGIT2 -> selectTerrainWithHotkey(event, 1);
                 case KeyCode.DIGIT3 -> selectTerrainWithHotkey(event, 2);
                 case KeyCode.DIGIT4 -> selectTerrainWithHotkey(event, 3);
+                case KeyCode.DIGIT5 -> selectTerrainWithHotkey(event, 4);
+                case KeyCode.DIGIT6 -> selectTerrainWithHotkey(event, 5);
+                case KeyCode.DIGIT7 -> selectTerrainWithHotkey(event, 6);
+                case KeyCode.DIGIT8 -> selectTerrainWithHotkey(event, 7);
+                case KeyCode.DIGIT9 -> selectTerrainWithHotkey(event, 8);
+                case KeyCode.DIGIT0 -> selectTerrainWithHotkey(event, 9);
                 case KeyCode.OPEN_BRACKET -> adjustBrushWithHotkey(event, -1);
                 case KeyCode.CLOSE_BRACKET -> adjustBrushWithHotkey(event, 1);
             }
@@ -600,8 +616,8 @@ public class App extends Application {
      * While editing terrain, the number keys pick the terrain in the order the palette lists them.
      */
     private void selectTerrainWithHotkey(@NotNull javafx.scene.input.KeyEvent event, int terrainIndex) {
-        if (!environment.isEditMode()) return;
-        controlPanel.selectTerrain(TerrainType.values()[terrainIndex]);
+        if (!environment.isEditMode() || terrainIndex >= TerrainType.getTerrainTypes().size()) return;
+        controlPanel.selectTerrain(TerrainType.getTerrainTypes().get(terrainIndex));
         event.consume();
     }
 

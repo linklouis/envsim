@@ -1,6 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -64,6 +65,12 @@ public class SettingsContent extends HBox {
     private final VBox sidebar = new VBox(2);
     private final ScrollPane pageScrollPane = new ScrollPane();
     private final List<Button> sidebarButtons = new ArrayList<>();
+    /** Holds the group of terrain pairs, which is made again when the terrain library's terrain types change */
+    private final VBox terrainBlendPairsHolder = new VBox();
+    /** The refreshers of the sliders in the group of terrain pairs, so they can be thrown away with it */
+    private final List<Runnable> terrainBlendPairRefreshers = new ArrayList<>();
+    /** The terrain types the group of terrain pairs was made for */
+    private List<TerrainType> terrainTypesOfBlendPairs = List.of();
 
     public SettingsContent() {
         super(20);
@@ -83,7 +90,8 @@ public class SettingsContent extends HBox {
                 createGroup(null, null, createFrameRateSetting(), createUnitSystemSetting())));
         addPage("Terrain", createPage("Terrain", "How neighboring terrains blend into each other. This only changes how the terrain looks, not how it works.",
                 createGroup(null, null, createBlendAmountSetting()),
-                createTerrainBlendPairsGroup()));
+                terrainBlendPairsHolder));
+        rebuildTerrainBlendPairsIfTerrainTypesChanged();
         addPage("Simulation", createPage("Simulation", "How a game runs.",
                 createGroup(null, null, createDifficultyControlSetting(), createDefaultTerrainSetting())));
         addPage("Stats Charts", createPage("Stats Charts", "How the charts on the stats screen start out.",
@@ -97,7 +105,37 @@ public class SettingsContent extends HBox {
      * Shows what is saved right now, since some settings can be changed from other places.
      */
     public void refresh() {
+        rebuildTerrainBlendPairsIfTerrainTypesChanged();
         refreshers.forEach(Runnable::run);
+    }
+
+    /**
+     * Makes the group of terrain pairs again if terrain types have been added, removed or renamed in the terrain library.
+     */
+    private void rebuildTerrainBlendPairsIfTerrainTypesChanged() {
+        List<TerrainType> terrainTypes;
+        try {
+            terrainTypes = TerrainLibrary.load();
+        } catch (IOException exception) {
+            terrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
+        }
+        if (describeNamesAndIds(terrainTypes).equals(describeNamesAndIds(terrainTypesOfBlendPairs))) return;
+
+        terrainTypesOfBlendPairs = terrainTypes;
+        refreshers.removeAll(terrainBlendPairRefreshers);
+        int firstNewRefresher = refreshers.size();
+        Node pairsGroup = createTerrainBlendPairsGroup(terrainTypes);
+        terrainBlendPairRefreshers.clear();
+        terrainBlendPairRefreshers.addAll(refreshers.subList(firstNewRefresher, refreshers.size()));
+        terrainBlendPairsHolder.getChildren().setAll(pairsGroup);
+    }
+
+    private static @NotNull List<String> describeNamesAndIds(@NotNull List<TerrainType> terrainTypes) {
+        List<String> description = new ArrayList<>();
+        for (TerrainType terrainType : terrainTypes) {
+            description.add(terrainType.getId() + "=" + terrainType.getDisplayName());
+        }
+        return description;
     }
 
 
@@ -254,7 +292,7 @@ public class SettingsContent extends HBox {
      * For every pair of terrain types, how far they blend into each other and how round their meeting is, with a button
      * to put them all back.
      */
-    private @NotNull Node createTerrainBlendPairsGroup() {
+    private @NotNull Node createTerrainBlendPairsGroup(@NotNull List<TerrainType> terrainTypes) {
         List<Runnable> resetters = new ArrayList<>();
 
         // Column headings over the two sliders of each pair
@@ -269,7 +307,7 @@ public class SettingsContent extends HBox {
 
         List<Node> rows = new ArrayList<>();
         rows.add(headings);
-        for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs()) {
+        for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs(terrainTypes)) {
             TerrainType first = pair.first();
             TerrainType second = pair.second();
             Slider reachSlider = createSettingSlider(0, AppSettings.MAX_TERRAIN_BLEND_RADIUS, 0.5,
@@ -378,12 +416,7 @@ public class SettingsContent extends HBox {
     }
 
     private static @NotNull String terrainName(@NotNull TerrainType terrainType) {
-        return switch (terrainType) {
-            case DESERT -> "Desert";
-            case STANDARD -> "Grass";
-            case MARSH -> "Marsh";
-            case WATER -> "Water";
-        };
+        return terrainType.getDisplayName();
     }
 
     private @NotNull Node createDifficultyControlSetting() {

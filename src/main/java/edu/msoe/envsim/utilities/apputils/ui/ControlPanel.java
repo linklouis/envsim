@@ -33,7 +33,8 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.File;
-import java.util.EnumMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -70,7 +71,10 @@ public class ControlPanel extends VBox {
 
     private final Button editToggleButton;
     private final VBox editorTools = new VBox(10);
-    private final Map<TerrainType, Button> paletteButtons = new EnumMap<>(TerrainType.class);
+    /** The game's terrain types. Rebuilt whenever they change, see {@link #rebuildTerrainPalette}. */
+    private final GridPane palette = new GridPane();
+    private final Map<TerrainType, Button> paletteButtons = new LinkedHashMap<>();
+    private TerrainType selectedTerrainType = TerrainType.STANDARD;
     private final Button squareBrushButton;
     private final Button roundBrushButton;
     private final Button fillBrushButton;
@@ -346,7 +350,6 @@ public class ControlPanel extends VBox {
      */
 
     private @NotNull GridPane buildPalette() {
-        GridPane palette = new GridPane();
         palette.setHgap(8);
         palette.setVgap(8);
         for (int column = 0; column < 2; column++) {
@@ -354,18 +357,36 @@ public class ControlPanel extends VBox {
             constraints.setPercentWidth(50);
             palette.getColumnConstraints().add(constraints);
         }
-
-        TerrainType[] terrainTypes = TerrainType.values();
-        for (int index = 0; index < terrainTypes.length; index++) {
-            TerrainType terrainType = terrainTypes[index];
-            Button paletteButton = createPaletteButton(terrainType, index + 1);
-            paletteButtons.put(terrainType, paletteButton);
-            palette.add(paletteButton, index % 2, index / 2);
-        }
+        rebuildTerrainPalette();
         return palette;
     }
 
-    private @NotNull Button createPaletteButton(@NotNull TerrainType terrainType, int hotkeyNumber) {
+    /**
+     * Makes the palette show the game's terrain types again, for when they change. The same kind of terrain stays selected
+     * if the game still has it.
+     */
+    public void rebuildTerrainPalette() {
+        palette.getChildren().clear();
+        paletteButtons.clear();
+        List<TerrainType> terrainTypes = TerrainType.getTerrainTypes();
+        for (int index = 0; index < terrainTypes.size(); index++) {
+            TerrainType terrainType = terrainTypes.get(index);
+            Button paletteButton = createPaletteButton(terrainType, index);
+            paletteButtons.put(terrainType, paletteButton);
+            palette.add(paletteButton, index % 2, index / 2);
+        }
+        selectTerrain(TerrainType.inList(terrainTypes, selectedTerrainType));
+    }
+
+    /**
+     * @return The number key that picks the terrain type at this place in the palette (1 to 9, then 0), or an empty string past that
+     */
+    static @NotNull String hotkeyNameFor(int paletteIndex) {
+        if (paletteIndex < 9) return String.valueOf(paletteIndex + 1);
+        return (paletteIndex == 9) ? "0" : "";
+    }
+
+    private @NotNull Button createPaletteButton(@NotNull TerrainType terrainType, int paletteIndex) {
         Region swatch = new Region();
         swatch.setMinSize(14, 14);
         swatch.setPrefSize(14, 14);
@@ -376,7 +397,7 @@ public class ControlPanel extends VBox {
         Label nameLabel = new Label(displayNameOf(terrainType));
         nameLabel.getStyleClass().add("value-label");
 
-        Label hotkeyLabel = new Label(String.valueOf(hotkeyNumber));
+        Label hotkeyLabel = new Label(hotkeyNameFor(paletteIndex));
         hotkeyLabel.getStyleClass().add("caption-label");
         hotkeyLabel.setStyle("-fx-font-size: 10px;");
 
@@ -392,21 +413,17 @@ public class ControlPanel extends VBox {
     }
 
     static @NotNull String displayNameOf(@NotNull TerrainType terrainType) {
-        return switch (terrainType) {
-            case DESERT -> "Desert";
-            case STANDARD -> "Grass";
-            case MARSH -> "Marsh";
-            case WATER -> "Water";
-        };
+        return terrainType.getDisplayName();
     }
 
     /**
      * Picks the terrain the brush paints.
      */
     public void selectTerrain(@NotNull TerrainType terrainType) {
+        selectedTerrainType = terrainType;
         environment.setBrush(terrainType);
         for (Map.Entry<TerrainType, Button> entry : paletteButtons.entrySet()) {
-            setSelectedStyle(entry.getValue(), entry.getKey() == terrainType);
+            setSelectedStyle(entry.getValue(), entry.getKey().isSameKindAs(terrainType));
         }
     }
 

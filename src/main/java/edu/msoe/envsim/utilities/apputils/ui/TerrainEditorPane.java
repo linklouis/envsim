@@ -4,6 +4,7 @@ import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.TerrainEditHistory;
+import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -47,6 +48,7 @@ import java.io.File;
 import java.io.IOException;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -105,8 +107,6 @@ public class TerrainEditorPane extends StackPane {
     private static final String STATUS_STYLE_ERROR = "-fx-text-fill: #ff8888;";
     private static final String TEXT_FIELD_STYLE = "-fx-control-inner-background: #333; -fx-text-fill: white; -fx-prompt-text-fill: #aaa; -fx-font-size: 14px; -fx-padding: 8;";
 
-    /** Each terrain type's color as an ARGB number, by ordinal, so painting a tile doesn't have to convert a color. */
-    private static final int[] TERRAIN_COLORS_ARGB = createTerrainColors();
     /** The tiles next to a tile, for the fill tool: right, left, down and up. */
     private static final int[] NEIGHBOUR_X_OFFSETS = {1, -1, 0, 0};
     private static final int[] NEIGHBOUR_Y_OFFSETS = {0, 0, 1, -1};
@@ -136,7 +136,9 @@ public class TerrainEditorPane extends StackPane {
 
     // Editor page
     private final Canvas canvas = new Canvas();
-    private final Map<TerrainType, Button> paletteButtons = new EnumMap<>(TerrainType.class);
+    /** The terrain types of the terrain being edited. Rebuilt for each terrain, see {@link #rebuildPalette}. */
+    private final GridPane palette = new GridPane();
+    private final Map<TerrainType, Button> paletteButtons = new LinkedHashMap<>();
     private final Map<Tool, Button> toolButtons = new EnumMap<>(Tool.class);
     private final Slider brushSizeSlider = new Slider(MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, DEFAULT_BRUSH_SIZE);
     private final Label brushSizeLabel = new Label();
@@ -286,6 +288,12 @@ public class TerrainEditorPane extends StackPane {
             case DIGIT2 -> selectTerrainWithHotkey(event, 1);
             case DIGIT3 -> selectTerrainWithHotkey(event, 2);
             case DIGIT4 -> selectTerrainWithHotkey(event, 3);
+            case DIGIT5 -> selectTerrainWithHotkey(event, 4);
+            case DIGIT6 -> selectTerrainWithHotkey(event, 5);
+            case DIGIT7 -> selectTerrainWithHotkey(event, 6);
+            case DIGIT8 -> selectTerrainWithHotkey(event, 7);
+            case DIGIT9 -> selectTerrainWithHotkey(event, 8);
+            case DIGIT0 -> selectTerrainWithHotkey(event, 9);
             case OPEN_BRACKET -> {
                 adjustBrushSize(-1);
                 event.consume();
@@ -305,8 +313,8 @@ public class TerrainEditorPane extends StackPane {
     }
 
     private void selectTerrainWithHotkey(@NotNull KeyEvent event, int terrainIndex) {
-        if (terrainIndex >= TerrainType.values().length) return;
-        selectTerrainType(TerrainType.values()[terrainIndex]);
+        if (terrainGrid == null || terrainIndex >= terrainGrid.getTerrainTypes().size()) return;
+        selectTerrainType(terrainGrid.getTerrainTypes().get(terrainIndex));
         event.consume();
     }
 
@@ -322,7 +330,7 @@ public class TerrainEditorPane extends StackPane {
         editHistory = null;
         terrainImage = null;
         terrainPixelWriter = null;
-        terrainBlendOverlay.setTerrain(null, 0, 0);
+        terrainBlendOverlay.setTerrain(null, TerrainType.BUILT_IN_TERRAIN_TYPES, 0, 0);
         terrainFile = null;
         unsavedChanges = false;
         painting = false;
@@ -474,7 +482,7 @@ public class TerrainEditorPane extends StackPane {
             return;
         }
 
-        startEditing(TerrainGrid.fromPreset(selectedPreset, widthInTiles, heightInTiles), null, DEFAULT_TERRAIN_NAME);
+        startEditing(TerrainGrid.fromPreset(selectedPreset, widthInTiles, heightInTiles, loadLibraryTerrainTypes()), null, DEFAULT_TERRAIN_NAME);
         // Nothing has been saved yet, so closing now would lose it
         unsavedChanges = true;
     }
@@ -494,9 +502,24 @@ public class TerrainEditorPane extends StackPane {
     private void openTerrainFile(@NotNull File fileToOpen) {
         String terrainName = terrainNameOf(fileToOpen);
         try {
-            startEditing(TerrainGrid.load(fileToOpen), fileToOpen, terrainName);
+            // Painted with the library's terrain types, plus any this terrain uses that the library no longer has
+            TerrainGrid terrain = TerrainGrid.load(fileToOpen);
+            startEditing(terrain.withTerrainTypes(terrain.terrainTypesToUseWith(loadLibraryTerrainTypes())), fileToOpen, terrainName);
         } catch (IOException | RuntimeException exception) {
             showStatus(setupStatusLabel, "Could not open '" + terrainName + "': " + MainMenuPane.describeError(exception), true);
+        }
+    }
+
+    /**
+     * @return The terrain types in the terrain library, or the built-in ones if it can't be read
+     */
+    private @NotNull List<TerrainType> loadLibraryTerrainTypes() {
+        try {
+            return TerrainLibrary.load();
+        } catch (IOException exception) {
+            Popups.showError("Could Not Read Terrain Types", "The terrain library couldn't be read, so the built-in terrain types are used.",
+                    exception.getMessage());
+            return TerrainType.BUILT_IN_TERRAIN_TYPES;
         }
     }
 
@@ -594,7 +617,6 @@ public class TerrainEditorPane extends StackPane {
     }
 
     private @NotNull GridPane buildPalette() {
-        GridPane palette = new GridPane();
         palette.setHgap(8);
         palette.setVgap(8);
         for (int column = 0; column < 2; column++) {
@@ -602,18 +624,26 @@ public class TerrainEditorPane extends StackPane {
             constraints.setPercentWidth(50);
             palette.getColumnConstraints().add(constraints);
         }
-
-        TerrainType[] terrainTypes = TerrainType.values();
-        for (int index = 0; index < terrainTypes.length; index++) {
-            TerrainType terrainType = terrainTypes[index];
-            Button paletteButton = createPaletteButton(terrainType, index + 1);
-            paletteButtons.put(terrainType, paletteButton);
-            palette.add(paletteButton, index % 2, index / 2);
-        }
+        rebuildPalette(TerrainType.BUILT_IN_TERRAIN_TYPES);
         return palette;
     }
 
-    private @NotNull Button createPaletteButton(@NotNull TerrainType terrainType, int hotkeyNumber) {
+    /**
+     * Makes the palette show {@code terrainTypes}. The same kind of terrain stays selected if it is still there.
+     */
+    private void rebuildPalette(@NotNull List<TerrainType> terrainTypes) {
+        palette.getChildren().clear();
+        paletteButtons.clear();
+        for (int index = 0; index < terrainTypes.size(); index++) {
+            TerrainType terrainType = terrainTypes.get(index);
+            Button paletteButton = createPaletteButton(terrainType, index);
+            paletteButtons.put(terrainType, paletteButton);
+            palette.add(paletteButton, index % 2, index / 2);
+        }
+        selectTerrainType(TerrainType.inList(terrainTypes, selectedTerrainType));
+    }
+
+    private @NotNull Button createPaletteButton(@NotNull TerrainType terrainType, int paletteIndex) {
         Region swatch = new Region();
         swatch.setMinSize(14, 14);
         swatch.setPrefSize(14, 14);
@@ -621,10 +651,10 @@ public class TerrainEditorPane extends StackPane {
         swatch.setBackground(new Background(new BackgroundFill(terrainType.getColor(), new CornerRadii(3), Insets.EMPTY)));
         swatch.setStyle("-fx-border-color: #cccccc; -fx-border-radius: 3; -fx-border-width: 0.75;");
 
-        Label nameLabel = new Label(ControlPanel.displayNameOf(terrainType));
+        Label nameLabel = new Label(terrainType.getDisplayName());
         nameLabel.getStyleClass().add("value-label");
 
-        Label hotkeyLabel = new Label(String.valueOf(hotkeyNumber));
+        Label hotkeyLabel = new Label(ControlPanel.hotkeyNameFor(paletteIndex));
         hotkeyLabel.getStyleClass().add("caption-label");
         hotkeyLabel.setStyle("-fx-font-size: 10px;");
 
@@ -649,7 +679,7 @@ public class TerrainEditorPane extends StackPane {
     private void selectTerrainType(@NotNull TerrainType terrainType) {
         selectedTerrainType = terrainType;
         for (Map.Entry<TerrainType, Button> entry : paletteButtons.entrySet()) {
-            setSelectedStyle(entry.getValue(), entry.getKey() == terrainType);
+            setSelectedStyle(entry.getValue(), entry.getKey().isSameKindAs(terrainType));
         }
     }
 
@@ -716,6 +746,7 @@ public class TerrainEditorPane extends StackPane {
      */
     private void startEditing(@NotNull TerrainGrid terrainToEdit, @Nullable File sourceFile, @NotNull String name) {
         terrainGrid = terrainToEdit;
+        rebuildPalette(terrainToEdit.getTerrainTypes());
         // Every terrain gets its own history, so undo can't reach back into the last one
         editHistory = new TerrainEditHistory(terrainToEdit);
         terrainFile = sourceFile;
@@ -726,7 +757,7 @@ public class TerrainEditorPane extends StackPane {
         terrainImage = new WritableImage(terrainToEdit.getWidth(), terrainToEdit.getHeight());
         terrainPixelWriter = terrainImage.getPixelWriter();
         refreshTerrainImage();
-        terrainBlendOverlay.setTerrain(terrainToEdit::get, terrainToEdit.getWidth(), terrainToEdit.getHeight());
+        terrainBlendOverlay.setTerrain(terrainToEdit::get, terrainToEdit.getTerrainTypes(), terrainToEdit.getWidth(), terrainToEdit.getHeight());
         changedTilesFirstX = Integer.MAX_VALUE;
         changedTilesFirstY = Integer.MAX_VALUE;
         changedTilesLastX = -1;
@@ -947,7 +978,7 @@ public class TerrainEditorPane extends StackPane {
      * Draws one tile into the image. The blend is told about it, along with every other changed tile, the next time the canvas is drawn.
      */
     private void drawTile(int tileX, int tileY) {
-        terrainPixelWriter.setArgb(tileX, tileY, TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()]);
+        terrainPixelWriter.setArgb(tileX, tileY, terrainGrid.get(tileX, tileY).getArgbColor());
         markTilesChanged(tileX, tileY, tileX, tileY);
     }
 
@@ -1015,7 +1046,7 @@ public class TerrainEditorPane extends StackPane {
         int[] pixels = new int[terrainWidth * terrainHeight];
         for (int tileX = 0; tileX < terrainWidth; tileX++) {
             for (int tileY = 0; tileY < terrainHeight; tileY++) {
-                pixels[tileY * terrainWidth + tileX] = TERRAIN_COLORS_ARGB[terrainGrid.get(tileX, tileY).ordinal()];
+                pixels[tileY * terrainWidth + tileX] = terrainGrid.get(tileX, tileY).getArgbColor();
             }
         }
         terrainPixelWriter.setPixels(0, 0, terrainWidth, terrainHeight, PixelFormat.getIntArgbInstance(), pixels, 0, terrainWidth);
@@ -1166,19 +1197,6 @@ public class TerrainEditorPane extends StackPane {
     /*
      * Building blocks:
      */
-
-    private static int @NotNull [] createTerrainColors() {
-        TerrainType[] terrainTypes = TerrainType.values();
-        int[] colors = new int[terrainTypes.length];
-        for (int index = 0; index < terrainTypes.length; index++) {
-            Color color = terrainTypes[index].getColor();
-            colors[index] = 0xFF000000
-                    | ((int) Math.round(color.getRed() * 255) << 16)
-                    | ((int) Math.round(color.getGreen() * 255) << 8)
-                    | (int) Math.round(color.getBlue() * 255);
-        }
-        return colors;
-    }
 
     private static void showStatus(@NotNull Label label, @NotNull String message, boolean isError) {
         label.setText(message);

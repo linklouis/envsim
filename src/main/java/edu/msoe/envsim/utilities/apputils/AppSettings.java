@@ -150,14 +150,33 @@ public final class AppSettings {
         double oldSingleRadius = parseBlendRadius(properties.getProperty(TERRAIN_BLEND_RADIUS_KEY), DEFAULT_TERRAIN_BLEND_RADIUS);
 
         TerrainBlendRadii radii = TerrainBlendRadii.none();
-        for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs()) {
-            double defaultRadius = blendsByDefault(pair.first(), pair.second()) ? oldSingleRadius : 0;
-            double radius = parseBlendRadius(properties.getProperty(terrainBlendRadiusKey(pair.first(), pair.second())), defaultRadius);
-            radii = radii.with(pair.first(), pair.second(), radius);
+        // The built-in pairs that blend when the player hasn't chosen
+        for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs(TerrainType.BUILT_IN_TERRAIN_TYPES)) {
+            if (blendsByDefault(pair.first(), pair.second())) {
+                radii = radii.with(pair.first(), pair.second(), oldSingleRadius);
+            }
+        }
 
-            double roundness = parseDouble(properties.getProperty(terrainBlendRoundnessKey(pair.first(), pair.second())),
-                    defaultBlendRoundness(pair.first(), pair.second()), 0, 1);
-            radii = radii.withRoundness(pair.first(), pair.second(), roundness);
+        // Then every pair the player has chosen, which can include terrain types they added
+        String radiusKeyStart = TERRAIN_BLEND_RADIUS_KEY + ".";
+        String roundnessKeyStart = TERRAIN_BLEND_ROUNDNESS_KEY + ".";
+        for (String key : properties.stringPropertyNames()) {
+            boolean isRadius = key.startsWith(radiusKeyStart);
+            if (!isRadius && !key.startsWith(roundnessKeyStart)) continue;
+            String[] terrainTypeIds = key.substring(isRadius ? radiusKeyStart.length() : roundnessKeyStart.length()).split("\\.");
+            if (terrainTypeIds.length != 2 || terrainTypeIds[0].isBlank() || terrainTypeIds[1].isBlank()) continue;
+
+            if (isRadius) {
+                radii = radii.with(terrainTypeIds[0], terrainTypeIds[1],
+                        parseBlendRadius(properties.getProperty(key), radii.between(terrainTypeIds[0], terrainTypeIds[1])));
+            } else {
+                String savedRoundness = properties.getProperty(key);
+                try {
+                    radii = radii.withRoundness(terrainTypeIds[0], terrainTypeIds[1], Math.clamp(Double.parseDouble(savedRoundness.trim()), 0, 1));
+                } catch (NumberFormatException exception) {
+                    // Left at its default
+                }
+            }
         }
         return radii;
     }
@@ -176,7 +195,7 @@ public final class AppSettings {
     }
 
     private static @NotNull String terrainBlendRoundnessKey(@NotNull TerrainType first, @NotNull TerrainType second) {
-        return terrainBlendRadiusKey(first, second).replace(TERRAIN_BLEND_RADIUS_KEY, TERRAIN_BLEND_ROUNDNESS_KEY);
+        return TERRAIN_BLEND_ROUNDNESS_KEY + "." + TerrainBlendRadii.pairKey(first.getId(), second.getId());
     }
 
     /**
@@ -184,9 +203,7 @@ public final class AppSettings {
      * along a smooth shoreline, and every other pair reaches into each other in patches.
      */
     public static double defaultBlendRoundness(@NotNull TerrainType first, @NotNull TerrainType second) {
-        boolean oneIsWater = (first == TerrainType.WATER || second == TerrainType.WATER);
-        boolean oneIsMarsh = (first == TerrainType.MARSH || second == TerrainType.MARSH);
-        return (oneIsWater && !oneIsMarsh) ? 1 : 0;
+        return TerrainBlendRadii.defaultRoundness(first, second);
     }
 
     private static double parseBlendRadius(String savedChoice, double defaultRadius) {
@@ -199,10 +216,8 @@ public final class AppSettings {
     }
 
     private static @NotNull String terrainBlendRadiusKey(@NotNull TerrainType first, @NotNull TerrainType second) {
-        // Always in ordinal order, so either way round finds the same setting
-        TerrainType lower = (first.ordinal() < second.ordinal()) ? first : second;
-        TerrainType higher = (lower == first) ? second : first;
-        return TERRAIN_BLEND_RADIUS_KEY + "." + lower.name() + "." + higher.name();
+        // By the terrain types' ids, always in the same order, so either way round finds the same setting
+        return TERRAIN_BLEND_RADIUS_KEY + "." + TerrainBlendRadii.pairKey(first.getId(), second.getId());
     }
 
     /**
@@ -216,7 +231,8 @@ public final class AppSettings {
 
     private static boolean isPair(@NotNull TerrainType first, @NotNull TerrainType second,
                                   @NotNull TerrainType oneSide, @NotNull TerrainType otherSide) {
-        return (first == oneSide && second == otherSide) || (first == otherSide && second == oneSide);
+        return (first.isSameKindAs(oneSide) && second.isSameKindAs(otherSide))
+                || (first.isSameKindAs(otherSide) && second.isSameKindAs(oneSide));
     }
 
     /**

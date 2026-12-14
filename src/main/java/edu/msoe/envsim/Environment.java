@@ -11,7 +11,6 @@ import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.ui.TerrainBlendOverlay;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
-import edu.msoe.envsim.utilities.simutils.TerrainShading;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -141,7 +140,10 @@ public class Environment extends Canvas {
     private int changedTilesFirstY = Integer.MAX_VALUE;
     private int changedTilesLastX = -1;
     private int changedTilesLastY = -1;
-    private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
+    /** The game's terrain types, by ordinal, for the hot lookups. Changes with them, see {@link #useTerrainTypes}. */
+    private volatile TerrainType[] terrainTypesByOrdinal = TerrainType.values();
+    /** Called on the JavaFX thread whenever the game's terrain types change, so the brushes can follow */
+    private @Nullable Runnable onTerrainTypesChanged = null;
 
     /** Made again whenever the game's food types change, since it sizes itself to them. See {@link #useFoodTypes}. */
     private FertilityMap fertilityMap = createFertilityMap();
@@ -564,6 +566,7 @@ public class Environment extends Canvas {
      */
     private void setTerrainTile(int terrainX, int terrainY, TerrainType brushType) {
         if (terrainX >= 0 && terrainX < terrainData.length && terrainY >= 0 && terrainY < terrainData[0].length) {
+            brushType = gameVersionOf(brushType);
             terrainData[terrainX][terrainY] = brushType;
             terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY] = (byte) brushType.ordinal();
             // The image is brought up to date together for every tile that changed, the next time the terrain is drawn
@@ -603,7 +606,8 @@ public class Environment extends Canvas {
         terrainPixelWriter = terrainCacheImage.getPixelWriter();
         // Read from other threads while the blend is drawn, so it gets this array, which is never swapped for another
         TerrainType[][] terrainForBlend = terrainData;
-        terrainBlendOverlay.setTerrain((tileX, tileY) -> terrainForBlend[tileX][tileY], terrainWidthInTiles, terrainHeightInTiles);
+        terrainBlendOverlay.setTerrain((tileX, tileY) -> terrainForBlend[tileX][tileY], TerrainType.getTerrainTypes(),
+                terrainWidthInTiles, terrainHeightInTiles);
         changedTilesFirstX = 0;
         changedTilesFirstY = 0;
         changedTilesLastX = terrainWidthInTiles - 1;
@@ -624,7 +628,7 @@ public class Environment extends Canvas {
             for (int tileY = changedTilesFirstY; tileY <= changedTilesLastY; tileY++) {
                 TerrainType terrainType = terrainData[tileX][tileY];
                 if (terrainType != null) {
-                    pixels[(tileY - changedTilesFirstY) * changedWidth + (tileX - changedTilesFirstX)] = TerrainShading.argbColorOf(terrainType);
+                    pixels[(tileY - changedTilesFirstY) * changedWidth + (tileX - changedTilesFirstX)] = terrainType.getArgbColor();
                 }
             }
         }
@@ -749,15 +753,18 @@ public class Environment extends Canvas {
      *
      * @param terrainFile   The terrain to load. The world is resized to fit it if it is a different size.
      * @param foodTypes     The foods the new game is played with
+     * @param terrainTypes  The terrain types the new game is played with. Any the terrain uses that these don't have
+     *                      are added from the terrain file.
      * @param populateWorld Creates the starting agents and food. Runs while the lock is held.
      * @throws IOException if the terrain file can't be read
      */
-    public void startNewWorld(@NotNull File terrainFile, @NotNull List<Food.FoodType> foodTypes,
+    public void startNewWorld(@NotNull File terrainFile, @NotNull List<Food.FoodType> foodTypes, @NotNull List<TerrainType> terrainTypes,
                               @NotNull Runnable populateWorld) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current game untouched
-        TerrainGrid terrain = TerrainGrid.load(terrainFile);
+        TerrainGrid terrain = loadTerrainForTypes(terrainFile, terrainTypes);
         pauseStateless();
         synchronized (pauseLock) {
+            useTerrainTypes(terrain.getTerrainTypes());
             applyTerrain(terrain);
             clearWorld();
             useFoodTypes(foodTypes);
@@ -780,12 +787,14 @@ public class Environment extends Canvas {
      * @throws IOException if the terrain file can't be read, in which case the current game is left untouched
      */
     public @NotNull CompletableFuture<Void> startNewWorldInBackground(@NotNull File terrainFile, @NotNull List<Food.FoodType> foodTypes,
+                                                                      @NotNull List<TerrainType> terrainTypes,
                                                                       @NotNull Runnable populateWorld) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current game untouched
-        TerrainGrid terrain = TerrainGrid.load(terrainFile);
+        TerrainGrid terrain = loadTerrainForTypes(terrainFile, terrainTypes);
         pauseStateless();
         graphicsTimer.stop();
         synchronized (pauseLock) {
+            useTerrainTypes(terrain.getTerrainTypes());
             applyTerrain(terrain);
             clearWorld();
             useFoodTypes(foodTypes);
@@ -802,6 +811,42 @@ public class Environment extends Canvas {
                     resetCanvas();
                     graphicsTimer.start();
                 }, Platform::runLater);
+    }
+
+    /**
+     * Reads a terrain file and switches it to {@code preferredTypes}, plus any terrain types it uses that those don't have.
+     */
+    private static @NotNull TerrainGrid loadTerrainForTypes(@NotNull File terrainFile, @NotNull List<TerrainType> preferredTypes) throws IOException {
+        TerrainGrid terrain = TerrainGrid.load(terrainFile);
+        return terrain.withTerrainTypes(terrain.terrainTypesToUseWith(preferredTypes));
+    }
+
+    /**
+     * Switches the game to {@code terrainTypes}. Every tile keeps its kind of terrain, so this can also add terrain types
+     * to a game in progress. Callers must hold {@link #pauseLock}, and must be on the JavaFX thread, since the terrain is redrawn.
+     */
+    private void useTerrainTypes(@NotNull List<TerrainType> terrainTypes) {
+        TerrainType.setTerrainTypes(terrainTypes);
+        terrainTypesByOrdinal = TerrainType.values();
+        currentBrush = gameVersionOf(currentBrush);
+        for (int x = 0; x < terrainData.length; x++) {
+            for (int y = 0; y < terrainData[x].length; y++) {
+                if (terrainData[x][y] != null) setTerrainTile(x, y, TerrainType.inList(terrainTypes, terrainData[x][y]));
+            }
+        }
+        // The colors may have changed, so all of it is drawn again
+        createTerrainImage();
+        if (onTerrainTypesChanged != null) onTerrainTypesChanged.run();
+    }
+
+    /**
+     * @return The game's own version of {@code terrainType}, which may have been edited, or the closest one it has
+     */
+    private @NotNull TerrainType gameVersionOf(@NotNull TerrainType terrainType) {
+        TerrainType[] gameTypes = terrainTypesByOrdinal;
+        int ordinal = terrainType.ordinal();
+        if (ordinal < gameTypes.length && gameTypes[ordinal] == terrainType) return terrainType;
+        return TerrainType.inList(Arrays.asList(gameTypes), terrainType);
     }
 
     /**
@@ -902,7 +947,7 @@ public class Environment extends Canvas {
                     Agent.getExpectedBrainInputCount(), currentTick, Agent.getGlobalEnergyLossFactor(),
                     scale, translateX, translateY,
                     agentStates.size(), foodStates.size());
-            return new GameSnapshot(header, terrainOrdinals, Food.getFoodTypes(), foodStates, agentStates, statsRecorder.captureHistory(),
+            return new GameSnapshot(header, TerrainType.getTerrainTypes(), terrainOrdinals, Food.getFoodTypes(), foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(),
                     new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()));
         }
@@ -942,12 +987,13 @@ public class Environment extends Canvas {
                 resizeWorld(header.worldWidth(), header.worldHeight());
             }
 
-            TerrainType[] terrainTypes = TerrainType.values();
+            useTerrainTypes(snapshot.terrainTypes());
+            List<TerrainType> terrainTypes = snapshot.terrainTypes();
             byte[] terrainOrdinals = snapshot.terrainOrdinals();
             int tileIndex = 0;
             for (int x = 0; x < getTerrainWidth(); x++) {
                 for (int y = 0; y < getTerrainHeight(); y++) {
-                    setTerrainTile(x, y, terrainTypes[terrainOrdinals[tileIndex++]]);
+                    setTerrainTile(x, y, terrainTypes.get(terrainOrdinals[tileIndex++]));
                 }
             }
 
@@ -1341,6 +1387,7 @@ public class Environment extends Canvas {
     private void floodFillTerrain(int startTerrainX, int startTerrainY, TerrainType fillType) {
         if (!isInsideTerrain(startTerrainX, startTerrainY)) return;
 
+        fillType = gameVersionOf(fillType);
         TerrainType replacedType = terrainData[startTerrainX][startTerrainY];
         if (replacedType == fillType) return;
 
@@ -1380,15 +1427,14 @@ public class Environment extends Canvas {
         int width = terrainData.length;
         int height = terrainData[0].length;
 
-        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
-            out.writeInt(width);
-            out.writeInt(height);
-            for (int x = 0; x < width; x++) {
-                for (int y = 0; y < height; y++) {
-                    out.writeInt(terrainData[x][y].ordinal());
-                }
+        // With the game's terrain types, so the file still loads after the player changes or removes one
+        TerrainGrid terrain = new TerrainGrid(width, height, TerrainType.getTerrainTypes(), TerrainType.STANDARD);
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                terrain.set(x, y, terrainData[x][y]);
             }
         }
+        terrain.save(file);
     }
 
     /**
@@ -1401,7 +1447,8 @@ public class Environment extends Canvas {
      */
     public void loadTerrain(File file) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current terrain untouched
-        TerrainGrid terrain = TerrainGrid.load(file);
+        // The game keeps its own terrain types, and gets any this terrain uses that it doesn't have
+        TerrainGrid terrain = loadTerrainForTypes(file, TerrainType.getTerrainTypes());
         if (terrain.getWidth() != getTerrainWidth() || terrain.getHeight() != getTerrainHeight()) {
             throw new IllegalArgumentException("Terrain dimensions do not match the current world configuration!");
         }
@@ -1410,6 +1457,9 @@ public class Environment extends Canvas {
         boolean simulationWasRunning = simRunning;
         pauseStateless();
         synchronized (pauseLock) {
+            if (terrain.getTerrainTypes().size() != TerrainType.getTerrainTypes().size()) {
+                useTerrainTypes(terrain.getTerrainTypes());
+            }
             for (int x = 0; x < terrain.getWidth(); x++) {
                 for (int y = 0; y < terrain.getHeight(); y++) {
                     setTerrainTile(x, y, terrain.get(x, y));
@@ -1458,7 +1508,7 @@ public class Environment extends Canvas {
                                                           int terrainWidth, int terrainHeight) {
         if (isTerrainFileSize(terrainFile, terrainWidth, terrainHeight)) return;
         try {
-            TerrainGrid.fromPreset(preset, terrainWidth, terrainHeight).save(terrainFile);
+            TerrainGrid.fromPreset(preset, terrainWidth, terrainHeight, TerrainType.BUILT_IN_TERRAIN_TYPES).save(terrainFile);
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -1469,8 +1519,9 @@ public class Environment extends Canvas {
      */
     private static boolean isTerrainFileSize(@NotNull File terrainFile, int terrainWidth, int terrainHeight) {
         if (!terrainFile.exists()) return false;
-        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(terrainFile)))) {
-            return in.readInt() == terrainWidth && in.readInt() == terrainHeight;
+        try {
+            TerrainGrid.Size size = TerrainGrid.readSize(terrainFile);
+            return size.width() == terrainWidth && size.height() == terrainHeight;
         } catch (IOException e) {
             return false;   // Unreadable, so it gets written again
         }
@@ -1665,7 +1716,7 @@ public class Environment extends Canvas {
         // the end of a ray that goes past the edge, gets the terrain at the edge.
         int terrainX = Math.clamp((long) (worldX / TERRAIN_RESOLUTION_RATIO), 0, terrainWidthInTiles - 1);
         int terrainY = Math.clamp((long) (worldY / TERRAIN_RESOLUTION_RATIO), 0, terrainHeightInTiles - 1);
-        return TERRAIN_TYPES[terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY]];
+        return terrainTypesByOrdinal[terrainOrdinalGrid[terrainX * terrainHeightInTiles + terrainY]];
     }
 
     public TerrainType getTerrainType(@NotNull Vector position) {
@@ -1879,7 +1930,15 @@ public class Environment extends Canvas {
     }
 
     public void setBrush(TerrainType newBrush) {
-        this.currentBrush = newBrush;
+        this.currentBrush = gameVersionOf(newBrush);
+    }
+
+    /**
+     * @param onTerrainTypesChanged Called on the JavaFX thread whenever the game's terrain types change: when a game
+     *                              starts or is loaded, or a terrain with terrain types the game didn't have is loaded into it
+     */
+    public void setOnTerrainTypesChanged(@Nullable Runnable onTerrainTypesChanged) {
+        this.onTerrainTypesChanged = onTerrainTypesChanged;
     }
 
     public void setOnSimulationFailed(@NotNull Consumer<Throwable> onSimulationFailed) {

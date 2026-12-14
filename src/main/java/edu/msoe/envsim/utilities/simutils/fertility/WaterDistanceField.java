@@ -1,6 +1,5 @@
 package edu.msoe.envsim.utilities.simutils.fertility;
 
-import edu.msoe.envsim.utilities.simutils.TerrainType;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.Arrays;
@@ -36,7 +35,7 @@ public final class WaterDistanceField {
 
         for (int tileX = 0; tileX < widthInTiles; tileX++) {
             for (int tileY = 0; tileY < heightInTiles; tileY++) {
-                if (terrain.terrainAt(tileX, tileY) == TerrainType.WATER) {
+                if (terrain.terrainAt(tileX, tileY).countsAsWater()) {
                     int tileIndex = tileX * heightInTiles + tileY;
                     distances[tileIndex] = 0;
                     tilesToVisit[tilesQueued++] = tileIndex;

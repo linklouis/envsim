@@ -30,7 +30,6 @@ public class TerrainEditHistory {
     public static final long MAX_REMEMBERED_TILE_CHANGES = 20_000_000;
 
     private static final int INITIAL_EDIT_CAPACITY = 256;
-    private static final TerrainType[] TERRAIN_TYPES = TerrainType.values();
 
     /**
      * The tiles an edit changed, as {@code x * height + y}, and for each one the terrain it has to go back to.
@@ -67,7 +66,7 @@ public class TerrainEditHistory {
                 int tileX = tileIndices[changeIndex] / terrainHeight;
                 int tileY = tileIndices[changeIndex] % terrainHeight;
                 TerrainType terrainOnGrid = terrainGrid.get(tileX, tileY);
-                terrainGrid.set(tileX, tileY, TERRAIN_TYPES[otherTerrainOrdinals[changeIndex]]);
+                terrainGrid.set(tileX, tileY, terrainGrid.getTerrainTypes().get(otherTerrainOrdinals[changeIndex]));
                 otherTerrainOrdinals[changeIndex] = (byte) terrainOnGrid.ordinal();
             }
         }

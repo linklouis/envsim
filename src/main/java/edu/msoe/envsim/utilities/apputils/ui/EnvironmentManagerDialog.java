@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -9,10 +10,7 @@ import javafx.scene.image.ImageView;
 import javafx.scene.layout.*;
 import org.jetbrains.annotations.NotNull;
 
-import java.io.BufferedInputStream;
-import java.io.DataInputStream;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
@@ -79,9 +77,10 @@ public class EnvironmentManagerDialog extends StackPane {
 
                         boolean isValid = true;
                         String invalidReason = "";
-                        try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
-                            int fileWidth = in.readInt();
-                            int fileHeight = in.readInt();
+                        try {
+                            TerrainGrid.Size fileSize = TerrainGrid.readSize(file);
+                            int fileWidth = fileSize.width();
+                            int fileHeight = fileSize.height();
                             if (fileWidth != environment.getTerrainWidth() || fileHeight != environment.getTerrainHeight()) {
                                 isValid = false;
                                 invalidReason = "Dimension mismatch: File is " + fileWidth + "x" + fileHeight + ", but world requires " + environment.getTerrainWidth() + "x" + environment.getTerrainHeight() + ".";

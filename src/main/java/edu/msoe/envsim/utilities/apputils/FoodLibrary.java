@@ -2,7 +2,6 @@ package edu.msoe.envsim.utilities.apputils;
 
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.entities.Food.FoodType;
-import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.fertility.FoodHabitat;
 import javafx.scene.paint.Color;
 import org.jetbrains.annotations.NotNull;
@@ -47,6 +46,10 @@ import java.util.Properties;
 public final class FoodLibrary {
     private static final File FOOD_LIBRARY_FILE = new File("foods.properties");
     private static final int MAX_FOOD_TYPE_COUNT = 1000;
+    /** Followed by a terrain type's id */
+    private static final String GROWS_ON_KEY = "growsOn.";
+    /** Followed by a terrain type's id */
+    private static final String GROWS_ALONG_WATER_ON_KEY = "growsAlongWaterOn.";
 
     private FoodLibrary() {
     }
@@ -106,12 +109,13 @@ public final class FoodLibrary {
         FoodHabitat habitat = foodType.getFoodHabitat();
         properties.setProperty(prefix + "name", foodType.getDisplayName());
         properties.setProperty(prefix + "color", toHexColor(foodType.getColor()));
-        for (TerrainType terrainType : TerrainType.values()) {
-            if (habitat.getGrowthWeight(terrainType) > 0) {
-                properties.setProperty(prefix + "growsOn." + terrainType.name(), String.valueOf(habitat.getGrowthWeight(terrainType)));
+        // By terrain type id, which never changes when the terrain type is renamed
+        for (String terrainTypeId : habitat.getTerrainTypeIdsGrownOn()) {
+            if (habitat.getGrowthWeight(terrainTypeId) > 0) {
+                properties.setProperty(prefix + GROWS_ON_KEY + terrainTypeId, String.valueOf(habitat.getGrowthWeight(terrainTypeId)));
             }
-            if (habitat.getWaterEdgeWeight(terrainType) > 0) {
-                properties.setProperty(prefix + "growsAlongWaterOn." + terrainType.name(), String.valueOf(habitat.getWaterEdgeWeight(terrainType)));
+            if (habitat.getWaterEdgeWeight(terrainTypeId) > 0) {
+                properties.setProperty(prefix + GROWS_ALONG_WATER_ON_KEY + terrainTypeId, String.valueOf(habitat.getWaterEdgeWeight(terrainTypeId)));
             }
         }
         properties.setProperty(prefix + "waterEdgePreferredDistance", String.valueOf(habitat.getPreferredWaterDistanceInTiles()));
@@ -128,9 +132,12 @@ public final class FoodLibrary {
         try {
             Color color = Color.web(properties.getProperty(prefix + "color", "#888888"));
             FoodHabitat.Builder habitatBuilder = FoodHabitat.builder();
-            for (TerrainType terrainType : TerrainType.values()) {
-                habitatBuilder.growsOn(terrainType, readNumber(properties, prefix + "growsOn." + terrainType.name(), 0));
-                habitatBuilder.growsAlongWaterOn(terrainType, readNumber(properties, prefix + "growsAlongWaterOn." + terrainType.name(), 0));
+            for (String key : properties.stringPropertyNames()) {
+                if (key.startsWith(prefix + GROWS_ON_KEY)) {
+                    habitatBuilder.growsOn(key.substring((prefix + GROWS_ON_KEY).length()), readNumber(properties, key, 0));
+                } else if (key.startsWith(prefix + GROWS_ALONG_WATER_ON_KEY)) {
+                    habitatBuilder.growsAlongWaterOn(key.substring((prefix + GROWS_ALONG_WATER_ON_KEY).length()), readNumber(properties, key, 0));
+                }
             }
             habitatBuilder.withWaterEdgeShape(readNumber(properties, prefix + "waterEdgePreferredDistance", 1),
                     readNumber(properties, prefix + "waterEdgeWidth", 2));

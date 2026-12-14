@@ -4,6 +4,11 @@ import edu.msoe.envsim.utilities.simutils.TerrainType;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Set;
+
 /**
  * Where one type of food likes to grow. This only describes the terrain, and it never changes while the game runs
  * (the player can edit food types in the food library, which makes new habitats for the next game).
@@ -26,18 +31,22 @@ import org.jetbrains.annotations.NotNull;
  *         .withWaterEdgeShape(1, 1)
  *         .build();
  * }</pre>
+ * <p>
+ * Terrain types are kept by their ids, so a food can name terrain types the game being played doesn't have
+ * (they just don't matter there), and keeps its weights when a terrain type is renamed.
+ * </p>
  */
 public final class FoodHabitat {
-    private static final int TERRAIN_TYPE_COUNT = TerrainType.values().length;
-
-    private final double[] growthWeightByTerrainType;
-    private final double[] waterEdgeWeightByTerrainType;
+    /** By terrain type id. Terrain types not in here have a weight of 0. */
+    private final Map<String, Double> growthWeightByTerrainType;
+    /** By terrain type id. Terrain types not in here have a weight of 0. */
+    private final Map<String, Double> waterEdgeWeightByTerrainType;
     private final double preferredWaterDistanceInTiles;
     private final double waterEdgeWidthInTiles;
 
     private FoodHabitat(@NotNull Builder builder) {
-        this.growthWeightByTerrainType = builder.growthWeightByTerrainType.clone();
-        this.waterEdgeWeightByTerrainType = builder.waterEdgeWeightByTerrainType.clone();
+        this.growthWeightByTerrainType = Map.copyOf(builder.growthWeightByTerrainType);
+        this.waterEdgeWeightByTerrainType = Map.copyOf(builder.waterEdgeWeightByTerrainType);
         this.preferredWaterDistanceInTiles = builder.preferredWaterDistanceInTiles;
         this.waterEdgeWidthInTiles = builder.waterEdgeWidthInTiles;
     }
@@ -52,10 +61,9 @@ public final class FoodHabitat {
      * @return How well this food grows on a tile, ignoring the soil. 0 means it never grows there.
      */
     public double weightAt(@NotNull TerrainType terrainType, int distanceToWaterInTiles) {
-        int terrainIndex = terrainType.ordinal();
-        double weight = growthWeightByTerrainType[terrainIndex];
+        double weight = getGrowthWeight(terrainType);
 
-        double waterEdgeWeight = waterEdgeWeightByTerrainType[terrainIndex];
+        double waterEdgeWeight = getWaterEdgeWeight(terrainType);
         if (waterEdgeWeight > 0 && distanceToWaterInTiles != WaterDistanceField.NO_WATER) {
             double distanceFromPreferred = (distanceToWaterInTiles - preferredWaterDistanceInTiles) / waterEdgeWidthInTiles;
             weight += waterEdgeWeight * Math.exp(-distanceFromPreferred * distanceFromPreferred);
@@ -67,14 +75,42 @@ public final class FoodHabitat {
      * @return How densely the food grows anywhere on this terrain, see {@link Builder#growsOn}
      */
     public double getGrowthWeight(@NotNull TerrainType terrainType) {
-        return growthWeightByTerrainType[terrainType.ordinal()];
+        return getGrowthWeight(terrainType.getId());
+    }
+
+    /**
+     * @return How densely the food grows anywhere on the terrain type with this id, see {@link Builder#growsOn}
+     */
+    public double getGrowthWeight(@NotNull String terrainTypeId) {
+        return growthWeightByTerrainType.getOrDefault(terrainTypeId, 0.0);
     }
 
     /**
      * @return How much more densely the food grows on this terrain near water, see {@link Builder#growsAlongWaterOn}
      */
     public double getWaterEdgeWeight(@NotNull TerrainType terrainType) {
-        return waterEdgeWeightByTerrainType[terrainType.ordinal()];
+        return getWaterEdgeWeight(terrainType.getId());
+    }
+
+    /**
+     * @return How much more densely the food grows near water on the terrain type with this id, see {@link Builder#growsAlongWaterOn}
+     */
+    public double getWaterEdgeWeight(@NotNull String terrainTypeId) {
+        return waterEdgeWeightByTerrainType.getOrDefault(terrainTypeId, 0.0);
+    }
+
+    /**
+     * @return The ids of every terrain type the food grows on, on its own or along water
+     */
+    public @NotNull Set<String> getTerrainTypeIdsGrownOn() {
+        Set<String> terrainTypeIds = new LinkedHashSet<>();
+        growthWeightByTerrainType.forEach((terrainTypeId, weight) -> {
+            if (weight > 0) terrainTypeIds.add(terrainTypeId);
+        });
+        waterEdgeWeightByTerrainType.forEach((terrainTypeId, weight) -> {
+            if (weight > 0) terrainTypeIds.add(terrainTypeId);
+        });
+        return terrainTypeIds;
     }
 
     public double getPreferredWaterDistanceInTiles() {
@@ -89,15 +125,12 @@ public final class FoodHabitat {
      * @return Whether the food can grow anywhere at all, on its own or along water
      */
     public boolean growsAnywhere() {
-        for (int terrainIndex = 0; terrainIndex < TERRAIN_TYPE_COUNT; terrainIndex++) {
-            if (growthWeightByTerrainType[terrainIndex] > 0 || waterEdgeWeightByTerrainType[terrainIndex] > 0) return true;
-        }
-        return false;
+        return !getTerrainTypeIdsGrownOn().isEmpty();
     }
 
     public static final class Builder {
-        private final double[] growthWeightByTerrainType = new double[TERRAIN_TYPE_COUNT];
-        private final double[] waterEdgeWeightByTerrainType = new double[TERRAIN_TYPE_COUNT];
+        private final Map<String, Double> growthWeightByTerrainType = new LinkedHashMap<>();
+        private final Map<String, Double> waterEdgeWeightByTerrainType = new LinkedHashMap<>();
         private double preferredWaterDistanceInTiles = 1;
         private double waterEdgeWidthInTiles = 2;
 
@@ -110,7 +143,15 @@ public final class FoodHabitat {
          */
         @Contract("_, _ -> this")
         public @NotNull Builder growsOn(@NotNull TerrainType terrainType, double weight) {
-            growthWeightByTerrainType[terrainType.ordinal()] = requireNonNegative(weight);
+            return growsOn(terrainType.getId(), weight);
+        }
+
+        /**
+         * The same as {@link #growsOn(TerrainType, double)}, for the terrain type with this id
+         */
+        @Contract("_, _ -> this")
+        public @NotNull Builder growsOn(@NotNull String terrainTypeId, double weight) {
+            putWeight(growthWeightByTerrainType, terrainTypeId, weight);
             return this;
         }
 
@@ -121,8 +162,24 @@ public final class FoodHabitat {
          */
         @Contract("_, _ -> this")
         public @NotNull Builder growsAlongWaterOn(@NotNull TerrainType terrainType, double weight) {
-            waterEdgeWeightByTerrainType[terrainType.ordinal()] = requireNonNegative(weight);
+            return growsAlongWaterOn(terrainType.getId(), weight);
+        }
+
+        /**
+         * The same as {@link #growsAlongWaterOn(TerrainType, double)}, for the terrain type with this id
+         */
+        @Contract("_, _ -> this")
+        public @NotNull Builder growsAlongWaterOn(@NotNull String terrainTypeId, double weight) {
+            putWeight(waterEdgeWeightByTerrainType, terrainTypeId, weight);
             return this;
+        }
+
+        private static void putWeight(@NotNull Map<String, Double> weights, @NotNull String terrainTypeId, double weight) {
+            if (requireNonNegative(weight) > 0) {
+                weights.put(terrainTypeId, weight);
+            } else {
+                weights.remove(terrainTypeId);
+            }
         }
 
         /**
