@@ -21,6 +21,7 @@
 - [X] Add bite cooldown
 - [X] Add "Kill" button
 - [X] Clicking "K" to kill selected agent
+- [X] In the food chart, make the lines towards the foods that poison them red
 
 ### Agent Spawner
 - [X] Make it wide enough to fit the whole names
@@ -48,6 +49,8 @@
 - [X] The background could be the default terrain
 - [X] Want to be able to have special characters in the save names
 - [X] save deletion
+- [ ] !!! WHEN STARTING A NEW GAME, ADD MENU TO SET IT UP (num agents, food, etc.)
+- [X] Convenient way to delete terrains
 
 ### Hamburger Menu
 - [X] Make the sim speed slider logarithmic
@@ -108,6 +111,8 @@
 - [X] !! Food cap should be per cell, not global? (Lots of food in one spot means food can't grow other places)
 - [ ] Add entity cramming? (too many entities in one spot start killing some)
 
+- [ ] Terrain blending roundness is just blur, not roundness of the blobs
+
 
 - [X] !!!!! **EATING SOMETHING YOU HAVE A LOW PREFERENCE FOR SHOULD STILL TAKE JUST AS BIG OF A BITE OUT OF THE PLANT, IT SHOULD JUST NOT GIVE YOU MUCH IN RETURN**
 - [X] They can see their last eaten food, should they not be able to?
@@ -117,7 +122,7 @@
 - [ ] Give the user control over the difficulty annealing
 - [ ] Freezing stats for a run or just species?
 - [X] Set max fps
-- [ ] Player custom food types
+- [X] Player custom food types
 
 ## Stats
 - [X] Add stats screen
@@ -163,6 +168,19 @@
 - [ ] The number of species has a LOT of noise at higher populations, could it be impacting training?
 - [ ] Reward for faster completion (Maybe only after hitting 100% once?)
 
+### User Interactions
+- [X] Feed
+- [X] Clone
+- [X] Reproduce
+- [X] Spawn 10
+- [X] Kill whole species
+- [X] Highlight whole species
+- [X] Move
+- [X] Change food preference
+- [X] Edit stats (also make like a seprate agent making screen?)
+- [ ] Others?
+- [X] Add way to highlight all the agents in an area and then interact with them (kill them at the very least)
+
 ## Bugs
 - [X] Bug where an agent you're tracking will just disappear, but its stats don't give a reason for why it would be dead (health & energy > 0)
 - [ ] All the Agents just randomly disappeared, but the number of agents shown didn't change (only happened once?)
@@ -171,3 +189,5 @@
 - [X] When you start a new game, the interface freezes until it's loaded, then it pops up. Should add loading screen, or at least load the terrain up while we're waiting for the agents to spawn and stuff
 - [X] Editor brush doesn't line up with the terrain perfectly (outline is slightly below everywhere)
 - [X] Error message text often gets cutoff on popups
+- [X] Spawn in view just like goes back and forth between two spots
+- [X] When an agent is touching the edge, its raycasts don't hit the edge?

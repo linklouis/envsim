@@ -209,12 +209,12 @@ public class MainMenuPane extends StackPane {
         setMaxHeight(Double.MAX_VALUE);
 
         // ---- Home page ----
-        Label titleLabel = new Label("EnvSim");
+        Label titleLabel = new Label("MicroLife");
         titleLabel.getStyleClass().add("title-label");
         titleLabel.setStyle("-fx-font-size: 40px;");
 
-        Label subtitleLabel = new Label("Evolving agent simulation");
-        subtitleLabel.getStyleClass().add("caption-label");
+//        Label subtitleLabel = new Label("Evolving agent simulation");
+//        subtitleLabel.getStyleClass().add("caption-label");
 
         resumeButton = createMenuButton("Resume", this::resume);
         Button newGameButton = createMenuButton("New Game", this::showNewGamePage);
@@ -227,13 +227,13 @@ public class MainMenuPane extends StackPane {
         quitButton.getStyleClass().remove("sim-button");
         quitButton.getStyleClass().add("danger-button");
 
-        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, foodTypesButton, settingsButton, quitButton);
+        homePage = new VBox(14, titleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, foodTypesButton, settingsButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
         homePage.setPadding(new Insets(40, 60, 40, 60));
         homePage.getStyleClass().add("panel");
         homePage.setMaxWidth(USE_PREF_SIZE);
         homePage.setMaxHeight(USE_PREF_SIZE);
-        VBox.setMargin(subtitleLabel, new Insets(0, 0, 18, 0));
+//        VBox.setMargin(subtitleLabel, new Insets(0, 0, 18, 0));
 
         // ---- New Game page ----
         Label newGameTitleLabel = createPageTitle("New Game");
@@ -700,7 +700,7 @@ public class MainMenuPane extends StackPane {
         deleteTerrainButton.setDisable(nothingSelected || selectedIsBuiltIn);
         // The tooltip is the only way to tell why a built-in terrain can't be deleted
         deleteTerrainButton.setTooltip(selectedIsBuiltIn
-                ? new Tooltip("Built-in terrains are written again every time EnvSim starts, so they can't be deleted.") : null);
+                ? new Tooltip("Built-in terrains are written again every time MicroLife starts, so they can't be deleted.") : null);
         editTerrainButton.setDisable(nothingSelected);
     }
 
