@@ -57,8 +57,9 @@ import java.util.regex.Pattern;
  * The main menu. It is an overlay that gets added on top of the game pane (like {@link EnvironmentManagerDialog}),
  * so the single {@link Environment} and its simulation thread keep living underneath it.
  * <p>
- * Pages: home (Resume / New Game / Save Game / Load Game / Terrain Editor / Food Types / Settings / Quit), New Game
- * (pick the starting terrain, or delete one), Food Types (see {@link FoodTypesContent}), Settings,
+ * Pages: home (Resume / New Game / Save Game / Load Game / Terrain Editor / Terrain Types / Food Types / Settings / Quit), New Game
+ * (pick the starting terrain, or delete one), Terrain Types (see {@link TerrainTypesContent}), Food Types (see
+ * {@link FoodTypesContent}), Settings,
  * Save Game (name a save or overwrite one), and Load Game (pick a save).
  * </p>
  */
@@ -162,6 +163,8 @@ public class MainMenuPane extends StackPane {
     private final SettingsContent settingsContent = new SettingsContent();
     private final VBox foodTypesPage;
     private final FoodTypesContent foodTypesContent = new FoodTypesContent();
+    private final VBox terrainTypesPage;
+    private final TerrainTypesContent terrainTypesContent = new TerrainTypesContent();
 
     private final Button resumeButton;
     private final Button saveGameButton;
@@ -221,13 +224,14 @@ public class MainMenuPane extends StackPane {
         saveGameButton = createMenuButton("Save Game", this::showSavePage);
         Button loadGameButton = createMenuButton("Load Game", this::showLoadPage);
         Button terrainEditorButton = createMenuButton("Terrain Editor", () -> actions.openTerrainEditor(null));
+        Button terrainTypesButton = createMenuButton("Terrain Types", this::showTerrainTypesPage);
         Button foodTypesButton = createMenuButton("Food Types", this::showFoodTypesPage);
         Button settingsButton = createMenuButton("Settings", this::showSettingsPage);
         Button quitButton = createMenuButton("Quit", actions::quit);
         quitButton.getStyleClass().remove("sim-button");
         quitButton.getStyleClass().add("danger-button");
 
-        homePage = new VBox(14, titleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, foodTypesButton, settingsButton, quitButton);
+        homePage = new VBox(14, titleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, terrainTypesButton, foodTypesButton, settingsButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
         homePage.setPadding(new Insets(40, 60, 40, 60));
         homePage.getStyleClass().add("panel");
@@ -301,9 +305,14 @@ public class MainMenuPane extends StackPane {
         // The food types have their own title, beside their list of foods
         foodTypesPage = createDialogPage(foodTypesContent, createButtonRow(foodTypesBackButton));
 
+        // ---- Terrain Types page ----
+        Button terrainTypesBackButton = createSmallButton("Back", this::showHomePage);
+        // The terrain types have their own title, beside their list of terrain types
+        terrainTypesPage = createDialogPage(terrainTypesContent, createButtonRow(terrainTypesBackButton));
+
         setupBackground();
 
-        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage, foodTypesPage));
+        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage, foodTypesPage, terrainTypesPage));
         getChildren().addAll(pages);
         showHomePage();
     }
@@ -510,6 +519,11 @@ public class MainMenuPane extends StackPane {
     private void showSettingsPage() {
         showPage(settingsPage);
         settingsContent.refresh();
+    }
+
+    private void showTerrainTypesPage() {
+        showPage(terrainTypesPage);
+        terrainTypesContent.refresh();
     }
 
     private void showFoodTypesPage() {
