@@ -245,6 +245,17 @@ public final class TerrainGrid {
     }
 
     /**
+     * Reads only the terrain types saved at the start of a terrain file. Old files, which have none, give the built-in ones.
+     *
+     * @throws IOException if the file can't be read or is corrupt
+     */
+    public static @NotNull List<TerrainType> readTerrainTypes(@NotNull File file) throws IOException {
+        try (DataInputStream in = new DataInputStream(new BufferedInputStream(Files.newInputStream(file.toPath())))) {
+            return readHeader(in).terrainTypes();
+        }
+    }
+
+    /**
      * Reads just enough of a terrain file to draw a small picture of it. Only the columns of tiles the picture needs are
      * read, so on a big terrain this is far faster than {@link #load}, and it never holds the whole terrain in memory.
      * Safe to call on a background thread.

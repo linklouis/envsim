@@ -5,6 +5,7 @@ import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
+import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
 import javafx.scene.control.DialogPane;
 import javafx.scene.control.Label;
@@ -16,6 +17,7 @@ import javafx.scene.layout.VBox;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -48,6 +50,13 @@ public final class Popups {
         String shownMessage = (message != null && !message.isBlank()) ? message : "An unexpected error occurred.";
         Dialog<ButtonType> dialog = createDialog(title, header, createMessageNode(shownMessage), ButtonType.OK);
         dialog.showAndWait();
+    }
+
+    /**
+     * Tells the player something, and waits for them to dismiss it.
+     */
+    public static void showMessage(@NotNull String title, @NotNull String header, @NotNull String message) {
+        createDialog(title, header, createMessageNode(message), ButtonType.OK).showAndWait();
     }
 
     /**
@@ -116,6 +125,42 @@ public final class Popups {
         Optional<ButtonType> answer = dialog.showAndWait();
         String picked = choiceList.getSelectionModel().getSelectedItem();
         return (answer.isPresent() && answer.get() == ButtonType.OK && picked != null) ? Optional.of(picked) : Optional.empty();
+    }
+
+    /**
+     * What the player answered {@link #chooseSeveral} with.
+     *
+     * @param answer        The button they pressed, or {@code null} if they closed the popup
+     * @param chosenIndices Where the choices they ticked are in the list of choices, in order
+     */
+    public record SeveralChosen(@Nullable ButtonType answer, @NotNull List<Integer> chosenIndices) {
+    }
+
+    /**
+     * Asks the player to tick any number of choices, all ticked to start with, and to press one of {@code buttonTypes}.
+     *
+     * @param message What the choices are for, shown above them
+     */
+    public static @NotNull SeveralChosen chooseSeveral(@NotNull String title, @NotNull String header, @NotNull String message,
+                                                       @NotNull List<String> choices, @NotNull ButtonType... buttonTypes) {
+        List<CheckBox> checkBoxes = new ArrayList<>();
+        VBox choiceBox = new VBox(6);
+        for (String choice : choices) {
+            CheckBox checkBox = new CheckBox(choice);
+            checkBox.getStyleClass().add("value-label");
+            checkBox.setSelected(true);
+            checkBoxes.add(checkBox);
+            choiceBox.getChildren().add(checkBox);
+        }
+        VBox body = new VBox(10, createMessageNode(message), choiceBox);
+
+        Dialog<ButtonType> dialog = createDialog(title, header, body, buttonTypes);
+        Optional<ButtonType> answer = dialog.showAndWait();
+        List<Integer> chosenIndices = new ArrayList<>();
+        for (int choiceIndex = 0; choiceIndex < checkBoxes.size(); choiceIndex++) {
+            if (checkBoxes.get(choiceIndex).isSelected()) chosenIndices.add(choiceIndex);
+        }
+        return new SeveralChosen(answer.orElse(null), chosenIndices);
     }
 
     private static @NotNull Dialog<ButtonType> createDialog(@NotNull String title, @NotNull String header, @NotNull Node body,

@@ -189,6 +189,8 @@ public class App extends Application {
      * The agents and food are created in the background behind a loading screen, so the window doesn't freeze.
      */
     private void startNewGame(@NotNull File terrainFile) {
+        // Before the library is read, so terrain types added from this terrain are the library's for this game
+        TerrainTypeImports.offerToAddToLibrary(terrainFile);
         List<Food.FoodType> foodTypes;
         try {
             foodTypes = FoodLibrary.load();

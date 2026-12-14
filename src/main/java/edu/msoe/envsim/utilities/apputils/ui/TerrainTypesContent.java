@@ -32,7 +32,7 @@ import java.util.function.DoubleFunction;
  * The Terrain Types page: the terrain types in the {@link TerrainLibrary}, which the terrain editor paints with and
  * every new game is played with. The list on the left picks a terrain type, and the right side edits it: its name and
  * color, how agents move on it, what they swim through, and what it means for food. Terrain types can be added, copied,
- * and deleted, except the four built-in ones, which can only be edited. The built-in ones can be put back as they were.
+ * imported from a saved terrain (see {@link TerrainTypeImports}), and deleted, except the four built-in ones, which can only be edited. The built-in ones can be put back as they were.
  * <p>
  * Every change is saved the moment it is made. Terrains and saved games keep their own copy of the terrain types they
  * use, so they still load after one is changed or deleted, and a game that is already going keeps its own.
@@ -89,11 +89,13 @@ public class TerrainTypesContent extends HBox {
         VBox.setVgrow(terrainListScrollPane, Priority.ALWAYS);
 
         addButton = createButton("Add Terrain", this::addTerrainType);
+        Button importButton = createButton("Import from Terrain...", this::importTerrainTypes);
         Button restoreButton = createButton("Restore Built-in Terrains", this::restoreBuiltInTerrainTypes);
         addButton.setMaxWidth(Double.MAX_VALUE);
+        importButton.setMaxWidth(Double.MAX_VALUE);
         restoreButton.setMaxWidth(Double.MAX_VALUE);
 
-        VBox listColumn = new VBox(10, terrainListScrollPane, addButton, restoreButton);
+        VBox listColumn = new VBox(10, terrainListScrollPane, addButton, importButton, restoreButton);
         listColumn.getStyleClass().add("settings-sidebar");
         listColumn.setMinWidth(TERRAIN_LIST_WIDTH);
         listColumn.setPrefWidth(TERRAIN_LIST_WIDTH);
@@ -287,6 +289,16 @@ public class TerrainTypesContent extends HBox {
         saveLibrary();
         rebuildTerrainList();
         fillInControls();
+    }
+
+    /**
+     * Adds terrain types that a saved terrain has and the library doesn't, and shows the first one added.
+     */
+    private void importTerrainTypes() {
+        int firstNewIndex = terrainTypes.size();
+        if (!TerrainTypeImports.importFromTerrainFile()) return;
+        selectedIndex = firstNewIndex;
+        refresh();
     }
 
     private void restoreBuiltInTerrainTypes() {

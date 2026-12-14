@@ -139,6 +139,8 @@ public class TerrainEditorPane extends StackPane {
     /** The terrain types of the terrain being edited. Rebuilt for each terrain, see {@link #rebuildPalette}. */
     private final GridPane palette = new GridPane();
     private final Map<TerrainType, Button> paletteButtons = new LinkedHashMap<>();
+    /** A button to add each of the terrain's terrain types that the terrain library doesn't have to it */
+    private final VBox terrainOnlyTypesBox = new VBox(6);
     private final Map<Tool, Button> toolButtons = new EnumMap<>(Tool.class);
     private final Slider brushSizeSlider = new Slider(MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, DEFAULT_BRUSH_SIZE);
     private final Label brushSizeLabel = new Label();
@@ -502,8 +504,9 @@ public class TerrainEditorPane extends StackPane {
     private void openTerrainFile(@NotNull File fileToOpen) {
         String terrainName = terrainNameOf(fileToOpen);
         try {
-            // Painted with the library's terrain types, plus any this terrain uses that the library no longer has
+            // Painted with the library's terrain types, plus any this terrain uses that the library doesn't have
             TerrainGrid terrain = TerrainGrid.load(fileToOpen);
+            TerrainTypeImports.offerToAddToLibrary(terrain.getTerrainTypesInUse(), terrainName);
             startEditing(terrain.withTerrainTypes(terrain.terrainTypesToUseWith(loadLibraryTerrainTypes())), fileToOpen, terrainName);
         } catch (IOException | RuntimeException exception) {
             showStatus(setupStatusLabel, "Could not open '" + terrainName + "': " + MainMenuPane.describeError(exception), true);
@@ -558,7 +561,7 @@ public class TerrainEditorPane extends StackPane {
 
         // ---- Terrain section ----
         CollapsibleSection terrainSection = new CollapsibleSection("TERRAIN", true,
-                createCaption("Terrain brush"), buildPalette());
+                createCaption("Terrain brush"), buildPalette(), terrainOnlyTypesBox);
 
         // ---- Tools section ----
         brushSizeLabel.getStyleClass().add("caption-label");
@@ -641,6 +644,29 @@ public class TerrainEditorPane extends StackPane {
             palette.add(paletteButton, index % 2, index / 2);
         }
         selectTerrainType(TerrainType.inList(terrainTypes, selectedTerrainType));
+        rebuildTerrainOnlyTypes(terrainTypes);
+    }
+
+    /**
+     * Offers to add each of {@code terrainTypes} that the terrain library doesn't have to it. Hidden when there are none.
+     */
+    private void rebuildTerrainOnlyTypes(@NotNull List<TerrainType> terrainTypes) {
+        terrainOnlyTypesBox.getChildren().clear();
+        List<TerrainType> terrainOnlyTypes = TerrainLibrary.notIn(TerrainLibrary.loadOrUseBuiltIn(), terrainTypes);
+        if (!terrainOnlyTypes.isEmpty()) {
+            Label explanationLabel = createCaption("Only in this terrain, not in your terrain library:");
+            explanationLabel.setWrapText(true);
+            terrainOnlyTypesBox.getChildren().add(explanationLabel);
+        }
+        for (TerrainType terrainType : terrainOnlyTypes) {
+            Button addButton = createButton("Add '" + terrainType.getDisplayName() + "' to Library", () -> {
+                if (TerrainTypeImports.addToLibrary(List.of(terrainType))) rebuildTerrainOnlyTypes(terrainTypes);
+            });
+            stretch(addButton);
+            terrainOnlyTypesBox.getChildren().add(addButton);
+        }
+        terrainOnlyTypesBox.setVisible(!terrainOnlyTypes.isEmpty());
+        terrainOnlyTypesBox.setManaged(!terrainOnlyTypes.isEmpty());
     }
 
     private @NotNull Button createPaletteButton(@NotNull TerrainType terrainType, int paletteIndex) {

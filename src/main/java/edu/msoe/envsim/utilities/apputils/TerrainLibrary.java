@@ -13,6 +13,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 import java.util.Locale;
 import java.util.Properties;
@@ -97,6 +98,66 @@ public final class TerrainLibrary {
             properties.store(writer, "MicroLife terrain types. The terrain editor paints with these, and every new game is played with them.");
         }
         Files.move(temporaryPath, TERRAIN_LIBRARY_FILE.toPath(), StandardCopyOption.REPLACE_EXISTING);
+    }
+
+    /**
+     * Adds terrain types from a terrain file or save to the library, keeping their ids, so that terrain's tiles of those
+     * types count as the library's. Ones the library already has (by id) are skipped. One whose name another terrain type
+     * in the library already has gets a number after its name.
+     *
+     * @return The terrain types that were added, as they are in the library now
+     * @throws IOException if the library can't be read or saved, in which case nothing is added
+     */
+    public static @NotNull List<TerrainType> addTerrainTypes(@NotNull Collection<TerrainType> newTerrainTypes) throws IOException {
+        List<TerrainType> terrainTypes = new ArrayList<>(load());
+        List<TerrainType> added = new ArrayList<>();
+        for (TerrainType newTerrainType : newTerrainTypes) {
+            if (TerrainType.indexOfId(terrainTypes, newTerrainType.getId()) >= 0) continue;
+            if (terrainTypes.size() >= TerrainType.MAX_TERRAIN_TYPE_COUNT) {
+                throw new IOException("The terrain library already has the most terrain types it can hold ("
+                        + TerrainType.MAX_TERRAIN_TYPE_COUNT + ").");
+            }
+            String name = unusedNameLike(terrainTypes, newTerrainType.getDisplayName());
+            TerrainType addedType = new TerrainType(terrainTypes.size(), newTerrainType.getId(), name, newTerrainType.getColor(),
+                    newTerrainType.getTurningResistance(), newTerrainType.getLateralGrip(), newTerrainType.getWalkingResistance(),
+                    newTerrainType.getSwimSkillRequired(), newTerrainType.getFluidDensity(), newTerrainType.getFoodValue(),
+                    newTerrainType.countsAsWater());
+            terrainTypes.add(addedType);
+            added.add(addedType);
+        }
+        if (!added.isEmpty()) save(terrainTypes);
+        return added;
+    }
+
+    /**
+     * @return Those of {@code terrainTypes} that {@code libraryTerrainTypes} doesn't have (by id), in order
+     */
+    public static @NotNull List<TerrainType> notIn(@NotNull List<TerrainType> libraryTerrainTypes,
+                                                   @NotNull Collection<TerrainType> terrainTypes) {
+        List<TerrainType> missing = new ArrayList<>();
+        for (TerrainType terrainType : terrainTypes) {
+            if (TerrainType.indexOfId(libraryTerrainTypes, terrainType.getId()) < 0) missing.add(terrainType);
+        }
+        return missing;
+    }
+
+    /**
+     * @return {@code name}, or {@code name} with the lowest number after it that no terrain type in the list is called yet
+     */
+    private static @NotNull String unusedNameLike(@NotNull List<TerrainType> terrainTypes, @NotNull String name) {
+        String candidate = name;
+        int number = 2;
+        while (hasTerrainNamed(terrainTypes, candidate)) {
+            candidate = name + " " + number++;
+        }
+        return candidate;
+    }
+
+    private static boolean hasTerrainNamed(@NotNull List<TerrainType> terrainTypes, @NotNull String name) {
+        for (TerrainType terrainType : terrainTypes) {
+            if (terrainType.getDisplayName().equalsIgnoreCase(name)) return true;
+        }
+        return false;
     }
 
     /**

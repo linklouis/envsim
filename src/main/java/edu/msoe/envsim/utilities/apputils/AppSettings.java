@@ -15,8 +15,11 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
+import java.util.Set;
 
 /**
  * Tiny key/value store for settings that should survive between launches.
@@ -45,6 +48,10 @@ public final class AppSettings {
     public static final double DEFAULT_TERRAIN_BLEND_RADIUS = 3;
     /** Each pair of terrains' blend roundness is saved under this, followed by the two types. */
     private static final String TERRAIN_BLEND_ROUNDNESS_KEY = "terrainBlendRoundness";
+    /**
+     * The ids of terrain types the player said not to be asked about adding to the terrain library again, separated by commas.
+     */
+    private static final String TERRAIN_TYPES_NOT_TO_OFFER_KEY = "terrainTypesNotToOffer";
     /** The overall blend amount, which every pair's radius is multiplied by, is saved under this. */
     private static final String TERRAIN_BLEND_AMOUNT_KEY = "terrainBlendAmount";
     public static final double MAX_TERRAIN_BLEND_AMOUNT = 3;
@@ -275,6 +282,32 @@ public final class AppSettings {
      */
     public static @NotNull TerrainBlendRadii getEffectiveTerrainBlendRadii() {
         return effectiveTerrainBlendRadii;
+    }
+
+    /**
+     * @return Whether the player said not to be asked again about adding the terrain type with this id to the terrain
+     * library when a terrain using it is opened. They can still add it themselves.
+     */
+    public static boolean isTerrainTypeNotToOffer(@NotNull String terrainTypeId) {
+        return readTerrainTypesNotToOffer().contains(terrainTypeId);
+    }
+
+    /**
+     * Remembers not to ask about adding these terrain types (by id) to the terrain library again.
+     */
+    public static void stopOfferingTerrainTypes(@NotNull Collection<String> terrainTypeIds) {
+        Set<String> notToOffer = new LinkedHashSet<>(readTerrainTypesNotToOffer());
+        notToOffer.addAll(terrainTypeIds);
+        saveProperty(TERRAIN_TYPES_NOT_TO_OFFER_KEY, String.join(",", notToOffer));
+    }
+
+    private static @NotNull Set<String> readTerrainTypesNotToOffer() {
+        String saved = loadProperties().getProperty(TERRAIN_TYPES_NOT_TO_OFFER_KEY, "");
+        Set<String> terrainTypeIds = new LinkedHashSet<>();
+        for (String terrainTypeId : saved.split(",")) {
+            if (!terrainTypeId.isBlank()) terrainTypeIds.add(terrainTypeId.strip());
+        }
+        return terrainTypeIds;
     }
 
     /**
