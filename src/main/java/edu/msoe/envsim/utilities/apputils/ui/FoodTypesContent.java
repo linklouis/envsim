@@ -118,6 +118,9 @@ public class FoodTypesContent extends HBox {
 
         // ---- The selected food ----
         nameField.getStyleClass().add("popup-text-field");
+        // Otherwise opening the page hands them the focus, which scrolls the page part way down
+        nameField.setFocusTraversable(false);
+        colorPicker.setFocusTraversable(false);
         nameField.setPrefWidth(WIDE_CONTROL_WIDTH);
         nameField.textProperty().addListener((_, _, _) -> onControlsChanged());
         colorPicker.setOnAction(_ -> onControlsChanged());
