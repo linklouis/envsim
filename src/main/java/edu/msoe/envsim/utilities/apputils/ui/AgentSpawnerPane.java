@@ -457,15 +457,15 @@ public class AgentSpawnerPane extends VBox {
         SavedAgent selected = findSelected();
         if (selected == null || selected.data() == null) return;
 
-        try {
-            environment.spawnSelectedAgent(selected.data(), position);
-            Agent spawnedAgent = environment.getSelectedAgent();
-            if (spawnedAgent != null) {
+        // The agent only exists once the simulation thread has made it, so the camera waits for it. Going to whatever was
+        // selected straight away went to the agent spawned the time before, which made the camera bounce between two spots.
+        environment.spawnSelectedAgent(selected.data(), position).whenComplete((spawnedAgent, error) -> {
+            if (error != null) {
+                showError("Spawn Failed", "Could not spawn '" + selected.name() + "'.", MainMenuPane.describeError(error));
+            } else {
                 environment.goToAgent(spawnedAgent);
             }
-        } catch (RuntimeException exception) {
-            showError("Spawn Failed", "Could not spawn '" + selected.name() + "'.", exception.getMessage());
-        }
+        });
     }
 
     private void deleteSelected() {

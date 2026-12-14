@@ -40,6 +40,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 public class Environment extends Canvas {
@@ -145,8 +146,11 @@ public class Environment extends Canvas {
 
     private final List<MobileEntity> mobileEntities = new CopyOnWriteArrayList<>();
     private final Queue<MobileEntity> pendingMobileEntities = new ConcurrentLinkedQueue<>();
-    /** Agents spawned from the library while the simulation is running. The simulation thread builds them, see {@link #spawnSelectedAgent}. */
-    private final Queue<AgentData> pendingAgentSpawns = new ConcurrentLinkedQueue<>();
+    /**
+     * Things the player asked for that change the world, waiting for the simulation thread to do them at the start of
+     * its next step, see {@link #callOnSimulationThread}.
+     */
+    private final Queue<Runnable> pendingSimulationTasks = new ConcurrentLinkedQueue<>();
     /** Agents the player asked to kill while the simulation runs. The simulation thread kills them, see {@link #killAgent}. */
     private final Queue<Agent> pendingAgentKills = new ConcurrentLinkedQueue<>();
     private final Queue<MobileEntity> mobileEntitiesToRemove = new ConcurrentLinkedQueue<>();
@@ -258,6 +262,8 @@ public class Environment extends Canvas {
 
     private final Runnable onSimModeStart;
     private final Runnable onEditModeStart;
+    /** Draws extra things over the world, such as highlighted agents, after everything else is drawn. {@code null} if nothing does. */
+    private @Nullable Consumer<GraphicsContext> worldOverlayPainter = null;
 
     private double currentMouseX;
     private double currentMouseY;
@@ -447,20 +453,82 @@ public class Environment extends Canvas {
      * Spawns and selects a new {@link Agent} based on the specified data.
      * @param position The location to spawn the new {@link Agent}
      * @param data The {@link AgentData} holding the info on what kind of {@link Agent} to spawn
+     * @return Completes on the JavaFX thread with the new agent once it is in the world. While the simulation runs,
+     * that is at the start of its next step, so the new agent isn't selected yet when this returns.
      */
-    public void spawnSelectedAgent(@NotNull AgentData data, @NotNull Vector position) {
+    public @NotNull CompletableFuture<Agent> spawnSelectedAgent(@NotNull AgentData data, @NotNull Vector position) {
         AgentData spawnedData = new AgentData(data, position);
         // An agent adds itself to the world before its constructor has finished, so while the simulation runs, building
-        // it here could let the simulation thread pick it up half built. Instead, the simulation thread builds it at the
-        // start of its next step. Building it here under the simulation's lock would mean waiting for the simulation
-        // thread to let go of its lock, which it hardly ever does, and that froze the window.
-        if (simRunning) {
-            pendingAgentSpawns.add(spawnedData);
-            return;
+        // it here could let the simulation thread pick it up half built. Instead, the simulation thread builds it.
+        return callOnSimulationThread(() -> {
+            Agent spawnedAgent = new Agent(spawnedData, this);
+            selectAgent(spawnedAgent);
+            return spawnedAgent;
+        });
+    }
+
+    /**
+     * Runs {@code task} where it is safe to change the world. While the simulation runs, the simulation thread runs it at
+     * the start of its next step. Otherwise it is run now, while holding the simulation's lock.
+     * <p>
+     * Agents and food can only safely be created, killed or changed by the simulation thread while it is running.
+     * Taking the simulation's lock from the JavaFX thread instead would mean waiting for the simulation thread to let go
+     * of it, which it hardly ever does, and that froze the window.
+     * </p>
+     * <p>
+     * Agents the task creates are added to the world, and agents it kills are removed, before the next step uses them.
+     * </p>
+     *
+     * @return Completes on the JavaFX thread with what {@code task} returned, or fails with what it threw
+     */
+    public <T> @NotNull CompletableFuture<T> callOnSimulationThread(@NotNull Supplier<T> task) {
+        CompletableFuture<T> result = new CompletableFuture<>();
+        pendingSimulationTasks.add(() -> {
+            try {
+                result.complete(task.get());
+            } catch (Throwable error) {
+                result.completeExceptionally(error);
+            }
+        });
+        // Checked after adding, so a task can't get stuck waiting for a step if the simulation was paused in between
+        if (!simRunning) runPendingSimulationTasksWhilePaused();
+        return result.thenApplyAsync(value -> value, Platform::runLater);
+    }
+
+    /**
+     * Does the same as {@link #callOnSimulationThread}, for a task that has nothing to return.
+     */
+    public @NotNull CompletableFuture<Void> runOnSimulationThread(@NotNull Runnable task) {
+        return callOnSimulationThread(() -> {
+            task.run();
+            return null;
+        });
+    }
+
+    /**
+     * Runs everything waiting in {@link #pendingSimulationTasks} while the simulation isn't running, then adds the
+     * agents they created to the world and takes out the ones they killed, the way the start of a step would.
+     */
+    private void runPendingSimulationTasksWhilePaused() {
+        synchronized (pauseLock) {
+            if (pendingSimulationTasks.isEmpty()) return;
+            runPendingSimulationTasks();
+            if (!mobileEntitiesToRemove.isEmpty()) {
+                mobileEntities.removeAll(new HashSet<>(mobileEntitiesToRemove));
+                mobileEntitiesToRemove.clear();
+            }
+            flushPendingMobileEntities();
         }
-        selectAgent(new Agent(spawnedData, this));
-        flushPendingMobileEntities();
-        resetCanvas();
+    }
+
+    /**
+     * Callers must hold {@link #pauseLock}.
+     */
+    private void runPendingSimulationTasks() {
+        Runnable simulationTask;
+        while ((simulationTask = pendingSimulationTasks.poll()) != null) {
+            simulationTask.run();
+        }
     }
 
     /**
@@ -641,6 +709,8 @@ public class Environment extends Canvas {
 
     private void pauseStateless() {
         simRunning = false;
+        // Otherwise anything the player asked for would wait until the simulation is started again
+        if (!pendingSimulationTasks.isEmpty()) runPendingSimulationTasksWhilePaused();
     }
 
     public void pauseSimulation() {
@@ -743,7 +813,7 @@ public class Environment extends Canvas {
         mobileEntities.clear();
         // Agents born in the last step before the lock was taken are still waiting to be added, and belong to the old world
         pendingMobileEntities.clear();
-        pendingAgentSpawns.clear();
+        pendingSimulationTasks.clear();
         pendingAgentKills.clear();
         numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
         mobileEntitiesToRemove.clear();
@@ -1031,6 +1101,10 @@ public class Environment extends Canvas {
             entity.paint(gc, entity == selectedAgent || debugMode);
         }
 
+        if (worldOverlayPainter != null) {
+            worldOverlayPainter.accept(gc);
+        }
+
         if (debugMode && onVisualUpdate != null) {
             onVisualUpdate.run();
         }
@@ -1051,11 +1125,9 @@ public class Environment extends Canvas {
                 staticGrid.rebuild(stationaryEntities);
             }
 
-            // Built here, so they are finished before the flush below adds them
-            AgentData agentToSpawn;
-            while ((agentToSpawn = pendingAgentSpawns.poll()) != null) {
-                selectAgent(new Agent(agentToSpawn, this));
-            }
+            // Done here, so the agents the player spawned are finished before the flush below adds them, and the ones
+            // they killed are taken out with the rest of the dead
+            runPendingSimulationTasks();
 
             // Killed here for the same reason: an agent's death isn't safe to start from the JavaFX thread while the simulation runs
             Agent agentToKill;
@@ -1697,6 +1769,35 @@ public class Environment extends Canvas {
     /**
      * @return The point in the world that is at the center of the window right now
      */
+    /**
+     * @return Where in the world a point on the screen (in this canvas's own coordinates) is
+     */
+    public @NotNull Vector screenToWorld(double screenX, double screenY) {
+        return new Vector((screenX - translateX) / scale, (screenY - translateY) / scale);
+    }
+
+    /**
+     * @return How many pixels on the screen one unit of the world takes up right now
+     */
+    public double getZoom() {
+        return scale;
+    }
+
+    /**
+     * @param worldOverlayPainter Draws over the world each frame, after the agents, with the camera's transform already
+     *                            applied. It should leave the graphics context as it found it. {@code null} to stop.
+     */
+    public void setWorldOverlayPainter(@Nullable Consumer<GraphicsContext> worldOverlayPainter) {
+        this.worldOverlayPainter = worldOverlayPainter;
+    }
+
+    /**
+     * @return Every agent (and other moving entity) in the world. Safe to loop over from any thread, but it can't be changed.
+     */
+    public @NotNull List<MobileEntity> getMobileEntities() {
+        return Collections.unmodifiableList(mobileEntities);
+    }
+
     public @NotNull Vector getViewCenterWorldPosition() {
         return new Vector((getWidth() / 2.0 - translateX) / scale, (getHeight() / 2.0 - translateY) / scale);
     }
