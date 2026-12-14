@@ -283,7 +283,8 @@ public class MainMenuPane extends StackPane {
         Label settingsTitleLabel = createPageTitle("Settings");
         Button settingsBackButton = createSmallButton("Back", this::showHomePage);
 
-        settingsPage = createDialogPage(settingsTitleLabel, createScrollPane(settingsContent), createButtonRow(settingsBackButton));
+        // The settings scroll on their own, beside their list of categories
+        settingsPage = createDialogPage(settingsTitleLabel, settingsContent, createButtonRow(settingsBackButton));
 
         setupBackground();
 

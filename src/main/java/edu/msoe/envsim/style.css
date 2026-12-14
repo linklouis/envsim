@@ -176,3 +176,180 @@
 .popup-list .list-cell:filled:selected {
     -fx-background-color: #3b5998;
 }
+
+/* --- Settings page (see SettingsContent.java) --- */
+.settings-sidebar {
+    -fx-padding: 2 14 2 0;
+    -fx-border-color: transparent #3a3a3a transparent transparent;
+    -fx-border-width: 0 1 0 0;
+}
+
+.settings-nav-item {
+    -fx-background-color: transparent;
+    -fx-background-insets: 0;
+    -fx-background-radius: 6;
+    -fx-text-fill: #b4b4b4;
+    -fx-font-size: 13px;
+    -fx-padding: 8 12;
+    -fx-cursor: hand;
+}
+
+.settings-nav-item:hover {
+    -fx-background-color: rgba(255, 255, 255, 0.06);
+    -fx-text-fill: white;
+}
+
+.settings-nav-item-selected,
+.settings-nav-item-selected:hover {
+    -fx-background-color: rgba(136, 192, 208, 0.16);
+    -fx-text-fill: white;
+    -fx-font-weight: bold;
+}
+
+.settings-page-title {
+    -fx-text-fill: white;
+    -fx-font-size: 16px;
+    -fx-font-weight: bold;
+}
+
+.settings-group {
+    -fx-background-color: rgba(40, 40, 40, 0.7);
+    -fx-background-radius: 8;
+    -fx-border-color: #3d3d3d;
+    -fx-border-radius: 8;
+}
+
+.settings-group-title {
+    -fx-text-fill: #88c0d0;
+    -fx-font-size: 12px;
+    -fx-font-weight: bold;
+}
+
+.settings-row {
+    -fx-padding: 12 16;
+}
+
+.settings-compact-row {
+    -fx-padding: 7 16;
+}
+
+.settings-divider {
+    -fx-background-color: #343434;
+}
+
+.settings-name {
+    -fx-text-fill: #eeeeee;
+    -fx-font-size: 13px;
+    -fx-font-weight: bold;
+}
+
+.settings-description {
+    -fx-text-fill: #9a9a9a;
+    -fx-font-size: 11px;
+}
+
+.settings-value {
+    -fx-text-fill: #d0d0d0;
+    -fx-font-size: 12px;
+}
+
+.settings-column-heading {
+    -fx-text-fill: #8a8a8a;
+    -fx-font-size: 11px;
+    -fx-font-weight: bold;
+}
+
+.settings-badge {
+    -fx-text-fill: #ebcb8b;
+    -fx-font-size: 10px;
+    -fx-padding: 1 7;
+    -fx-background-color: rgba(235, 203, 139, 0.12);
+    -fx-background-radius: 8;
+    -fx-border-color: rgba(235, 203, 139, 0.4);
+    -fx-border-radius: 8;
+}
+
+.settings-button {
+    -fx-font-size: 12px;
+    -fx-padding: 6 14;
+}
+
+.settings-small-button {
+    -fx-font-size: 11px;
+    -fx-padding: 3 10;
+}
+
+/* Looks like a drop-down box */
+.settings-select {
+    -fx-background-color: #2a2a2a;
+    -fx-background-insets: 0;
+    -fx-background-radius: 5;
+    -fx-border-color: #4a4a4a;
+    -fx-border-radius: 5;
+    -fx-text-fill: white;
+    -fx-font-size: 12px;
+    -fx-padding: 6 10;
+    -fx-cursor: hand;
+}
+
+.settings-select:hover {
+    -fx-border-color: #6a6a6a;
+}
+
+.settings-group .slider .track {
+    -fx-background-color: #444444;
+    -fx-background-insets: 0;
+    -fx-background-radius: 3;
+    -fx-padding: 2;
+}
+
+.settings-group .slider .thumb {
+    -fx-background-color: #d8dee9;
+    -fx-background-insets: 0;
+    -fx-background-radius: 7;
+    -fx-padding: 6;
+    -fx-cursor: hand;
+}
+
+.settings-group .slider .thumb:hover {
+    -fx-background-color: white;
+}
+
+/* Buttons joined into one bar, where the current choice is filled in (see SettingsContent.createSegmentedControl) */
+.segment {
+    -fx-background-color: #2f2f2f;
+    -fx-background-insets: 0;
+    -fx-background-radius: 0;
+    -fx-border-color: #4a4a4a;
+    -fx-border-width: 1 0 1 1;
+    -fx-text-fill: #cccccc;
+    -fx-font-size: 12px;
+    -fx-padding: 6 12;
+    -fx-cursor: hand;
+}
+
+.segment:hover {
+    -fx-background-color: #3a3a3a;
+}
+
+.segment-first {
+    -fx-background-radius: 5 0 0 5;
+    -fx-border-radius: 5 0 0 5;
+}
+
+.segment-last {
+    -fx-background-radius: 0 5 5 0;
+    -fx-border-radius: 0 5 5 0;
+    -fx-border-width: 1;
+}
+
+.segment-first.segment-last {
+    -fx-background-radius: 5;
+    -fx-border-radius: 5;
+}
+
+.segment-selected,
+.segment-selected:hover {
+    -fx-background-color: #3b5998;
+    -fx-text-fill: white;
+}
