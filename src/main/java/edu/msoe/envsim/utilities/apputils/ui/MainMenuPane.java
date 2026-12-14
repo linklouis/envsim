@@ -58,7 +58,8 @@ import java.util.regex.Pattern;
  * The main menu. It is an overlay that gets added on top of the game pane (like {@link EnvironmentManagerDialog}),
  * so the single {@link Environment} and its simulation thread keep living underneath it.
  * <p>
- * Pages: home (Resume / New Game / Save Game / Load Game / Quit), New Game (pick the starting terrain),
+ * Pages: home (Resume / New Game / Save Game / Load Game / Terrain Editor / Settings / Quit), New Game
+ * (pick the starting terrain, or delete one), Settings,
  * Save Game (name a save or overwrite one), and Load Game (pick a save).
  * </p>
  */
@@ -99,6 +100,8 @@ public class MainMenuPane extends StackPane {
 
     private static final File TERRAIN_DIRECTORY = new File("environments");
     private static final String TERRAIN_EXTENSION = ".terrain";
+    /** The terrain that becomes the default when the default terrain is deleted. It is built in, so it is always there. */
+    private static final String FALLBACK_DEFAULT_TERRAIN_NAME = "Standard";
     private static final File SAVE_DIRECTORY = new File("saves");
     private static final String SAVE_EXTENSION = ".envsave";
 
@@ -166,6 +169,7 @@ public class MainMenuPane extends StackPane {
     private final Button startGameButton;
     private final Button setDefaultTerrainButton;
     private final Button editTerrainButton;
+    private final Button deleteTerrainButton;
 
     private final TextField saveNameField = new TextField();
     private final SaveList saveList = new SaveList(this::onSavePageCardClicked, _ -> { });
@@ -245,9 +249,12 @@ public class MainMenuPane extends StackPane {
         setDefaultTerrainButton = createSmallButton("Set as Default", this::saveSelectedTerrainAsDefault);
         startGameButton = createSmallButton("Start", this::startSelectedTerrain);
         markAsPrimary(startGameButton);
+        deleteTerrainButton = createSmallButton("Delete", this::deleteSelectedTerrain);
+        deleteTerrainButton.getStyleClass().remove("sim-button");
+        deleteTerrainButton.getStyleClass().add("danger-button");
 
         newGamePage = createDialogPage(newGameTitleLabel, terrainPromptLabel, terrainScrollPane,
-                createButtonRow(newGameBackButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, startGameButton));
+                createButtonRow(newGameBackButton, deleteTerrainButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, startGameButton));
 
         // ---- Save Game page ----
         Label saveTitleLabel = createPageTitle("Save Game");
@@ -529,6 +536,40 @@ public class MainMenuPane extends StackPane {
         refreshTerrainCards();
     }
 
+    /**
+     * Deletes the selected terrain's file, after asking. The built-in terrains can't be deleted, since they are written
+     * again every time the app starts. Deleting the default terrain makes Standard the default again.
+     */
+    private void deleteSelectedTerrain() {
+        if (selectedTerrainFile == null) return;
+        File terrainFile = selectedTerrainFile;
+        String terrainName = terrainNameOf(terrainFile);
+        if (Environment.isBuiltInTerrain(terrainName)) return;
+
+        boolean confirmed = Popups.confirm("Delete Terrain", "Delete '" + terrainName + "'?",
+                "This permanently deletes the terrain file. Saved games that were played on it still load, "
+                        + "since each save keeps its own copy of the terrain. This can't be undone.");
+        if (!confirmed) return;
+
+        try {
+            Files.deleteIfExists(terrainFile.toPath());
+        } catch (IOException exception) {
+            Popups.showError("Delete Failed", "Could not delete '" + terrainName + "'.", exception.getMessage());
+            return;
+        }
+
+        if (terrainName.equals(AppSettings.getDefaultTerrainName())) {
+            try {
+                AppSettings.setDefaultTerrainName(FALLBACK_DEFAULT_TERRAIN_NAME);
+            } catch (IOException exception) {
+                Popups.showError("Save Failed", "Could not change the default terrain", exception.getMessage());
+            }
+        }
+        selectedTerrainFile = null;
+        refreshTerrainCards();
+        actions.showMessage("Deleted '" + terrainName + "'");
+    }
+
     private void saveSelectedTerrainAsDefault() {
         if (selectedTerrainFile == null) return;
 
@@ -642,6 +683,11 @@ public class MainMenuPane extends StackPane {
         boolean nothingSelected = (selectedTerrainFile == null);
         startGameButton.setDisable(nothingSelected);
         setDefaultTerrainButton.setDisable(nothingSelected);
+        boolean selectedIsBuiltIn = !nothingSelected && Environment.isBuiltInTerrain(terrainNameOf(selectedTerrainFile));
+        deleteTerrainButton.setDisable(nothingSelected || selectedIsBuiltIn);
+        // The tooltip is the only way to tell why a built-in terrain can't be deleted
+        deleteTerrainButton.setTooltip(selectedIsBuiltIn
+                ? new Tooltip("Built-in terrains are written again every time EnvSim starts, so they can't be deleted.") : null);
         editTerrainButton.setDisable(nothingSelected);
     }
 

@@ -77,6 +77,14 @@ public class Environment extends Canvas {
      * fastest for a few deaths, but from about this many on, copying them into a set first is faster, and much faster in a die-off.
      */
     private static final int SMALLEST_REMOVAL_WORTH_HASHING = 16;
+    /** The terrains written by {@link #createDefaultEnvironments}, by name, in the order they are written */
+    private static final Map<String, TerrainPreset> BUILT_IN_TERRAINS = new LinkedHashMap<>();
+
+    static {
+        BUILT_IN_TERRAINS.put("Standard", TerrainPreset.COAST);
+        BUILT_IN_TERRAINS.put("Island", TerrainPreset.ISLAND);
+        BUILT_IN_TERRAINS.put("Grassland", TerrainPreset.GRASSLAND);
+    }
 
     /* Fertility overlay, drawn over the terrain in debug mode */
     /** The overlay is worked out again every this many ticks. It looks at every tile, so not every tick. */
@@ -1404,9 +1412,18 @@ public class Environment extends Canvas {
         int terrainWidth = worldWidth / TERRAIN_RESOLUTION_RATIO;
         int terrainHeight = worldHeight / TERRAIN_RESOLUTION_RATIO;
 
-        writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, "Standard.terrain"), TerrainPreset.COAST, terrainWidth, terrainHeight);
-        writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, "Island.terrain"), TerrainPreset.ISLAND, terrainWidth, terrainHeight);
-        writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, "Grassland.terrain"), TerrainPreset.GRASSLAND, terrainWidth, terrainHeight);
+        for (Map.Entry<String, TerrainPreset> builtInTerrain : BUILT_IN_TERRAINS.entrySet()) {
+            writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, builtInTerrain.getKey() + ".terrain"),
+                    builtInTerrain.getValue(), terrainWidth, terrainHeight);
+        }
+    }
+
+    /**
+     * @return Whether the terrain with this name is one of the built-in terrains, which are written again every time
+     * the app starts, so deleting one wouldn't last
+     */
+    public static boolean isBuiltInTerrain(@NotNull String terrainName) {
+        return BUILT_IN_TERRAINS.containsKey(terrainName);
     }
 
     /**

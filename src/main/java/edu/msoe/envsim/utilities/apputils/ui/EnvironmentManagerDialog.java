@@ -1,6 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.Environment;
+import edu.msoe.envsim.utilities.apputils.AppSettings;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.control.*;
@@ -12,6 +13,8 @@ import java.io.BufferedInputStream;
 import java.io.DataInputStream;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Arrays;
 import java.util.function.BiConsumer;
 
@@ -121,10 +124,20 @@ public class EnvironmentManagerDialog extends StackPane {
                             confirmAndSave.accept(file, name);
                         });
 
-                        HBox cardActions = new HBox(8, loadCardBtn, overrideCardBtn);
+                        // Built-in terrains are written again every time the app starts, so deleting one wouldn't last
+                        Button deleteCardBtn = new Button("Delete");
+                        deleteCardBtn.getStyleClass().add("danger-button");
+                        deleteCardBtn.setStyle("-fx-font-size: 12px;");
+                        deleteCardBtn.setFocusTraversable(false);
+                        deleteCardBtn.setDisable(Environment.isBuiltInTerrain(name));
+
+                        HBox cardActions = new HBox(8, loadCardBtn, overrideCardBtn, deleteCardBtn);
                         cardActions.setAlignment(Pos.CENTER);
 
                         VBox card = new VBox(8, imageView, nameLabel, cardActions);
+                        deleteCardBtn.setOnAction(_ -> {
+                            if (deleteTerrainAfterAsking(file, name)) tilePane.getChildren().remove(card);
+                        });
                         card.setAlignment(Pos.CENTER);
 
                         String cardStyle = isValid
@@ -206,6 +219,32 @@ public class EnvironmentManagerDialog extends StackPane {
                 gamePane.getChildren().remove(this);
             }
         });
+    }
+
+    /**
+     * Asks, then deletes {@code terrainFile}. Deleting the default terrain makes Standard the default again.
+     *
+     * @return Whether it was deleted
+     */
+    private static boolean deleteTerrainAfterAsking(@NotNull File terrainFile, @NotNull String terrainName) {
+        boolean confirmed = Popups.confirm("Delete Terrain", "Delete '" + terrainName + "'?",
+                "This permanently deletes the terrain file. The world you are playing on isn't changed. This can't be undone.");
+        if (!confirmed) return false;
+
+        try {
+            Files.deleteIfExists(terrainFile.toPath());
+        } catch (IOException exception) {
+            Popups.showError("Delete Failed", "Could not delete '" + terrainName + "'.", exception.getMessage());
+            return false;
+        }
+        if (terrainName.equals(AppSettings.getDefaultTerrainName())) {
+            try {
+                AppSettings.setDefaultTerrainName("Standard");
+            } catch (IOException exception) {
+                Popups.showError("Save Failed", "Could not change the default terrain", exception.getMessage());
+            }
+        }
+        return true;
     }
 
     public boolean isShowing() {
