@@ -174,19 +174,18 @@ public class RayCaster {
         double xOutDist = Double.POSITIVE_INFINITY;
         double yOutDist = Double.POSITIVE_INFINITY;
 
+        // An agent pushed against a wall sits right on the edge of the world, so the wall it faces is 0 away, not missing.
+        // Never less than 0 either, in case an agent is ever a little outside the world.
         if (dx != 0) {
-            xOutDist = (dx > 0 ? worldSize.x() - origin.x() : -origin.x()) / dx;
+            xOutDist = Math.max(0, (dx > 0 ? worldSize.x() - origin.x() : -origin.x()) / dx);
         }
 
         if (dy != 0) {
-            yOutDist = (dy > 0 ? worldSize.y() - origin.y() : -origin.y()) / dy;
+            yOutDist = Math.max(0, (dy > 0 ? worldSize.y() - origin.y() : -origin.y()) / dy);
         }
 
-        // We only care about positive intersection distances (walls ahead of us)
-        double outDist = Double.POSITIVE_INFINITY;
-        if (xOutDist > 0) outDist = xOutDist;
-        if (yOutDist > 0 && yOutDist < outDist) outDist = yOutDist;
-        return outDist;
+        // Whichever wall the ray reaches first
+        return Math.min(xOutDist, yOutDist);
     }
 
     /**
