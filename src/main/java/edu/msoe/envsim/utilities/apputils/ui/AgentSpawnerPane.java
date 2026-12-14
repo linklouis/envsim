@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.entities.Agent;
+import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
@@ -105,6 +106,8 @@ public class AgentSpawnerPane extends VBox {
     private final Button spawnGroupRandomlyButton;
 
     private @Nullable File selectedFile = null;
+    /** The food types the shown agents were read for, which their preferences are in the order of */
+    private List<Food.FoodType> foodTypesOfShownAgents = Food.BUILT_IN_FOOD_TYPES;
 
     /**
      * @param onNewAgent  Called when the New Agent button is pressed, to make one in the Lab
@@ -212,10 +215,13 @@ public class AgentSpawnerPane extends VBox {
         cardsBox.getChildren().add(loadingLabel);
         showDetailsFor(null);
 
-        CompletableFuture.supplyAsync(AgentSpawnerPane::loadAgentFiles)
+        // The agents are matched up with the game's foods, since that's where they get spawned
+        List<Food.FoodType> gameFoodTypes = environment.getFoodTypes();
+        CompletableFuture.supplyAsync(() -> loadAgentFiles(gameFoodTypes))
                 .whenCompleteAsync((loadedAgentFiles, error) -> {
                     // A newer refresh started while this one was loading, so its results are the ones to show
                     if (refreshNumber != latestRefreshNumber) return;
+                    foodTypesOfShownAgents = gameFoodTypes;
                     showLoadedAgents((error == null) ? loadedAgentFiles : List.of(), error);
                 }, Platform::runLater);
     }
@@ -255,21 +261,24 @@ public class AgentSpawnerPane extends VBox {
     /**
      * Runs on a background thread, so it must not touch the UI. Also used by the Lab.
      */
-    static @NotNull List<LoadedAgentFile> loadAgentFiles() {
+    /**
+     * @param foodTypes The food types the agents' preferences are put in the order of
+     */
+    static @NotNull List<LoadedAgentFile> loadAgentFiles(@NotNull List<Food.FoodType> foodTypes) {
         File[] agentFiles = AGENT_DIRECTORY.listFiles((_, fileName) -> fileName.endsWith(AGENT_EXTENSION));
         if (agentFiles == null) return List.of();
         Arrays.sort(agentFiles);
         // Each file is read on its own, so they are read in parallel. The list stays in file name order.
-        return Arrays.stream(agentFiles).parallel().map(AgentSpawnerPane::loadAgentFile).toList();
+        return Arrays.stream(agentFiles).parallel().map(agentFile -> loadAgentFile(agentFile, foodTypes)).toList();
     }
 
-    private static @NotNull LoadedAgentFile loadAgentFile(@NotNull File agentFile) {
+    private static @NotNull LoadedAgentFile loadAgentFile(@NotNull File agentFile, @NotNull List<Food.FoodType> foodTypes) {
         String agentName = agentFile.getName().substring(0, agentFile.getName().length() - AGENT_EXTENSION.length());
 
         AgentData data = null;
         String problem = null;
         try {
-            data = AgentData.loadFromFile(agentFile);
+            data = AgentData.loadFromFile(agentFile, foodTypes);
             int brainInputCount = data.brain().getNumInputs();
             if (brainInputCount != Agent.getExpectedBrainInputCount()) {
                 problem = "This agent was made with a different version of the game: its brain takes " + brainInputCount
@@ -453,7 +462,7 @@ public class AgentSpawnerPane extends VBox {
 
         foodRadarChart.setVisible(true);
         foodRadarChart.setManaged(true);
-        foodRadarChart.draw(data.foodPreference().preferences());
+        foodRadarChart.draw(data.foodPreference().preferences(), foodTypesOfShownAgents);
     }
 
     private void addStat(int row, @NotNull String label, @NotNull String value) {

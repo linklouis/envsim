@@ -72,6 +72,8 @@ final class AgentDesignForm extends HBox {
     private final List<TraitEditor> bodyEditors;
     /** One for each of the game's food types, made again whenever an agent is shown, since each game can have different ones */
     private final List<TraitEditor> foodPreferenceEditors = new ArrayList<>();
+    /** The food types of the agent being shown, which the food rows are for */
+    private List<Food.FoodType> foodTypes = Food.BUILT_IN_FOOD_TYPES;
     private final GridPane foodGrid;
     private final CheckBox freezeAllFoodsCheckBox = new CheckBox("Freeze all food preferences");
 
@@ -155,13 +157,16 @@ final class AgentDesignForm extends HBox {
      */
 
     /**
-     * Shows {@code agentData}, with a row for each of the game's food types.
+     * Shows {@code agentData}, with a row for each of its game's food types.
      *
      * @param healthShare  The share of its full size the agent's health is at
      * @param frozenTraits What to tick as frozen. Ignored without freeze controls.
+     * @param foodTypes    The food types of the agent's game, which its preferences are in the order of
      */
-    void showAgent(@NotNull AgentData agentData, double healthShare, @NotNull FrozenTraits frozenTraits) {
+    void showAgent(@NotNull AgentData agentData, double healthShare, @NotNull FrozenTraits frozenTraits,
+                   @NotNull List<Food.FoodType> foodTypes) {
         this.healthShare = healthShare;
+        this.foodTypes = foodTypes;
         makeFoodPreferenceEditors();
 
         fillingInEditors = true;
@@ -235,16 +240,17 @@ final class AgentDesignForm extends HBox {
     }
 
     /**
-     * Makes a row for each of the game's food types.
+     * Makes a row for each of the agent's food types.
      */
     private void makeFoodPreferenceEditors() {
         foodGrid.getChildren().clear();
         foodPreferenceEditors.clear();
         int firstEditorRow = addFreezeHeader(foodGrid);
-        for (int foodTypeIndex = 0; foodTypeIndex < Food.getFoodTypeCount(); foodTypeIndex++) {
-            TraitEditor foodPreferenceEditor = new TraitEditor(Food.getTypeName(foodTypeIndex), 0, 1, 1, 2, null,
+        for (int foodTypeIndex = 0; foodTypeIndex < foodTypes.size(); foodTypeIndex++) {
+            Food.FoodType foodType = foodTypes.get(foodTypeIndex);
+            TraitEditor foodPreferenceEditor = new TraitEditor(foodType.getDisplayName(), 0, 1, 1, 2, null,
                     preference -> Food.FoodPreference.isPoisonous(preference) ? "Poisonous" : "");
-            foodPreferenceEditor.nameLabel.setGraphic(createFoodSwatch(foodTypeIndex));
+            foodPreferenceEditor.nameLabel.setGraphic(createFoodSwatch(foodType.getColor()));
             foodPreferenceEditor.nameLabel.setGraphicTextGap(5);
             foodPreferenceEditor.readoutLabel.setTextFill(POISONOUS_TEXT_COLOR);
             foodPreferenceEditor.showFreezeBox(true);
@@ -281,7 +287,7 @@ final class AgentDesignForm extends HBox {
         if (visionRadiusEditor.getValue() < sizeEditor.getValue()) {
             visionRadiusEditor.setValue(sizeEditor.getValue());
         }
-        foodRadarChart.draw(readFoodPreferences());
+        foodRadarChart.draw(readFoodPreferences(), foodTypes);
         refreshReadouts();
         if (onChanged != null) onChanged.run();
     }
@@ -492,8 +498,8 @@ final class AgentDesignForm extends HBox {
         return hintLabel;
     }
 
-    private static @NotNull Circle createFoodSwatch(int foodTypeIndex) {
-        Circle swatch = new Circle(5, Food.getTypeColor(foodTypeIndex));
+    private static @NotNull Circle createFoodSwatch(@NotNull Color foodColor) {
+        Circle swatch = new Circle(5, foodColor);
         swatch.setStroke(Color.web("#cccccc"));
         swatch.setStrokeWidth(0.75);
         return swatch;

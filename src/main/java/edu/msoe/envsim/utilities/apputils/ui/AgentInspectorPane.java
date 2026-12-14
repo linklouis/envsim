@@ -144,7 +144,7 @@ public class AgentInspectorPane extends VBox {
         }
 
         setupCollapsibleSections();
-        setupFoodLegend();
+        setupFoodLegend(Food.BUILT_IN_FOOD_TYPES);
         setupUnitsButton();
 
         setPrefWidth(USE_COMPUTED_SIZE);
@@ -183,9 +183,10 @@ public class AgentInspectorPane extends VBox {
      * Makes a label for each food type with a swatch in the food's own color next to it, so it's clear which is which.
      * The swatches only change when a game with different food types is started, so this only happens then.
      * The labels wrap onto more lines if they don't fit.
+     *
+     * @param foodTypes The food types of the agent's game
      */
-    private void setupFoodLegend() {
-        List<Food.FoodType> foodTypes = Food.getFoodTypes();
+    private void setupFoodLegend(@NotNull List<Food.FoodType> foodTypes) {
         if (foodTypes == legendFoodTypes) return;
         legendFoodTypes = foodTypes;
         foodLabels = new Label[foodTypes.size()];
@@ -371,15 +372,16 @@ public class AgentInspectorPane extends VBox {
 
         // Food preferences
         double[] foodPreferences = data.foodPreference().preferences();
-        setupFoodLegend();
+        List<Food.FoodType> foodTypes = agent.getEnvironment().getFoodTypes();
+        setupFoodLegend(foodTypes);
         for (int foodTypeIndex = 0; foodTypeIndex < foodLabels.length; foodTypeIndex++) {
-            String foodText = Food.getTypeName(foodTypeIndex) + ": " + UnitSystem.formatNumber(foodPreferences[foodTypeIndex]);
+            String foodText = foodTypes.get(foodTypeIndex).getDisplayName() + ": " + UnitSystem.formatNumber(foodPreferences[foodTypeIndex]);
             foodLabels[foodTypeIndex].setText(frozen.isFoodFrozen(foodTypeIndex) ? foodText + FROZEN_MARK : foodText);
         }
 
         showFreezes(agent);
 
-        foodRadarChart.draw(foodPreferences);
+        foodRadarChart.draw(foodPreferences, foodTypes);
 
         setVisible(true);
     }
@@ -408,7 +410,7 @@ public class AgentInspectorPane extends VBox {
         freezesCard.setManaged(anythingFrozen);
         freezesContent.getChildren().clear();
 
-        List<String> foodNames = Food.getFoodTypes().stream().map(Food.FoodType::getDisplayName).toList();
+        List<String> foodNames = agent.getEnvironment().getFoodTypes().stream().map(Food.FoodType::getDisplayName).toList();
         for (TraitFreeze freeze : freezes) {
             Label descriptionLabel = new Label(freeze.description());
             descriptionLabel.getStyleClass().add("value-label");
@@ -469,15 +471,16 @@ public class AgentInspectorPane extends VBox {
 
         // Taken now, since the inspector can let go of the agent while the dialogs are open
         AgentData agentData = currentAgent.getAgentData();
-        saveToLibrary(agentData, "agent_gen" + agentData.generation());
+        saveToLibrary(agentData, currentAgent.getEnvironment().getFoodTypes(), "agent_gen" + agentData.generation());
     }
 
     /**
      * Asks the player for a name, then saves the agent to the agent library under it.
      *
+     * @param foodTypes The food types of the agent's game, which its preferences are in the order of
      * @return Whether the agent was saved
      */
-    public static boolean saveToLibrary(@NotNull AgentData agentData, @NotNull String suggestedName) {
+    public static boolean saveToLibrary(@NotNull AgentData agentData, @NotNull List<Food.FoodType> foodTypes, @NotNull String suggestedName) {
         if (!AGENT_DIRECTORY.exists()) AGENT_DIRECTORY.mkdirs();
 
         Optional<String> chosenName = Popups.askForText("Save Agent", "Save Agent to Library", "Enter agent name:", suggestedName);
@@ -489,7 +492,7 @@ public class AgentInspectorPane extends VBox {
         File targetFile = new File(AGENT_DIRECTORY, agentName + ".agent");
         if (targetFile.exists() && !confirmOverwrite(agentName)) return false;
         try {
-            agentData.saveToFile(targetFile);
+            agentData.saveToFile(targetFile, foodTypes);
             return true;
         } catch (Exception e) {
             Popups.showError("Save Failed", "Could not save agent", e.getMessage());

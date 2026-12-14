@@ -169,14 +169,14 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     /**
      * Source: Google Gemini
      * @param file
+     * @param foodTypes The food types of the agent's game, which its preferences are in the order of
      * @throws IOException
      */
-    public void saveToFile(@NotNull File file) throws IOException {
+    public void saveToFile(@NotNull File file, @NotNull List<Food.FoodType> foodTypes) throws IOException {
         try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
             out.writeInt(AGENT_FILE_MAGIC_NUMBER);
             out.writeInt(FORMAT_VERSION);
             // The game's foods, which the preferences are in the order of
-            List<Food.FoodType> foodTypes = Food.getFoodTypes();
             out.writeInt(foodTypes.size());
             for (Food.FoodType foodType : foodTypes) {
                 out.writeUTF(foodType.getDisplayName());
@@ -187,7 +187,7 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
     /**
      * Writes this agent's genes, brain, energy and position to {@code out} in the layout of {@link #FORMAT_VERSION}.
-     * Used by {@link #saveToFile(File)} and by full game saves, which write many agents into one stream and
+     * Used by {@link #saveToFile(File, List)} and by full game saves, which write many agents into one stream and
      * record the layout's version once in their own header.
      */
     public void writeTo(@NotNull DataOutputStream out) throws IOException {
@@ -224,17 +224,19 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     /**
      * Source: Google Gemini
      * <p>
-     * Reads an agent saved with {@link #saveToFile}. Its food preferences are matched up with the food types of the game
-     * being played, by name, so a food the agent didn't know about gets a neutral preference.
+     * Reads an agent saved with {@link #saveToFile}. Its food preferences are matched up with {@code foodTypes}, by name,
+     * so a food the agent didn't know about gets a neutral preference.
      * </p>
+     *
+     * @param foodTypes The food types of the game the agent is going into
      */
-    public static @NotNull AgentData loadFromFile(@NotNull File file) throws IOException {
+    public static @NotNull AgentData loadFromFile(@NotNull File file, @NotNull List<Food.FoodType> foodTypes) throws IOException {
         try (DataInputStream in = new DataInputStream(new BufferedInputStream(new FileInputStream(file)))) {
             in.mark(Integer.BYTES);
             if (in.readInt() != AGENT_FILE_MAGIC_NUMBER) {
                 // A version 1 file has no header: what was just read is the first half of the agent's x position
                 in.reset();
-                return readFrom(in, 1, namesOfBuiltInFoods(VERSION_1_FOOD_PREFERENCE_COUNT), Food.getFoodTypes());
+                return readFrom(in, 1, namesOfBuiltInFoods(VERSION_1_FOOD_PREFERENCE_COUNT), foodTypes);
             }
 
             int fileVersion = in.readInt();
@@ -257,7 +259,7 @@ public record AgentData(Vector position, Color color, double energy, double maxA
                     savedFoodNames.add(in.readUTF());
                 }
             }
-            return readFrom(in, fileVersion, savedFoodNames, Food.getFoodTypes());
+            return readFrom(in, fileVersion, savedFoodNames, foodTypes);
         } catch (EOFException exception) {
             throw new IOException("This agent file is incomplete.", exception);
         }
@@ -265,10 +267,10 @@ public record AgentData(Vector position, Color color, double energy, double maxA
 
     /**
      * Reads one agent written by {@link #writeTo(DataOutputStream)} in the current layout, whose food preferences are
-     * in the order of the game's food types.
+     * in the order of {@code foodTypes}.
      */
-    public static @NotNull AgentData readFrom(@NotNull DataInputStream in) throws IOException {
-        return readFrom(in, FORMAT_VERSION, null, Food.getFoodTypes());
+    public static @NotNull AgentData readFrom(@NotNull DataInputStream in, @NotNull List<Food.FoodType> foodTypes) throws IOException {
+        return readFrom(in, FORMAT_VERSION, null, foodTypes);
     }
 
     /**

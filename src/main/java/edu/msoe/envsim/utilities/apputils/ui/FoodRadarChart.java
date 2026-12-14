@@ -53,7 +53,7 @@ public class FoodRadarChart extends Canvas {
      * out again whenever they change (see {@link #matchAxesToFoodTypes}).
      */
     /** The food types the axes were last made for */
-    private @Nullable List<Food.FoodType> axesFoodTypes = null;
+    private @NotNull List<Food.FoodType> axesFoodTypes = List.of();
     private int axisCount;
     /** Evenly spaced, starting straight up and going clockwise. */
     private double[] axisAngles;
@@ -75,16 +75,18 @@ public class FoodRadarChart extends Canvas {
         Text measuringText = new Text("Food");
         measuringText.setFont(LABEL_FONT);
         labelHeight = measuringText.getLayoutBounds().getHeight();
-        matchAxesToFoodTypes();
+        // Until it is first drawn, the chart is laid out for the built-in foods
+        matchAxesToFoodTypes(Food.BUILT_IN_FOOD_TYPES);
     }
 
     /**
-     * Makes an axis for each of the game's food types, and measures their labels, if the food types have changed since
+     * Makes an axis for each of {@code foodTypes}, and measures their labels, if the food types have changed since
      * the axes were last made.
+     *
+     * @return Whether the axes changed
      */
-    private void matchAxesToFoodTypes() {
-        List<Food.FoodType> foodTypes = Food.getFoodTypes();
-        if (foodTypes == axesFoodTypes) return;
+    private boolean matchAxesToFoodTypes(@NotNull List<Food.FoodType> foodTypes) {
+        if (foodTypes == axesFoodTypes) return false;
 
         axesFoodTypes = foodTypes;
         axisCount = foodTypes.size();
@@ -97,15 +99,18 @@ public class FoodRadarChart extends Canvas {
             measuringText.setText(foodTypes.get(axis).getDisplayName());
             labelWidths[axis] = measuringText.getLayoutBounds().getWidth();
         }
+        return true;
     }
 
     /**
      * Redraws the chart. Each preference is expected to be between 0 and 1.
      *
      * @param preferences One preference for each food type, in the order of the food types
+     * @param foodTypes   The food types of the agent's game, which the axes are drawn for
      */
-    public void draw(double @NotNull [] preferences) {
-        matchAxesToFoodTypes();
+    public void draw(double @NotNull [] preferences, @NotNull List<Food.FoodType> foodTypes) {
+        // Other food types can have longer names, which changes the height the chart needs
+        if (matchAxesToFoodTypes(foodTypes) && getParent() != null) getParent().requestLayout();
         if (preferences.length != axisCount) {
             throw new IllegalArgumentException("Expected " + axisCount + " food preferences, got " + preferences.length + ".");
         }
@@ -288,7 +293,6 @@ public class FoodRadarChart extends Canvas {
 
     @Override
     public double prefHeight(double width) {
-        matchAxesToFoodTypes();
         double widthToFit = (width > 0) ? width : PREFERRED_WIDTH;   // The layout passes -1 when it hasn't picked a width yet
         return calculateHeightNeeded(calculateChartRadius(widthToFit, Double.POSITIVE_INFINITY));
     }
@@ -302,7 +306,7 @@ public class FoodRadarChart extends Canvas {
     public void resize(double width, double height) {
         setWidth(width);
         setHeight(height);
-        if (lastPreferences != null) draw(lastPreferences);
+        if (lastPreferences != null) draw(lastPreferences, axesFoodTypes);
     }
 
     /**

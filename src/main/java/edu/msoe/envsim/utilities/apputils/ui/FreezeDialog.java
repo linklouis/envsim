@@ -54,37 +54,44 @@ public final class FreezeDialog {
 
     /**
      * Asks what to freeze for one agent, and whether for just its line or its whole species.
+     *
+     * @param foodTypes The food types of the agent's game, one of which each food box is for
      */
-    public static @NotNull Optional<Choice> askForAgent() {
+    public static @NotNull Optional<Choice> askForAgent(@NotNull List<Food.FoodType> foodTypes) {
         return ask("Freeze Traits", "Freeze traits",
                 "Frozen traits stay exactly the same in every child from now on. Lift the freeze from the inspector "
-                        + "of any agent that has it.", FrozenTraits.NONE, true, FREEZE);
+                        + "of any agent that has it.", FrozenTraits.NONE, true, FREEZE, foodTypes);
     }
 
     /**
      * Asks what to freeze for every agent selected
+     *
+     * @param foodTypes The food types of the agents' game, one of which each food box is for
      */
-    public static @NotNull Optional<FrozenTraits> askForGroup(int agentCount) {
+    public static @NotNull Optional<FrozenTraits> askForGroup(int agentCount, @NotNull List<Food.FoodType> foodTypes) {
         return ask("Freeze Traits", "Freeze traits of " + agentCount + " selected agents",
                 "Frozen traits stay exactly the same in their children from now on. Lift the freeze from the inspector "
-                        + "of any agent that has it.", FrozenTraits.NONE, false, FREEZE)
+                        + "of any agent that has it.", FrozenTraits.NONE, false, FREEZE, foodTypes)
                 .map(Choice::frozenTraits);
     }
 
     /**
      * Asks what to freeze for every agent in the game, starting with what is frozen now
+     *
+     * @param foodTypes The food types of the game, one of which each food box is for
      */
-    public static @NotNull Optional<FrozenTraits> askForWholeGame(@NotNull FrozenTraits currentlyFrozen) {
+    public static @NotNull Optional<FrozenTraits> askForWholeGame(@NotNull FrozenTraits currentlyFrozen,
+                                                                  @NotNull List<Food.FoodType> foodTypes) {
         ButtonType apply = new ButtonType("Apply", ButtonBar.ButtonData.OK_DONE);
         return ask("Freeze Traits for Everyone", "Freeze traits for every agent",
                 "Ticked traits stay exactly the same in every agent's children, for the rest of this game, on top of any "
-                        + "agent's own freezes. Untick them all to lift the freeze.", currentlyFrozen, false, apply)
+                        + "agent's own freezes. Untick them all to lift the freeze.", currentlyFrozen, false, apply, foodTypes)
                 .map(Choice::frozenTraits);
     }
 
     private static @NotNull Optional<Choice> ask(@NotNull String title, @NotNull String header, @NotNull String message,
                                                  @NotNull FrozenTraits initiallyFrozen, boolean askForScope,
-                                                 @NotNull ButtonType acceptButton) {
+                                                 @NotNull ButtonType acceptButton, @NotNull List<Food.FoodType> foodTypes) {
         // ---- Traits ----
         Map<FreezableTrait, CheckBox> traitCheckBoxes = new EnumMap<>(FreezableTrait.class);
         GridPane traitGrid = new GridPane();
@@ -98,7 +105,6 @@ public final class FreezeDialog {
         }
 
         // ---- Food preferences, one at a time or all at once ----
-        List<Food.FoodType> foodTypes = Food.getFoodTypes();
         List<CheckBox> foodCheckBoxes = new ArrayList<>();
         GridPane foodGrid = new GridPane();
         foodGrid.setHgap(18);

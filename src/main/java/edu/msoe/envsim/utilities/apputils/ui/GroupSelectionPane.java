@@ -89,7 +89,7 @@ public class GroupSelectionPane extends VBox {
      * Asks which traits to freeze, then freezes them for every selected agent that is still alive, and their descendants
      */
     private void freezeAfterAsking() {
-        FreezeDialog.askForGroup(agentInteractions.countLivingInGroupSelection())
+        FreezeDialog.askForGroup(agentInteractions.countLivingInGroupSelection(), agentInteractions.getEnvironment().getFoodTypes())
                 .filter(frozenTraits -> !frozenTraits.isEmpty())
                 .ifPresent(agentInteractions::freezeGroupSelection);
     }

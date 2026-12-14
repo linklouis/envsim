@@ -297,16 +297,17 @@ public class Agent extends MobileEntity {
     public Agent(double radius, Color color, @NotNull Environment env) {
 //        Vector position = Vector.random(new Vector(env.getSize().x() / 2, 0), env.getSize());
         Vector position = Vector.random(new Vector(0, 0), env.getSize());
-        AgentData agentData = createRandomData(position, color, radius);
+        AgentData agentData = createRandomData(position, color, radius, env.getFoodTypeCount());
 
         this(agentData, env);
     }
 
     /**
+     * @param foodTypeCount How many food types the agent's world has, which it gets a random preference for each of
      * @return Everything about a brand-new agent with random traits, random food preferences and a random brain,
      * the way the first agents of a game are made
      */
-    public static @NotNull AgentData createRandomData(@NotNull Vector position, @NotNull Color color, double radius) {
+    public static @NotNull AgentData createRandomData(@NotNull Vector position, @NotNull Color color, double radius, int foodTypeCount) {
         return new AgentData(
                 position,
                 color,
@@ -321,7 +322,7 @@ public class Agent extends MobileEntity {
                 Math.random() * 10,
                 Math.random() * 5,
                 Math.random() * (Math.PI - 0.5) + 0.5,
-                Food.FoodPreference.random(),
+                Food.FoodPreference.random(foodTypeCount),
                 new NeuralNetwork(new int[] {NUM_INPUTS, 16, 4}),
                 0,
                 List.of()
@@ -338,9 +339,9 @@ public class Agent extends MobileEntity {
      */
     private Agent(@NotNull AgentData agentData, @NotNull Environment env, @NotNull Vector spawnPosition) {
         // Checked before the agent adds itself to the world, since every food is looked up by its place in the game's food types
-        if (agentData.foodPreference().size() != Food.getFoodTypeCount()) {
+        if (agentData.foodPreference().size() != env.getFoodTypeCount()) {
             throw new IllegalArgumentException("This agent has preferences for " + agentData.foodPreference().size()
-                    + " foods, but the game has " + Food.getFoodTypeCount() + ".");
+                    + " foods, but the game has " + env.getFoodTypeCount() + ".");
         }
         super(spawnPosition, agentData.size(), agentData.color(), env);
 
@@ -1134,6 +1135,13 @@ public class Agent extends MobileEntity {
      */
     public static int getExpectedBrainInputCount() {
         return NUM_INPUTS;
+    }
+
+    /**
+     * @return The world the agent lives in
+     */
+    public @NotNull Environment getEnvironment() {
+        return environment;
     }
 
     public boolean isAlive() {

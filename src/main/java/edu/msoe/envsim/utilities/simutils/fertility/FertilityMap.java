@@ -6,6 +6,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
@@ -170,9 +171,11 @@ public final class FertilityMap {
      * Throws away all soil, crowding and hotspot state and starts fresh for a new world.
      * Any food that already exists has to be added back with {@link #registerExistingFood}.
      *
-     * @param seed Decides the baseline's rich and poor areas. Save it to get the same ground back later.
+     * @param seed         Decides the baseline's rich and poor areas. Save it to get the same ground back later.
+     * @param terrainTypes The world's terrain types, by ordinal
      */
-    public void startNewWorld(long seed, int widthInTiles, int heightInTiles, @NotNull TerrainLookup terrain) {
+    public void startNewWorld(long seed, int widthInTiles, int heightInTiles, @NotNull TerrainLookup terrain,
+                              @NotNull List<TerrainType> terrainTypes) {
         this.seed = seed;
         this.widthInTiles = widthInTiles;
         this.heightInTiles = heightInTiles;
@@ -200,15 +203,17 @@ public final class FertilityMap {
             }
         }
 
-        updateTerrain(terrain);
+        updateTerrain(terrain, terrainTypes);
         fillHotspotsToTarget();
     }
 
     /**
      * Recalculates where each food type can grow after the terrain was edited, keeping the soil as it is.
      * Food sitting on tiles where its type can no longer grow is left alone; that's up to the caller.
+     *
+     * @param terrainTypes The world's terrain types, by ordinal
      */
-    public void updateTerrain(@NotNull TerrainLookup terrain) {
+    public void updateTerrain(@NotNull TerrainLookup terrain, @NotNull List<TerrainType> terrainTypes) {
         int[] distancesToWater = WaterDistanceField.compute(widthInTiles, heightInTiles, terrain);
 
         terrainOrdinals = new byte[tileCount];
@@ -224,22 +229,21 @@ public final class FertilityMap {
             }
         }
 
-        buildHabitatWeightTable();
+        buildHabitatWeightTable(terrainTypes);
         findHabitableTiles();
         calculateRegionFoodCapacities();
         rebuildSpawnSamplers();
     }
 
-    private void buildHabitatWeightTable() {
-        // The game's terrain types can grow while it is played, so they are looked up each time the terrain changes
-        TerrainType[] terrainTypes = TerrainType.values();
-        habitatWeightTable = new double[habitatByFoodType.length][terrainTypes.length][WATER_DISTANCE_CODE_COUNT];
+    private void buildHabitatWeightTable(@NotNull List<TerrainType> terrainTypes) {
+        // The game's terrain types can grow while it is played, so they are passed in each time the terrain changes
+        habitatWeightTable = new double[habitatByFoodType.length][terrainTypes.size()][WATER_DISTANCE_CODE_COUNT];
         for (int foodTypeIndex = 0; foodTypeIndex < habitatByFoodType.length; foodTypeIndex++) {
-            for (int terrainIndex = 0; terrainIndex < terrainTypes.length; terrainIndex++) {
+            for (int terrainIndex = 0; terrainIndex < terrainTypes.size(); terrainIndex++) {
                 for (int waterDistanceCode = 0; waterDistanceCode < WATER_DISTANCE_CODE_COUNT; waterDistanceCode++) {
                     int distanceToWater = (waterDistanceCode == NO_WATER_CODE) ? WaterDistanceField.NO_WATER : waterDistanceCode;
                     habitatWeightTable[foodTypeIndex][terrainIndex][waterDistanceCode] =
-                            habitatByFoodType[foodTypeIndex].weightAt(terrainTypes[terrainIndex], distanceToWater);
+                            habitatByFoodType[foodTypeIndex].weightAt(terrainTypes.get(terrainIndex), distanceToWater);
                 }
             }
         }

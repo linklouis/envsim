@@ -481,7 +481,7 @@ public class App extends Application {
      * Asks which traits to freeze, and whether for the agent's line or its whole species, then freezes them.
      */
     private void freezeAfterAsking(@NotNull Agent agent) {
-        FreezeDialog.Choice choice = FreezeDialog.askForAgent().orElse(null);
+        FreezeDialog.Choice choice = FreezeDialog.askForAgent(agent.getEnvironment().getFoodTypes()).orElse(null);
         if (choice == null || choice.frozenTraits().isEmpty()) return;
         if (choice.scope() == FreezeDialog.Scope.SPECIES) {
             agentInteractions.freezeSpeciesOf(agent, choice.frozenTraits()).thenAccept(frozenCount ->
@@ -707,8 +707,8 @@ public class App extends Application {
      * While editing terrain, the number keys pick the terrain in the order the palette lists them.
      */
     private void selectTerrainWithHotkey(@NotNull javafx.scene.input.KeyEvent event, int terrainIndex) {
-        if (!environment.isEditMode() || terrainIndex >= TerrainType.getTerrainTypes().size()) return;
-        controlPanel.selectTerrain(TerrainType.getTerrainTypes().get(terrainIndex));
+        if (!environment.isEditMode() || terrainIndex >= environment.getTerrainTypes().size()) return;
+        controlPanel.selectTerrain(environment.getTerrainTypes().get(terrainIndex));
         event.consume();
     }
 

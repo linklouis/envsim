@@ -68,18 +68,11 @@ public class Food extends StationaryEntity {
                             .build(),
                     100, 6, 50));
 
-    /**
-     * The food types of the game being played. A food's position in this list is what agents' preferences, saves and
-     * the food type brain input refer to it by.
-     * <p>
-     * It only changes between games (see {@link #setFoodTypes}), since every agent's preferences are sized to it.
-     * </p>
-     */
-    private static volatile List<FoodType> foodTypes = BUILT_IN_FOOD_TYPES;
-
     private final double maxSize;
     private final FoodType foodType;
     private final int foodTypeIndex;
+    /** How many food types the food's world has, for the food type brain input */
+    private final int foodTypeCount;
 
     /**
      * One kind of food: what it is called and looks like, where it grows, how fast, and how big. Food types never
@@ -292,9 +285,11 @@ public class Food extends StationaryEntity {
             return (curved + offsetTerm) / (1.0 + offsetTerm);
         }
 
-        @Contract(" -> new")
-        public static @NotNull FoodPreference random() {
-            int foodTypeCount = getFoodTypeCount();
+        /**
+         * @param foodTypeCount How many food types the agent's world has
+         */
+        @Contract("_ -> new")
+        public static @NotNull FoodPreference random(int foodTypeCount) {
             double[] randomPreferences = new double[foodTypeCount];
             for (int foodTypeIndex = 0; foodTypeIndex < foodTypeCount; foodTypeIndex++) {
                 randomPreferences[foodTypeIndex] = polarize(ThreadLocalRandom.current().nextDouble());
@@ -517,11 +512,13 @@ public class Food extends StationaryEntity {
     }
 
     public Food(Vector position, double maxSize, @NotNull Environment env) {
-        int foodTypeIndex = ThreadLocalRandom.current().nextInt(0, getFoodTypeCount());
+        List<FoodType> foodTypes = env.getFoodTypes();
+        int foodTypeIndex = ThreadLocalRandom.current().nextInt(0, foodTypes.size());
         FoodType foodType = foodTypes.get(foodTypeIndex);
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.foodTypeIndex = foodTypeIndex;
+        this.foodTypeCount = foodTypes.size();
         this.maxSize = maxSize;
     }
 
@@ -531,10 +528,12 @@ public class Food extends StationaryEntity {
      * @param foodTypeIndex The food type's position in the game's food types, as returned by {@link #getFoodTypeIndex()}
      */
     public Food(Vector position, double maxSize, double radius, int foodTypeIndex, @NotNull Environment env) {
+        List<FoodType> foodTypes = env.getFoodTypes();
         FoodType foodType = foodTypes.get(foodTypeIndex);
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.foodTypeIndex = foodTypeIndex;
+        this.foodTypeCount = foodTypes.size();
         this.maxSize = maxSize;
         setRadius(Math.clamp(radius, 0, maxSize));
     }
@@ -545,48 +544,14 @@ public class Food extends StationaryEntity {
      * @param foodTypeIndex The food type's position in the game's food types
      */
     public Food(Vector position, int foodTypeIndex, @NotNull Environment env) {
+        List<FoodType> foodTypes = env.getFoodTypes();
         FoodType foodType = foodTypes.get(foodTypeIndex);
         double maxSize = foodType.pickRandomMaxSize();
         super(position, 0, foodType.getColor(), env);
         this.foodType = foodType;
         this.foodTypeIndex = foodTypeIndex;
+        this.foodTypeCount = foodTypes.size();
         this.maxSize = maxSize;
-    }
-
-    /**
-     * @return The food types of the game being played, in the order agents' preferences and saves refer to them by
-     */
-    public static @NotNull List<FoodType> getFoodTypes() {
-        return foodTypes;
-    }
-
-    /**
-     * Changes the food types the game is played with. Only call this between games, while there are no agents or food,
-     * since every agent's preferences and every piece of food refer to food types by their position in this list.
-     */
-    public static void setFoodTypes(@NotNull List<FoodType> newFoodTypes) {
-        if (newFoodTypes.isEmpty()) throw new IllegalArgumentException("A game needs at least one food type.");
-        foodTypes = List.copyOf(newFoodTypes);
-    }
-
-    public static int getFoodTypeCount() {
-        return foodTypes.size();
-    }
-
-    /**
-     * @param foodTypeIndex The food type's position in the game's food types, as returned by {@link #getFoodTypeIndex()}
-     * @return The color food of that type is drawn in
-     */
-    public static @NotNull Color getTypeColor(int foodTypeIndex) {
-        return foodTypes.get(foodTypeIndex).getColor();
-    }
-
-    /**
-     * @param foodTypeIndex The food type's position in the game's food types, as returned by {@link #getFoodTypeIndex()}
-     * @return The name food of that type is shown with in the UI
-     */
-    public static @NotNull String getTypeName(int foodTypeIndex) {
-        return foodTypes.get(foodTypeIndex).getDisplayName();
     }
 
     /**
@@ -615,13 +580,12 @@ public class Food extends StationaryEntity {
     }
 
     /**
-     * @return Where each of the game's food types grows, indexed by the food type's position in the game's food types
+     * @return Where each of {@code foodTypes} grows, indexed by the food type's position in the list
      */
-    public static @NotNull FoodHabitat @NotNull [] getHabitatsByType() {
-        List<FoodType> currentFoodTypes = foodTypes;
-        FoodHabitat[] habitatsByType = new FoodHabitat[currentFoodTypes.size()];
+    public static @NotNull FoodHabitat @NotNull [] getHabitatsByType(@NotNull List<FoodType> foodTypes) {
+        FoodHabitat[] habitatsByType = new FoodHabitat[foodTypes.size()];
         for (int foodTypeIndex = 0; foodTypeIndex < habitatsByType.length; foodTypeIndex++) {
-            habitatsByType[foodTypeIndex] = currentFoodTypes.get(foodTypeIndex).getFoodHabitat();
+            habitatsByType[foodTypeIndex] = foodTypes.get(foodTypeIndex).getFoodHabitat();
         }
         return habitatsByType;
     }
@@ -669,6 +633,6 @@ public class Food extends StationaryEntity {
     }
 
     public float getFoodType() {
-        return (float) foodTypeIndex / getFoodTypeCount();
+        return (float) foodTypeIndex / foodTypeCount;
     }
 }

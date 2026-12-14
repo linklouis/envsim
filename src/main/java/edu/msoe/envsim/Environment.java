@@ -117,6 +117,17 @@ public class Environment extends Canvas {
     private static final int[] NEIGHBOUR_Y_OFFSETS = {0, 0, 1, -1};
     /** The agents' average radius as of the last tick, which the size difficulty steers */
     private double averageSize = 0;
+    /**
+     * The food types this game is played with. A food's position in this list is what agents' preferences, saves and
+     * the food type brain input refer to it by. It only changes between games (see {@link #useFoodTypes}), since every
+     * agent's preferences are sized to it.
+     */
+    private volatile List<Food.FoodType> foodTypes = Food.BUILT_IN_FOOD_TYPES;
+    /**
+     * The terrain types this game is played with, by ordinal. It only changes between games, or grows when a terrain
+     * with terrain types the game doesn't have yet is loaded into it, so the tiles already painted never change type.
+     */
+    private volatile List<TerrainType> terrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
     /** How hard this world is right now. Every world has its own, so worlds running side by side don't share one. */
     private final Difficulty difficulty = new Difficulty();
 
@@ -146,7 +157,7 @@ public class Environment extends Canvas {
     private int changedTilesLastX = -1;
     private int changedTilesLastY = -1;
     /** The game's terrain types, by ordinal, for the hot lookups. Changes with them, see {@link #useTerrainTypes}. */
-    private volatile TerrainType[] terrainTypesByOrdinal = TerrainType.values();
+    private volatile TerrainType[] terrainTypesByOrdinal = terrainTypes.toArray(TerrainType[]::new);
     /** Traits no agent's children get changed, on top of each agent's own freezes. Lifted when a new game starts. */
     private volatile FrozenTraits globallyFrozenTraits = FrozenTraits.NONE;
     /** Called on the JavaFX thread whenever the game's terrain types change, so the brushes can follow */
@@ -438,7 +449,7 @@ public class Environment extends Canvas {
                 File file = new File(db.getString());
                 if (file.exists()) {
                     try {
-                        AgentData data = AgentData.loadFromFile(file);
+                        AgentData data = AgentData.loadFromFile(file, foodTypes);
                         double worldX = (e.getX() - translateX) / scale;
                         double worldY = (e.getY() - translateY) / scale;
                         spawnSelectedAgent(data, new Vector(worldX, worldY));
@@ -613,7 +624,7 @@ public class Environment extends Canvas {
         terrainPixelWriter = terrainCacheImage.getPixelWriter();
         // Read from other threads while the blend is drawn, so it gets this array, which is never swapped for another
         TerrainType[][] terrainForBlend = terrainData;
-        terrainBlendOverlay.setTerrain((tileX, tileY) -> terrainForBlend[tileX][tileY], TerrainType.getTerrainTypes(),
+        terrainBlendOverlay.setTerrain((tileX, tileY) -> terrainForBlend[tileX][tileY], terrainTypes,
                 terrainWidthInTiles, terrainHeightInTiles);
         changedTilesFirstX = 0;
         changedTilesFirstY = 0;
@@ -833,8 +844,8 @@ public class Environment extends Canvas {
      * to a game in progress. Callers must hold {@link #pauseLock}, and must be on the JavaFX thread, since the terrain is redrawn.
      */
     private void useTerrainTypes(@NotNull List<TerrainType> terrainTypes) {
-        TerrainType.setTerrainTypes(terrainTypes);
-        terrainTypesByOrdinal = TerrainType.values();
+        this.terrainTypes = TerrainType.requireValidList(terrainTypes);
+        terrainTypesByOrdinal = this.terrainTypes.toArray(TerrainType[]::new);
         currentBrush = gameVersionOf(currentBrush);
         for (int x = 0; x < terrainData.length; x++) {
             for (int y = 0; y < terrainData[x].length; y++) {
@@ -861,7 +872,8 @@ public class Environment extends Canvas {
      * cleared world, since agents and food refer to food types by their place in the list. Callers must hold {@link #pauseLock}.
      */
     private void useFoodTypes(@NotNull List<Food.FoodType> foodTypes) {
-        Food.setFoodTypes(foodTypes);
+        if (foodTypes.isEmpty()) throw new IllegalArgumentException("A game needs at least one food type.");
+        this.foodTypes = List.copyOf(foodTypes);
         fertilityMap = createFertilityMap();
         largestPossibleFoodSize = calculateLargestPossibleFoodSize();
         staticGrid.ensureRadiusBoundAtLeast(largestPossibleFoodSize);
@@ -870,8 +882,8 @@ public class Environment extends Canvas {
     /**
      * @return A fertility map for the game's food types, with no soil until it is given a world with {@link FertilityMap#startNewWorld}
      */
-    private static @NotNull FertilityMap createFertilityMap() {
-        return new FertilityMap(TERRAIN_RESOLUTION_RATIO, FULL_FOOD_TILE_HABITAT_WEIGHT, TILES_PER_PLANT_AT_MOST, Food.getHabitatsByType());
+    private @NotNull FertilityMap createFertilityMap() {
+        return new FertilityMap(TERRAIN_RESOLUTION_RATIO, FULL_FOOD_TILE_HABITAT_WEIGHT, TILES_PER_PLANT_AT_MOST, Food.getHabitatsByType(foodTypes));
     }
 
     /**
@@ -879,7 +891,7 @@ public class Environment extends Canvas {
      * the stats and the difficulty controller over. Callers must hold {@link #pauseLock}.
      */
     private void populateNewWorld(@NotNull Runnable populateWorld) {
-        fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
+        fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup, terrainTypes);
         terrainEditedSinceFertilityUpdate = false;
         updateFoodLimits();   // Before anything is planted, so the soil it measures is fresh
         populateWorld.run();
@@ -955,7 +967,7 @@ public class Environment extends Canvas {
                     Agent.getExpectedBrainInputCount(), currentTick, difficulty.getGlobalEnergyLossFactor(),
                     scale, translateX, translateY,
                     agentStates.size(), foodStates.size());
-            return new GameSnapshot(header, TerrainType.getTerrainTypes(), terrainOrdinals, Food.getFoodTypes(), foodStates, agentStates, statsRecorder.captureHistory(),
+            return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(difficulty),
                     new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()),
                     globallyFrozenTraits);
@@ -1017,7 +1029,7 @@ public class Environment extends Canvas {
             translateY = header.cameraTranslateY();
 
             GameSnapshot.FertilityState fertility = snapshot.fertility();
-            fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup);
+            fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup, terrainTypes);
             updateFoodLimits();   // Before the saved soil is put back, so the soil it measures is fresh
             if (fertility.soilFertility() != null) fertilityMap.restoreSoilFertility(fertility.soilFertility());
             terrainEditedSinceFertilityUpdate = false;   // The fertility map was just built from this terrain
@@ -1065,7 +1077,7 @@ public class Environment extends Canvas {
         if (!terrainEditedSinceFertilityUpdate) return;
         // Before the first game there is no soil yet, and starting a game makes it from the terrain it has then
         if (fertilityMap.getWidthInTiles() > 0) {
-            fertilityMap.updateTerrain(terrainLookup);
+            fertilityMap.updateTerrain(terrainLookup, terrainTypes);
             updateFoodLimits();
         }
         terrainEditedSinceFertilityUpdate = false;
@@ -1438,7 +1450,7 @@ public class Environment extends Canvas {
         int height = terrainData[0].length;
 
         // With the game's terrain types, so the file still loads after the player changes or removes one
-        TerrainGrid terrain = new TerrainGrid(width, height, TerrainType.getTerrainTypes(), TerrainType.STANDARD);
+        TerrainGrid terrain = new TerrainGrid(width, height, terrainTypes, TerrainType.STANDARD);
         for (int x = 0; x < width; x++) {
             for (int y = 0; y < height; y++) {
                 terrain.set(x, y, terrainData[x][y]);
@@ -1458,7 +1470,7 @@ public class Environment extends Canvas {
     public void loadTerrain(File file) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current terrain untouched
         // The game keeps its own terrain types, and gets any this terrain uses that it doesn't have
-        TerrainGrid terrain = loadTerrainForTypes(file, TerrainType.getTerrainTypes());
+        TerrainGrid terrain = loadTerrainForTypes(file, terrainTypes);
         if (terrain.getWidth() != getTerrainWidth() || terrain.getHeight() != getTerrainHeight()) {
             throw new IllegalArgumentException("Terrain dimensions do not match the current world configuration!");
         }
@@ -1467,7 +1479,7 @@ public class Environment extends Canvas {
         boolean simulationWasRunning = simRunning;
         pauseStateless();
         synchronized (pauseLock) {
-            if (terrain.getTerrainTypes().size() != TerrainType.getTerrainTypes().size()) {
+            if (terrain.getTerrainTypes().size() != terrainTypes.size()) {
                 useTerrainTypes(terrain.getTerrainTypes());
             }
             for (int x = 0; x < terrain.getWidth(); x++) {
@@ -1630,9 +1642,9 @@ public class Environment extends Canvas {
     /**
      * @return The biggest max size any of the game's food types can have
      */
-    private static double calculateLargestPossibleFoodSize() {
+    private double calculateLargestPossibleFoodSize() {
         double largestFoodSize = 0;
-        for (Food.FoodType foodType : Food.getFoodTypes()) {
+        for (Food.FoodType foodType : foodTypes) {
             largestFoodSize = Math.max(largestFoodSize, foodType.getLargestMaxSize());
         }
         return largestFoodSize;
@@ -2038,6 +2050,24 @@ public class Environment extends Canvas {
      */
     public @NotNull Difficulty getDifficulty() {
         return difficulty;
+    }
+
+    /**
+     * @return The food types this game is played with, in the order agents' preferences and saves refer to them by
+     */
+    public @NotNull List<Food.FoodType> getFoodTypes() {
+        return foodTypes;
+    }
+
+    public int getFoodTypeCount() {
+        return foodTypes.size();
+    }
+
+    /**
+     * @return The terrain types this game is played with, by ordinal
+     */
+    public @NotNull List<TerrainType> getTerrainTypes() {
+        return terrainTypes;
     }
 
     public void flushPendingMobileEntities() {

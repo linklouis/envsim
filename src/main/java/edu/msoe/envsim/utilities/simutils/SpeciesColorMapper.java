@@ -4,7 +4,9 @@ import javafx.scene.paint.Color;
 import org.jetbrains.annotations.Contract;
 import org.jetbrains.annotations.NotNull;
 
+import java.util.Map;
 import java.util.Random;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SpeciesColorMapper {
     private final static float LIGHTNESS = 0.65f;
@@ -19,7 +21,11 @@ public class SpeciesColorMapper {
      */
     private final static float MAX_RADIUS = 0.25f;
     private final static long SEED = 42L;
-    private static volatile float[][] projectionMatrix;
+    /**
+     * One matrix for each genome length. Worlds with different numbers of foods have genomes of different lengths, and
+     * keeping only one matrix would make worlds running side by side throw each other's away on every call.
+     */
+    private static final Map<Integer, float[][]> projectionMatricesByGenomeLength = new ConcurrentHashMap<>();
 
     /**
      * Calculates base species color (Hue & Saturation at constant lightness) from explicit genetic parameters.
@@ -31,18 +37,7 @@ public class SpeciesColorMapper {
     }
 
     private static float @NotNull [] @NotNull [] getOrCreateMatrix(int numInputs) {
-        // Read once, so a matrix that another thread swaps in later can't change which one this call uses
-        float[][] matrix = projectionMatrix;
-        if (matrix == null || matrix[0].length != numInputs) {
-            synchronized (SpeciesColorMapper.class) {
-                matrix = projectionMatrix;
-                if (matrix == null || matrix[0].length != numInputs) {
-                    matrix = createMatrix(numInputs);
-                    projectionMatrix = matrix;
-                }
-            }
-        }
-        return matrix;
+        return projectionMatricesByGenomeLength.computeIfAbsent(numInputs, SpeciesColorMapper::createMatrix);
     }
 
     private static float @NotNull [] @NotNull [] createMatrix(int numInputs) {

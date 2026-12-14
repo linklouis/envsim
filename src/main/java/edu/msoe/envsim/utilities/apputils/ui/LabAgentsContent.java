@@ -55,8 +55,8 @@ import java.util.concurrent.CompletableFuture;
  * and while a game is going they can be spawned into it, one or many at a time.
  * </p>
  * <p>
- * Agents' food preferences are for the game's foods. With no game going, those are the food library's foods, which the
- * next game will use.
+ * Agents' food preferences are for the game's foods. With no game going, they are for the food library's foods, which
+ * the next game will use.
  * </p>
  */
 final class LabAgentsContent extends HBox {
@@ -121,6 +121,8 @@ final class LabAgentsContent extends HBox {
     private boolean gameInProgress = false;
     /** The terrain types the top speeds are worked out for: the game's, or the library's if no game is going */
     private List<TerrainType> terrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
+    /** The food types the agent's preferences are for: the game's, or the library's if no game is going */
+    private List<Food.FoodType> foodTypes = Food.BUILT_IN_FOOD_TYPES;
 
     /**
      * @param onLibraryChanged Called after an agent is saved to or deleted from the library
@@ -286,7 +288,7 @@ final class LabAgentsContent extends HBox {
      */
     void openAgentFile(@NotNull File file) {
         try {
-            AgentData agentData = AgentData.loadFromFile(file);
+            AgentData agentData = AgentData.loadFromFile(file, foodTypes);
             showAgent(agentData, file, nameOf(file));
         } catch (IOException | RuntimeException exception) {
             Popups.showError("Could Not Open Agent", "Could not read '" + nameOf(file) + "'.", exception.getMessage());
@@ -311,61 +313,65 @@ final class LabAgentsContent extends HBox {
     }
 
     /**
-     * With no game going, the agent's foods are the food library's, which can change on the Food Types page. When they
-     * change, the agent's preferences and food freezes follow their foods by name. The top speeds are worked out for the
-     * game's terrain types, or the library's with no game going.
+     * Gets the foods and terrain types the agent is designed for: the game's, or with no game going, the libraries',
+     * which can change on the Food Types and Terrain Types pages. When the foods change, the agent's preferences and
+     * food freezes follow their foods by name.
      */
     private void catchUpWithFoodsAndTerrains() {
-        terrainTypes = gameInProgress ? TerrainType.getTerrainTypes() : TerrainLibrary.loadOrUseBuiltIn();
-        if (gameInProgress) {
+        terrainTypes = gameInProgress ? environment.getTerrainTypes() : TerrainLibrary.loadOrUseBuiltIn();
+        List<Food.FoodType> newFoodTypes = gameInProgress ? environment.getFoodTypes() : loadLibraryFoodTypes();
+        List<Food.FoodType> oldFoodTypes = foodTypes;
+        if (newFoodTypes == oldFoodTypes) {
             refreshReadouts();
             return;
         }
 
-        List<Food.FoodType> libraryFoodTypes;
-        try {
-            libraryFoodTypes = FoodLibrary.load();
-        } catch (IOException exception) {
-            libraryFoodTypes = Food.BUILT_IN_FOOD_TYPES;
-        }
-        List<String> oldFoodNames = namesOf(Food.getFoodTypes());
-        if (namesOf(libraryFoodTypes).equals(oldFoodNames)) {
-            refreshReadouts();
-            return;
-        }
-
-        // Nothing is using the foods while no game is going, so the game's foods can be the library's
+        List<String> oldFoodNames = namesOf(oldFoodTypes);
+        boolean sameFoods = namesOf(newFoodTypes).equals(oldFoodNames);
         boolean hadUnsavedChanges = hasUnsavedChanges;
         AgentData currentData = (startingData != null) ? buildCurrentData() : null;
         FrozenTraits currentFrozenTraits = (startingData != null) ? readFrozenTraits() : FrozenTraits.NONE;
-        Food.setFoodTypes(libraryFoodTypes);
+        foodTypes = newFoodTypes;
         if (currentData != null) {
-            AgentData startingDataForNewFoods = withPreferencesForNewFoods(startingData, oldFoodNames);
-            FrozenTraits frozenTraitsForNewFoods = withFoodFreezesForNewFoods(currentFrozenTraits, oldFoodNames);
-            startingData = startingDataForNewFoods;
+            // Shown again even with the same foods, since one may have a new color
+            if (!sameFoods) {
+                startingData = withPreferencesForNewFoods(startingData, oldFoodNames, newFoodTypes);
+                currentData = withPreferencesForNewFoods(currentData, oldFoodNames, newFoodTypes);
+                currentFrozenTraits = withFoodFreezesForNewFoods(currentFrozenTraits, oldFoodNames, newFoodTypes);
+            }
             showingAgent = true;
-            designForm.showAgent(withPreferencesForNewFoods(currentData, oldFoodNames), 1, frozenTraitsForNewFoods);
+            designForm.showAgent(currentData, 1, currentFrozenTraits, foodTypes);
             showingAgent = false;
             hasUnsavedChanges = hadUnsavedChanges;
-            refreshReadouts();
         }
-        refreshLibrary();
+        refreshReadouts();
+        if (!sameFoods) refreshLibrary();
     }
 
-    private static @NotNull AgentData withPreferencesForNewFoods(@NotNull AgentData agentData, @NotNull List<String> oldFoodNames) {
+    private static @NotNull List<Food.FoodType> loadLibraryFoodTypes() {
+        try {
+            return FoodLibrary.load();
+        } catch (IOException exception) {
+            return Food.BUILT_IN_FOOD_TYPES;
+        }
+    }
+
+    private static @NotNull AgentData withPreferencesForNewFoods(@NotNull AgentData agentData, @NotNull List<String> oldFoodNames,
+                                                                 @NotNull List<Food.FoodType> newFoodTypes) {
         Food.FoodPreference preferencesForNewFoods = Food.FoodPreference.fromSavedValues(
-                agentData.foodPreference().preferences(), oldFoodNames, Food.getFoodTypes());
+                agentData.foodPreference().preferences(), oldFoodNames, newFoodTypes);
         return new AgentData(agentData.position(), agentData.color(), agentData.energy(), agentData.maxAcceleration(),
                 agentData.turnSpeed(), agentData.size(), agentData.visionRadius(), agentData.healthRegenSpeed(),
                 agentData.swimSkill(), agentData.attack(), agentData.defense(), agentData.fieldOfView(),
                 preferencesForNewFoods, agentData.brain(), agentData.generation(), List.of());
     }
 
-    private static @NotNull FrozenTraits withFoodFreezesForNewFoods(@NotNull FrozenTraits frozenTraits, @NotNull List<String> oldFoodNames) {
+    private static @NotNull FrozenTraits withFoodFreezesForNewFoods(@NotNull FrozenTraits frozenTraits, @NotNull List<String> oldFoodNames,
+                                                                    @NotNull List<Food.FoodType> newFoodTypes) {
         Set<Integer> frozenFoodsForNewFoods = new TreeSet<>();
         for (int oldFoodTypeIndex : frozenTraits.foodTypeIndices()) {
             if (oldFoodTypeIndex >= oldFoodNames.size()) continue;
-            int newFoodTypeIndex = Food.indexOfFoodNamed(Food.getFoodTypes(), oldFoodNames.get(oldFoodTypeIndex));
+            int newFoodTypeIndex = Food.indexOfFoodNamed(newFoodTypes, oldFoodNames.get(oldFoodTypeIndex));
             if (newFoodTypeIndex >= 0) frozenFoodsForNewFoods.add(newFoodTypeIndex);
         }
         return new FrozenTraits(frozenTraits.traits(), frozenFoodsForNewFoods);
@@ -383,7 +389,7 @@ final class LabAgentsContent extends HBox {
     private void startNewAgent() {
         double size = NEW_AGENT_SMALLEST_SIZE + Math.random() * (NEW_AGENT_LARGEST_SIZE - NEW_AGENT_SMALLEST_SIZE);
         Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
-        AgentData newAgentData = Agent.createRandomData(environment.getViewCenterWorldPosition(), randomColor, size);
+        AgentData newAgentData = Agent.createRandomData(environment.getViewCenterWorldPosition(), randomColor, size, foodTypes.size());
         showAgent(newAgentData, null, findUnusedName(NEW_AGENT_NAME));
     }
 
@@ -399,7 +405,7 @@ final class LabAgentsContent extends HBox {
         nameField.setText(name);
         sourceLabel.setText(file != null ? "Saved in the library" : "New, not saved yet");
         FrozenTraits startingFrozenTraits = FrozenTraits.unionOf(agentData.freezes());
-        designForm.showAgent(agentData, 1, startingFrozenTraits);
+        designForm.showAgent(agentData, 1, startingFrozenTraits, foodTypes);
         freezeBrainCheckBox.setSelected(startingFrozenTraits.isFrozen(FreezableTrait.BRAIN));
         chosenBrain = agentData.brain();
         brainDescription = describeStartingBrain();
@@ -429,8 +435,8 @@ final class LabAgentsContent extends HBox {
         keepOriginalBrainButton.setDisable(chosenBrain == startingData.brain());
     }
 
-    private static @NotNull NeuralNetwork createRandomBrain() {
-        return Agent.createRandomData(Vector.ZERO, Color.WHITE, 1).brain();
+    private @NotNull NeuralNetwork createRandomBrain() {
+        return Agent.createRandomData(Vector.ZERO, Color.WHITE, 1, foodTypes.size()).brain();
     }
 
     private void copyBrainFromLibrary() {
@@ -457,8 +463,8 @@ final class LabAgentsContent extends HBox {
     private void randomizeStats() {
         FrozenTraits frozenTraits = designForm.readFrozenTraits();
         double size = NEW_AGENT_SMALLEST_SIZE + Math.random() * (NEW_AGENT_LARGEST_SIZE - NEW_AGENT_SMALLEST_SIZE);
-        AgentData randomData = Agent.createRandomData(startingData.position(), startingData.color(), size);
-        designForm.showAgent(randomData, 1, frozenTraits);
+        AgentData randomData = Agent.createRandomData(startingData.position(), startingData.color(), size, foodTypes.size());
+        designForm.showAgent(randomData, 1, frozenTraits, foodTypes);
         markChanged();
     }
 
@@ -583,7 +589,7 @@ final class LabAgentsContent extends HBox {
         AgentData agentData = buildCurrentData();
         try {
             if (!AgentSpawnerPane.AGENT_DIRECTORY.exists()) AgentSpawnerPane.AGENT_DIRECTORY.mkdirs();
-            agentData.saveToFile(targetFile);
+            agentData.saveToFile(targetFile, foodTypes);
         } catch (IOException | RuntimeException exception) {
             Popups.showError("Save Failed", "Could not save '" + agentName + "'.", exception.getMessage());
             return;
@@ -668,7 +674,8 @@ final class LabAgentsContent extends HBox {
      */
     private void refreshLibrary() {
         int refreshNumber = ++latestLibraryRefreshNumber;
-        CompletableFuture.supplyAsync(AgentSpawnerPane::loadAgentFiles)
+        List<Food.FoodType> foodTypesToLoadFor = foodTypes;
+        CompletableFuture.supplyAsync(() -> AgentSpawnerPane.loadAgentFiles(foodTypesToLoadFor))
                 .whenCompleteAsync((loadedAgentFiles, error) -> {
                     if (refreshNumber != latestLibraryRefreshNumber) return;
                     showLibrary((error == null) ? loadedAgentFiles : List.of());

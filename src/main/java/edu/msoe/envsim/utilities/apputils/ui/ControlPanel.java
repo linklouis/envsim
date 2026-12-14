@@ -178,7 +178,8 @@ public class ControlPanel extends VBox {
         libraryPanel = new AgentSpawnerPane(environment, agentInteractions, labOpener::openLabForNewAgent, labOpener::openLabForAgentFile);
         libraryToggleButton = createButton("", () -> setLibraryOpen(!isLibraryOpen()));
         Button freezeForEveryoneButton = createButton("Freeze Traits for Everyone...", () ->
-                FreezeDialog.askForWholeGame(environment.getGloballyFrozenTraits()).ifPresent(environment::setGloballyFrozenTraits));
+                FreezeDialog.askForWholeGame(environment.getGloballyFrozenTraits(), environment.getFoodTypes())
+                        .ifPresent(environment::setGloballyFrozenTraits));
         stretch(libraryToggleButton, freezeForEveryoneButton);
         CollapsibleSection agentsSection = new CollapsibleSection("AGENTS", true, libraryToggleButton, freezeForEveryoneButton);
 
@@ -391,7 +392,7 @@ public class ControlPanel extends VBox {
     public void rebuildTerrainPalette() {
         palette.getChildren().clear();
         paletteButtons.clear();
-        List<TerrainType> terrainTypes = TerrainType.getTerrainTypes();
+        List<TerrainType> terrainTypes = environment.getTerrainTypes();
         for (int index = 0; index < terrainTypes.size(); index++) {
             TerrainType terrainType = terrainTypes.get(index);
             Button paletteButton = createPaletteButton(terrainType, index);

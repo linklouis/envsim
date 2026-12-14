@@ -46,12 +46,6 @@ public final class TerrainType {
     public static final double MIN_TURNING_RESISTANCE = 1.0;
     private static final String CUSTOM_ID_PREFIX = "CUSTOM_";
 
-    /**
-     * The terrain types of the game being played. It only changes between games, or grows when a terrain with
-     * terrain types the game doesn't have yet is loaded into it, so the tiles already painted never change type.
-     */
-    private static volatile List<TerrainType> terrainTypes = BUILT_IN_TERRAIN_TYPES;
-
     private final int ordinal;
     private final String id;
     private final String displayName;
@@ -109,41 +103,6 @@ public final class TerrainType {
         this.fluidDensity = fluidDensity;
         this.foodValue = foodValue;
         this.countsAsWater = countsAsWater;
-    }
-
-
-    /*
-     * The game's terrain types:
-     */
-
-    /**
-     * @return The terrain types of the game being played, by ordinal
-     */
-    public static @NotNull List<TerrainType> getTerrainTypes() {
-        return terrainTypes;
-    }
-
-    /**
-     * @return The terrain types of the game being played, by ordinal, as a new array
-     */
-    public static TerrainType @NotNull [] values() {
-        return terrainTypes.toArray(TerrainType[]::new);
-    }
-
-    /**
-     * Makes {@code newTerrainTypes} the game's terrain types. Only the {@code Environment} should call this, since the
-     * tiles, the soil and the brushes all have to follow.
-     */
-    public static void setTerrainTypes(@NotNull List<TerrainType> newTerrainTypes) {
-        terrainTypes = requireValidList(newTerrainTypes);
-    }
-
-    /**
-     * @return The game's version of {@code terrainType}, which is the same kind of terrain at the same place in the list.
-     * Lets code use the built-in constants (like {@link #WATER}) when the player may have edited them.
-     */
-    public static @NotNull TerrainType inGame(@NotNull TerrainType terrainType) {
-        return inList(terrainTypes, terrainType);
     }
 
 

@@ -90,6 +90,13 @@ public class AgentInteractions {
     }
 
     /**
+     * @return The world these interactions act on
+     */
+    public @NotNull Environment getEnvironment() {
+        return environment;
+    }
+
+    /**
      * Forgets every highlight, selection and move. Call when a different world is started or loaded, since the agents
      * they refer to are gone.
      */

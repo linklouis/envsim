@@ -117,9 +117,9 @@ public class AgentEditorPane extends StackPane {
                     subtitleLabel.setText("Applying replaces this agent with an edited copy. The copy keeps its brain, place, heading, age and share of its health.");
                     buttonRow.getChildren().setAll(
                             createButton("Cancel", this::close),
-                            createButton("Reset", () -> designForm.showAgent(originalData, healthShare, FrozenTraits.NONE)),
+                            createButton("Reset", () -> designForm.showAgent(originalData, healthShare, FrozenTraits.NONE, environment.getFoodTypes())),
                             createPrimaryButton("Apply", this::applyEdits));
-                    designForm.showAgent(originalData, healthShare, FrozenTraits.NONE);
+                    designForm.showAgent(originalData, healthShare, FrozenTraits.NONE, environment.getFoodTypes());
                     gamePane.getChildren().add(this);
                 });
     }
