@@ -15,6 +15,7 @@ import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
+import edu.msoe.envsim.utilities.simutils.difficulty.Difficulty;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
 import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
@@ -114,7 +115,10 @@ public class Environment extends Canvas {
     /** The tiles next to a tile, for the fill tool: right, left, down and up. */
     private static final int[] NEIGHBOUR_X_OFFSETS = {1, -1, 0, 0};
     private static final int[] NEIGHBOUR_Y_OFFSETS = {0, 0, 1, -1};
-    private static double averageSize = 0;
+    /** The agents' average radius as of the last tick, which the size difficulty steers */
+    private double averageSize = 0;
+    /** How hard this world is right now. Every world has its own, so worlds running side by side don't share one. */
+    private final Difficulty difficulty = new Difficulty();
 
     /**
      * Food and any other entity that never moves. Rebuilt only when something is added or removed.
@@ -199,11 +203,11 @@ public class Environment extends Canvas {
     private int fertilityOverlayVersionDrawn = -1;
 
     /** Keeps the history the stats screen draws. Fed by the simulation thread, read by the JavaFX thread. */
-    private final StatsRecorder statsRecorder = new StatsRecorder();
+    private final StatsRecorder statsRecorder = new StatsRecorder(difficulty);
 
-    /** Moves the difficulty knobs as the game runs, or leaves that to {@link Agent#updateDifficulty} if the settings say so. */
+    /** Moves the difficulty knobs as the game runs, or leaves that to {@link Difficulty#update} if the settings say so. */
     private final LearnedDifficultyController difficultyController =
-            new LearnedDifficultyController(AppSettings.getDifficultyControlMode());
+            new LearnedDifficultyController(AppSettings.getDifficultyControlMode(), difficulty);
 
     /** The number of species in the newest stats sample, or NaN if there isn't one yet. Only asked for when the controller decides. */
     private final DoubleSupplier speciesCountSupplier = () -> {
@@ -236,7 +240,7 @@ public class Environment extends Canvas {
     private long minimumNanosPerFrame;
     private long lastFrameNanos = 0;
 
-    private PopulationTrendTracker numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
+    private PopulationTrendTracker numAgents = new PopulationTrendTracker(Difficulty.TICKS_PER_BLOCK, Difficulty.MAX_BLOCKS_PER_TREND);
 
     /**
      * Synchronization anchor for the simulation thread.
@@ -895,7 +899,7 @@ public class Environment extends Canvas {
         pendingMobileEntities.clear();
         pendingSimulationTasks.clear();
         pendingAgentKills.clear();
-        numAgents = new PopulationTrendTracker(Agent.TICKS_PER_BLOCK, Agent.MAX_BLOCKS_PER_TREND);
+        numAgents = new PopulationTrendTracker(Difficulty.TICKS_PER_BLOCK, Difficulty.MAX_BLOCKS_PER_TREND);
         mobileEntitiesToRemove.clear();
         stationaryEntities.clear();
         pendingStationaryEntities.clear();
@@ -910,7 +914,7 @@ public class Environment extends Canvas {
         currentTick = 0;
         numPredations.set(0);
         numPredationsCounter = 0;
-        Agent.resetDifficulty();
+        difficulty.reset();
     }
 
     /**
@@ -948,11 +952,11 @@ public class Environment extends Canvas {
             GameSnapshot.Header header = new GameSnapshot.Header(
                     GameSnapshot.FORMAT_VERSION, System.currentTimeMillis(),
                     worldWidth, worldHeight, terrainWidth, terrainHeight,
-                    Agent.getExpectedBrainInputCount(), currentTick, Agent.getGlobalEnergyLossFactor(),
+                    Agent.getExpectedBrainInputCount(), currentTick, difficulty.getGlobalEnergyLossFactor(),
                     scale, translateX, translateY,
                     agentStates.size(), foodStates.size());
             return new GameSnapshot(header, TerrainType.getTerrainTypes(), terrainOrdinals, Food.getFoodTypes(), foodStates, agentStates, statsRecorder.captureHistory(),
-                    DifficultyKnob.captureValues(),
+                    DifficultyKnob.captureValues(difficulty),
                     new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()),
                     globallyFrozenTraits);
         }
@@ -1006,8 +1010,8 @@ public class Environment extends Canvas {
             useFoodTypes(snapshot.foodTypes());
             globallyFrozenTraits = snapshot.globallyFrozenTraits();
             currentTick = header.tick();
-            Agent.setGlobalEnergyLossFactor(header.energyLossFactor());
-            DifficultyKnob.restoreValues(snapshot.difficultyKnobValues());
+            difficulty.setGlobalEnergyLossFactor(header.energyLossFactor());
+            DifficultyKnob.restoreValues(difficulty, snapshot.difficultyKnobValues());
             scale = header.cameraScale();
             translateX = header.cameraTranslateX();
             translateY = header.cameraTranslateY();
@@ -1285,7 +1289,7 @@ public class Environment extends Canvas {
 
             // Also inside the lock, so loading or starting a game can't happen between these and the step above
             if (!difficultyController.isControllingDifficulty()) {
-                Agent.updateDifficulty(numAgents, mobileEntities.size(), currentTick);
+                difficulty.update(numAgents, mobileEntities.size(), averageSize, currentTick);
             }
 
             if (debugMode && currentTick % FERTILITY_OVERLAY_UPDATE_INTERVAL_TICKS == 0) {
@@ -2029,6 +2033,13 @@ public class Environment extends Canvas {
         return difficultyController;
     }
 
+    /**
+     * @return How hard this world is right now
+     */
+    public @NotNull Difficulty getDifficulty() {
+        return difficulty;
+    }
+
     public void flushPendingMobileEntities() {
         synchronized (pauseLock) {
             if (!pendingMobileEntities.isEmpty()) {
@@ -2047,7 +2058,10 @@ public class Environment extends Canvas {
         }
     }
 
-    public static double getAverageSize() {
+    /**
+     * @return The agents' average radius as of the last tick
+     */
+    public double getAverageSize() {
         return averageSize;
     }
 

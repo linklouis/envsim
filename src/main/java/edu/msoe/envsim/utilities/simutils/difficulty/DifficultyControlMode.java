@@ -7,7 +7,7 @@ import org.jetbrains.annotations.NotNull;
  */
 public enum DifficultyControlMode {
     /**
-     * The original rule-based annealing in {@code Agent.updateDifficulty}. The learned controller stays out of the way.
+     * The original rule-based annealing in {@code Difficulty.update}. The learned controller stays out of the way.
      */
     HEURISTIC("Heuristic", false, false),
     /**

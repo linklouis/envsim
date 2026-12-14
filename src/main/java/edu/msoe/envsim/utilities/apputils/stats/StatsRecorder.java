@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.stats;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.MobileEntity;
 import edu.msoe.envsim.utilities.simutils.SpeciesGenomeMapper;
+import edu.msoe.envsim.utilities.simutils.difficulty.Difficulty;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -100,6 +101,16 @@ public class StatsRecorder {
     private volatile @NotNull List<StatsSample> publishedSamples = List.of();
     private volatile @Nullable Census publishedCensus = null;
 
+    /** The difficulty of the world being recorded, which each sample notes */
+    private final Difficulty difficulty;
+
+    /**
+     * @param difficulty The difficulty of the world being recorded
+     */
+    public StatsRecorder(@NotNull Difficulty difficulty) {
+        this.difficulty = difficulty;
+    }
+
 
     /*
      * Counting. Safe to call from any thread.
@@ -174,7 +185,7 @@ public class StatsRecorder {
 
         StatsSample sample = new StatsSample(
                 tick, tick - lastSampleTick, scan.population(),
-                Agent.getDifficulty(), Agent.getSizeDifficulty(),
+                difficulty.getLevel(), difficulty.getSizeDifficulty(),
                 (int) birthCounter.sumThenReset(),
                 (int) deathCounter.sumThenReset(),
                 (int) predationCounter.sumThenReset(),

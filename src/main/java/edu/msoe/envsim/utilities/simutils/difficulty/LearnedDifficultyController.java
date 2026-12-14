@@ -1,6 +1,5 @@
 package edu.msoe.envsim.utilities.simutils.difficulty;
 
-import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.MobileEntity;
 import edu.msoe.envsim.entities.StationaryEntity;
 import edu.msoe.envsim.utilities.simutils.difficulty.PpoTrainer.Ending;
@@ -26,7 +25,7 @@ import java.util.random.RandomGenerator;
  * <p>
  * <b>The goal.</b> Get the energy loss up to its final value as fast as the population allows, without letting the
  * population collapse or explode, while keeping the average size near its target. That is the same job the rule-based
- * annealing in {@code Agent.updateDifficulty} does. How well the world is doing at any moment is its
+ * annealing in {@code Difficulty.update} does. How well the world is doing at any moment is its
  * <i>quality</i> (see {@link #calculateQuality}): it rises with how far the energy loss has come, but only while the population is
  * healthy, and falls for a population that is too small, too large, or made of the wrong size of agent. Having more
  * species adds to it. The reward for a decision is how much the quality changed by the next one.
@@ -120,7 +119,9 @@ public final class LearnedDifficultyController {
     private final RandomGenerator random;
     private final @Nullable ActorCriticPolicy policy;
     private final @Nullable PpoTrainer trainer;
-    private final DifficultyObserver observer = new DifficultyObserver();
+    /** The difficulty of the world being controlled, which the knobs turn */
+    private final Difficulty difficulty;
+    private final DifficultyObserver observer;
 
     private Phase phase = Phase.IDLE;
     private int lastDecisionTick = 0;
@@ -136,16 +137,23 @@ public final class LearnedDifficultyController {
     private volatile double latestQuality = 0.0;
     private volatile int completedUpdates = 0;
 
-    public LearnedDifficultyController(@NotNull DifficultyControlMode mode) {
-        this(mode, DEFAULT_POLICY_FILE, RandomGenerator.getDefault());
+    /**
+     * @param difficulty The difficulty of the world being controlled
+     */
+    public LearnedDifficultyController(@NotNull DifficultyControlMode mode, @NotNull Difficulty difficulty) {
+        this(mode, difficulty, DEFAULT_POLICY_FILE, RandomGenerator.getDefault());
     }
 
     /**
+     * @param difficulty The difficulty of the world being controlled
      * @param policyFile Where the policy is loaded from, and saved to if the mode learns
      * @param random     Where the exploring and the shuffling of the learning gets its randomness. A fixed seed makes a run repeatable.
      */
-    public LearnedDifficultyController(@NotNull DifficultyControlMode mode, @NotNull File policyFile, @NotNull RandomGenerator random) {
+    public LearnedDifficultyController(@NotNull DifficultyControlMode mode, @NotNull Difficulty difficulty,
+                                       @NotNull File policyFile, @NotNull RandomGenerator random) {
         this.mode = mode;
+        this.difficulty = difficulty;
+        this.observer = new DifficultyObserver(difficulty);
         this.policyFile = policyFile;
         this.random = random;
 
@@ -198,7 +206,7 @@ public final class LearnedDifficultyController {
         smoothedSpeciesShare = Double.NaN;
         recentQuality = 0.0;
 
-        boolean finished = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue();
+        boolean finished = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue(difficulty);
         phase = (mode.isControlledByPolicy() && !finished) ? Phase.WARMING_UP : Phase.IDLE;
     }
 
@@ -246,7 +254,7 @@ public final class LearnedDifficultyController {
             return;
         }
 
-        boolean holdingFinalDifficulty = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue()
+        boolean holdingFinalDifficulty = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue(difficulty)
                 && summary.population() >= DifficultyGoals.POPULATION_HEALTHY_MINIMUM;
         intervalsHeldAtFinalValue = holdingFinalDifficulty ? intervalsHeldAtFinalValue + 1 : 0;
         if (intervalsHeldAtFinalValue >= FINAL_HOLD_INTERVALS) {
@@ -270,7 +278,7 @@ public final class LearnedDifficultyController {
         double[] appliedActions = limitActions(decision.rawActions(), summary);
 
         for (DifficultyKnob knob : DifficultyKnob.values()) {
-            knob.applyAction(appliedActions[knob.ordinal()], CONTROL_INTERVAL_TICKS, Agent.getDifficulty());
+            knob.applyAction(difficulty, appliedActions[knob.ordinal()], CONTROL_INTERVAL_TICKS, difficulty.getLevel());
         }
         observer.recordActions(appliedActions);
 
@@ -320,7 +328,7 @@ public final class LearnedDifficultyController {
      * </ul>
      */
     private double calculateQuality(@NotNull WorldSummary summary) {
-        double progress = DifficultyKnob.ENERGY_LOSS_FACTOR.getLogarithmicPosition();
+        double progress = DifficultyKnob.ENERGY_LOSS_FACTOR.getLogarithmicPosition(difficulty);
 
         double collapseToHealthy = Math.log(DifficultyGoals.POPULATION_HEALTHY_MINIMUM / DifficultyGoals.POPULATION_COLLAPSE);
         double populationHealth = smoothStep(Math.log(Math.max(summary.population(), 1) / DifficultyGoals.POPULATION_COLLAPSE) / collapseToHealthy);
@@ -345,7 +353,7 @@ public final class LearnedDifficultyController {
         
         // 1 is an average radius a factor of 1.5 away from the target
         double sizeError = Math.log(Math.max(summary.averageRadius(), 1e-3) / DifficultyGoals.TARGET_AVERAGE_RADIUS) / Math.log(1.5);
-        double sizeRelevance = 1.0 - Agent.getDifficulty();
+        double sizeRelevance = 1.0 - difficulty.getLevel();
         double sizeQuality = SIZE_PENALTY_WEIGHT * sizeRelevance * Math.min(sizeError * sizeError, MAXIMUM_SIZE_ERROR_SQUARED);
 
         return populationQuality + speciesQuality - sizeQuality;
@@ -438,7 +446,7 @@ public final class LearnedDifficultyController {
     private void finishEpisode(double reward) {
         recordTransition(reward, Ending.TRUNCATED, FINISHED_VALUE, null);
         for (DifficultyKnob knob : DifficultyKnob.values()) {
-            knob.setValue(knob.getFinalValue());
+            knob.setValue(difficulty, knob.getFinalValue());
         }
         phase = Phase.IDLE;
         System.out.println("[DifficultyController] The energy loss held its final value with a healthy population. Done controlling.");

@@ -5,6 +5,7 @@ import edu.msoe.envsim.utilities.apputils.CauseOfDeath;
 import edu.msoe.envsim.utilities.other.*;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.*;
+import edu.msoe.envsim.utilities.simutils.difficulty.Difficulty;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import edu.msoe.envsim.utilities.simutils.freezing.Lineage;
 import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
@@ -132,19 +133,6 @@ public class Agent extends MobileEntity {
     private static final double ATTACK_COST = 0.22;
 
 
-    // DIFFICULTY PARAMETERS
-    public static final double INITIAL_GELF = 0.00000000001;//0.00001;//
-    /**
-     * The multiplier for how much energy an Agent actually loses each tick.
-     * Allows for overall simulation difficulty control without messing with other parameters
-     */
-    private static double globalEnergyLossFactor = INITIAL_GELF;
-    public final static double FINAL_GLOBAL_ENERGY_LOSS_FACTOR = 0.009;//0.013;
-    private final static int TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME = 100000;
-    private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
-    private final static int MIN_NUM_AGENTS_WHILE_ANNEALING = 800;
-
-
     // AGENT STATE PARAMETERS
     private static final AtomicLong NEXT_ID = new AtomicLong(1);
     public final static double MAX_BODY_ELONGATION = 2.5;
@@ -187,6 +175,8 @@ public class Agent extends MobileEntity {
 
     // MISC VALUES
     private final @NotNull Environment environment;
+    /** The difficulty of the world the agent lives in, which decides how much of its energy costs it really pays */
+    private final @NotNull Difficulty difficulty;
     private final double baseHue;
     private final double baseSaturation;
     private final int generation;
@@ -359,6 +349,7 @@ public class Agent extends MobileEntity {
         cachedTerrain = env.getTerrainType(this);
 
         environment = env;
+        difficulty = env.getDifficulty();
         energy = agentData.energy();
         maxAcceleration = agentData.maxAcceleration();
         turnSpeed = agentData.turnSpeed();
@@ -931,11 +922,12 @@ public class Agent extends MobileEntity {
     }
 
     private double getPassiveEnergyCost() {
-        return calculatePassiveEnergyCost(getRadius(), turnSpeed, visionRadius, defense, perTickFoodPreferenceCost);
+        return calculatePassiveEnergyCost(getRadius(), turnSpeed, visionRadius, defense, perTickFoodPreferenceCost,
+                difficulty.getSizeDifficulty());
     }
 
     private static double calculatePassiveEnergyCost(double radius, double turnSpeed, double visionRadius, double defense,
-                                                     double perTickFoodPreferenceCost) {
+                                                     double perTickFoodPreferenceCost, double sizeDifficultyFactor) {
         return PASSIVE_LIFE_COST
                 + turnSpeed * radius * PASSIVE_TURN_SPEED_COST
                 + visionRadius * PASSIVE_VISION_QUALITY_COST
@@ -997,9 +989,9 @@ public class Agent extends MobileEntity {
      */
     public static double estimateEnergyUsePerTick(@NotNull AgentData agentData, double thrustShare) {
         double passiveCost = calculatePassiveEnergyCost(agentData.size(), agentData.turnSpeed(), agentData.visionRadius(),
-                agentData.defense(), calculateFoodPreferenceCost(agentData.foodPreference()));
+                agentData.defense(), calculateFoodPreferenceCost(agentData.foodPreference()), Difficulty.TARGET_SIZE_DIFFICULTY_FACTOR);
         double movingCost = SPEED_COST * Math.pow(thrustShare * agentData.maxAcceleration(), EFFORT_COST_EXPONENT);
-        return (passiveCost + movingCost) * FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
+        return (passiveCost + movingCost) * Difficulty.FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
     }
 
     @Contract(" -> new")
@@ -1029,7 +1021,7 @@ public class Agent extends MobileEntity {
     }
 
     private double calculateEffectiveEnergyCost(double cost) {
-        return cost * globalEnergyLossFactor;
+        return cost * difficulty.getGlobalEnergyLossFactor();
     }
 
     private void changeEnergy(double change) {
@@ -1085,206 +1077,6 @@ public class Agent extends MobileEntity {
         cachedTerrain = environment.getTerrainType(this);
     }
 
-    //    /**
-//     * TODO: Make constants / hyperparameters
-//     * @param numAgents
-//     * @param step
-//     */
-//    public static void updateDifficulty(double numAgents, double step) {
-//        if (step < 50000 && numAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-//        if (GLOBAL_ENERGY_LOSS_FACTOR < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-//            double sizeFactor = Environment.getAverageSize() / TARGET_MEAN_RADIUS_WHILE_ANNEALING;
-//            System.out.println(sizeFactor + ", " + GLOBAL_ENERGY_LOSS_ANNEALING_RATE);
-//            double populationFactor = (Math.min(numAgents * sizeFactor, 5000) - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
-//            double change = (GLOBAL_ENERGY_LOSS_ANNEALING_RATE) * Math.signum(populationFactor) * Math.pow(Math.abs(populationFactor), 0.6);
-//            GLOBAL_ENERGY_LOSS_FACTOR = Math.max(GLOBAL_ENERGY_LOSS_FACTOR + change, INITIAL_GELF);
-//        }
-//    }
-    private static final double MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING = 23;
-    private static final double TARGET_AVERAGE_SIZE_WHILE_ANNEALING = 15;   // TODO: Make smaller? There's a lot more bugs & rodents than elephants, and this allows for some too big stuff
-    private static final double SIZE_DIFFICULTY_CHANGE_SPEED = 10000 * GELF_ANNEALING_RATE;
-    // TODO: Get rid of these two if we keep them at infinity
-    private static final double MIN_SIZE_DIFF_FACTOR = Double.NEGATIVE_INFINITY;//0.4;
-    private static final double MAX_SIZE_DIFF_FACTOR = Double.POSITIVE_INFINITY;//2;
-    public static final double TARGET_SIZE_DIFFICULTY_FACTOR = 1;
-    private static double sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
-    private static double difficultyVelocity = 0;
-    private static int ticksUntilUpdateAllowed = 100;
-
-    public static final int TICKS_PER_BLOCK = 5000;
-    public static final int MAX_BLOCKS_PER_TREND = 200;   // up to 1M ticks of history
-    private static final int SETTLE_BLOCKS = 20;          // 100k ticks, 1-2 cycles
-    private static final double CONFIDENCE_MULTIPLIER = 2.0;
-    /** Shrinking by ~10% per 100,000 ticks is tolerated; expressed per block, in log space. */
-    private static final double ALLOWED_SLOPE_PER_BLOCK = Math.log(0.9) / (100_000.0 / TICKS_PER_BLOCK);
-    private static final double DIFFICULTY_STEP = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) * 100 / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
-    private static final double DIFFICULTY_GROWTH_PER_STEP = 1.5; // 2% full-speed multiplicative step per block; tune as needed
-    private static final double DIFFICULTY_BACKOFF_STEP = DIFFICULTY_STEP / 2;
-    private static final double EXTINCTION_FLOOR = 200;
-
-    private static final double POPULATION_LOW = 800;        // increases are slowest here
-    private static final double POPULATION_TARGET = 3000;    // increases are at full speed from here up
-    private static final double POPULATION_OVERFLOW = 5000;  // above this, always increase
-    private static final double SLOWEST_INCREASE_FRACTION = 0.25;
-    private static final int OVERFLOW_COOLDOWN_TICKS = TICKS_PER_BLOCK;
-    private static long lastOverflowIncreaseTick = -OVERFLOW_COOLDOWN_TICKS;
-
-    private static double increaseSpeedFraction(double population) {
-        double position = (Math.log(Math.max(population, 1.0)) - Math.log(POPULATION_LOW))
-                / (Math.log(POPULATION_TARGET) - Math.log(POPULATION_LOW));
-        return SLOWEST_INCREASE_FRACTION + (1.0 - SLOWEST_INCREASE_FRACTION) * Math.clamp(position, 0.0, 1.0);
-    }
-
-    private static void raiseDifficulty(double speedFraction, @NotNull PopulationTrendTracker tracker) {
-        double growthPerStep = 1.0 + (DIFFICULTY_GROWTH_PER_STEP - 1.0) * speedFraction;
-        globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor * growthPerStep,
-                INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
-        tracker.markDifficultyChanged();
-    }
-
-    private static final double STABLE_SLOPE_TOLERANCE = 0.002; // adjust if flat populations need a gentler nudge
-    private static final double FLAT_POPULATION_SPEED_SCALE = 0.5;
-
-    public static void updateDifficulty(PopulationTrendTracker tracker, int population, long tick) {
-        // TODO: Also take into account the size of the largest agents?
-        // TODO: Base difficulty also on trying not to kill off a species?
-        if (tick < 30000 && population > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-
-        boolean finishedMainAnnealing = globalEnergyLossFactor >= FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
-
-        double sizeDifficultyChange = getSizeDifficultyChange(finishedMainAnnealing);
-        sizeDifficultyFactor = Math.clamp(sizeDifficultyFactor + sizeDifficultyChange,
-                MIN_SIZE_DIFF_FACTOR,
-                MAX_SIZE_DIFF_FACTOR);
-
-        boolean blockCompleted = tracker.addTick(population);
-
-        // Overflow override: always push difficulty up when population spikes past the cap
-        if (population > POPULATION_OVERFLOW && globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-            if (tick - lastOverflowIncreaseTick >= OVERFLOW_COOLDOWN_TICKS) {
-                double overshootFraction = 1.0 + Math.log(population / POPULATION_OVERFLOW);
-                raiseDifficulty(overshootFraction, tracker);
-                lastOverflowIncreaseTick = tick;
-            }
-            return;
-        }
-
-        if (!blockCompleted) return;   // decide once per block
-        if (globalEnergyLossFactor >= FINAL_GLOBAL_ENERGY_LOSS_FACTOR) return;
-
-        if (tracker.getLatestBlockMean() < EXTINCTION_FLOOR) {
-            changeGlobalEnergyLossFactor(-DIFFICULTY_BACKOFF_STEP, tracker);
-            return;
-        }
-
-        BoundedDoubleQueue.Trend trend = tracker.getTrendSinceChange(SETTLE_BLOCKS);
-        if (trend == null) return;
-
-        double slope = trend.slopePerSample();
-        double margin = CONFIDENCE_MULTIPLIER * trend.slopeStandardError();
-        boolean confidentlyDeclining = slope + margin < ALLOWED_SLOPE_PER_BLOCK;
-
-        if (confidentlyDeclining) {
-            changeGlobalEnergyLossFactor(-DIFFICULTY_BACKOFF_STEP, tracker);
-            return;
-        }
-
-        // Population is stable or growing: raise difficulty, slightly gentler if flat/uncertain
-        double baseSpeed = increaseSpeedFraction(tracker.getLatestBlockMean());
-        boolean clearlyGrowingOrAboveFloor = slope - margin > ALLOWED_SLOPE_PER_BLOCK + STABLE_SLOPE_TOLERANCE;
-        double effectiveSpeed = clearlyGrowingOrAboveFloor ? baseSpeed : baseSpeed * FLAT_POPULATION_SPEED_SCALE;
-        raiseDifficulty(effectiveSpeed, tracker);
-    }
-
-    private static void changeGlobalEnergyLossFactor(double change, @NotNull PopulationTrendTracker tracker) {
-        globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor + change,
-                INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
-        tracker.markDifficultyChanged();
-    }
-
-    private static double getSizeDifficultyChange(boolean finishedMainAnnealing) {
-        double sizeFactor = 0;
-        if (!finishedMainAnnealing) {
-            sizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
-        }
-        // Always trying to move it towards the intended value. The more progress the main difficulty makes, the less we want to rely on this.
-        double correctionFactor = (TARGET_SIZE_DIFFICULTY_FACTOR - sizeDifficultyFactor) * getDifficulty();   // TODO: Should probably scale with the max/min size diff factors and/or their distance from 1.
-        return (sizeFactor + correctionFactor) * SIZE_DIFFICULTY_CHANGE_SPEED;
-    }
-
-    public static double getDifficulty() {
-        return (globalEnergyLossFactor - INITIAL_GELF) / (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF);
-    }
-
-//    public static void updateDifficulty(double numAgents, double step) {
-//        if (step < 50000 && numAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-//
-//        if (GLOBAL_ENERGY_LOSS_FACTOR < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-//            double sizeFactor = Environment.getAverageSize() / TARGET_MEAN_RADIUS_WHILE_ANNEALING;
-//            double populationFactor = (Math.min(numAgents, 50000) - MIN_NUM_AGENTS_WHILE_ANNEALING) / TARGET_NUM_AGENTS_WHILE_ANNEALING;
-//
-//            // 1. Your target instantaneous change based on current population
-//            double targetChange = GLOBAL_ENERGY_LOSS_ANNEALING_RATE
-//                    * Math.signum(populationFactor)
-//                    * Math.pow(Math.abs(populationFactor), 0.6)
-//                    * sizeFactor;
-//
-//            // 2. MOMENTUM / SMOOTHING COMPONENT (Exponential Moving Average / Low-Pass Filter)
-//            // Adjust 'smoothingAlpha' to tune how sluggish or responsive it is:
-//            // - 0.005 to 0.02 = Very heavy momentum, ultra-smooth, filters out all population jitter.
-//            // - 0.05 to 0.1 = Faster response, but still dampens sudden spikes.
-//            double smoothingAlpha = 0.02;
-//            difficultyVelocity = (1.0 - smoothingAlpha) * difficultyVelocity + smoothingAlpha * targetChange;
-//
-//            // 3. Apply the smoothed velocity (allowing it to move both forward and backward smoothly)
-//            GLOBAL_ENERGY_LOSS_FACTOR = Math.clamp(
-//                    GLOBAL_ENERGY_LOSS_FACTOR + difficultyVelocity,
-//                    INITIAL_GELF,
-//                    FINAL_GLOBAL_ENERGY_LOSS_FACTOR
-//            );
-//        }
-//    }
-//    public static void updateDifficulty(double numAgents, double step) {
-//        // TODO: Also take into account the size of the largest agents?
-//        // TODO: INSTEAD OF HAVING A TARGET POPULATION, JUST WAIT UNTIL THE POPULATION STABELIZES, THEN INCREASE DIFFICULTY, WAIT UNTIL IT STABELIZES, ETC.
-//        // TODO: Base difficulty also on trying not to kill off a species
-//        if (step < 50000 && numAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-//
-//        double sizeSizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
-//        // Always trying to move it towards the intended value
-//        double sizeDifficultyDisplacement = 1 - sizeDifficultyFactor;   // TODO: Should probably scale with the max/min size diff factors and/or their distance from 1.
-//        double sizeDifficultyChange = (sizeSizeFactor + sizeDifficultyDisplacement * 0.1) * SIZE_DIFFICULTY_CHANGE_SPEED;
-//        sizeDifficultyFactor = Math.clamp(sizeDifficultyFactor + sizeDifficultyChange,
-//                MIN_SIZE_DIFF_FACTOR,
-//                MAX_SIZE_DIFF_FACTOR);
-//
-//        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-//            double sizeFactor = Environment.getAverageSize() / TARGET_MEAN_RADIUS_WHILE_ANNEALING;
-//
-//            double populationFactor = (Math.min(numAgents/* * sizeFactor*/, 5000) - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
-//
-//            // 1. Your target instantaneous change based on current population
-//            double targetChange = GELF_ANNEALING_RATE
-//                    * Math.signum(populationFactor)
-//                    * Math.pow(Math.abs(populationFactor), 0.6);
-//
-//            // TODO: Remove momentum completely? Totally did the opposite of what it was supposed to do
-//            // 2. MOMENTUM / SMOOTHING COMPONENT (Exponential Moving Average / Low-Pass Filter)
-//            // Adjust 'smoothingAlpha' to tune how sluggish or responsive it is:
-//            // - 0.005 to 0.02 = Very heavy momentum, ultra-smooth, filters out all population jitter.
-//            // - 0.05 to 0.1 = Faster response, but still dampens sudden spikes.
-//            double smoothingAlpha = 0.1;
-//            difficultyVelocity = targetChange;//(1.0 - smoothingAlpha) * difficultyVelocity + smoothingAlpha * targetChange;
-//
-//            // 3. Apply the smoothed velocity (allowing it to move both forward and backward smoothly)
-//            globalEnergyLossFactor = Math.clamp(
-//                    globalEnergyLossFactor + difficultyVelocity,
-//                    INITIAL_GELF,
-//                    FINAL_GLOBAL_ENERGY_LOSS_FACTOR
-//            );
-//        }
-//    }
-
     public double getJitterRequested() {
         return jitterRequested;
     }
@@ -1335,32 +1127,6 @@ public class Agent extends MobileEntity {
      */
     public double getRequestedTurnFraction() {
         return (turnSpeed > 0) ? Math.clamp(decision.turn() / turnSpeed, -1.0, 1.0) : 0;
-    }
-
-    public static double getSizeDifficulty() {
-        return sizeDifficultyFactor;
-    }
-
-    public static void setSizeDifficulty(double sizeDifficultyFactor) {
-        Agent.sizeDifficultyFactor = sizeDifficultyFactor;
-    }
-
-    /**
-     * Puts the difficulty back to where a brand new game starts.
-     * The difficulty is static, so without this a second game would begin at the difficulty the last one ended on.
-     */
-    public static void resetDifficulty() {
-        globalEnergyLossFactor = INITIAL_GELF;
-        sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
-        lastOverflowIncreaseTick = -OVERFLOW_COOLDOWN_TICKS;
-    }
-
-    public static double getGlobalEnergyLossFactor() {
-        return globalEnergyLossFactor;
-    }
-
-    public static void setGlobalEnergyLossFactor(double globalEnergyLossFactor) {
-        Agent.globalEnergyLossFactor = globalEnergyLossFactor;
     }
 
     /**

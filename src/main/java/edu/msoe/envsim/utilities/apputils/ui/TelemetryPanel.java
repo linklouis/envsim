@@ -1,7 +1,6 @@
 package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.Environment;
-import edu.msoe.envsim.entities.Agent;
 import javafx.geometry.Pos;
 import javafx.scene.control.Label;
 import javafx.scene.layout.HBox;
@@ -36,8 +35,8 @@ public class TelemetryPanel extends HBox {
                 createGroup("POPULATION & STATS",
                         createMetric("Agents", environment::getNumAgents, "%,d"),
                         createMetric("Predations", environment::getNumPredations, "%,d"),
-                        createMetric("Difficulty", Agent::getDifficulty, "%,.3f"),
-                        createMetric("Size Diff", Agent::getSizeDifficulty, "%,.3f"),
+                        createMetric("Difficulty", environment.getDifficulty()::getLevel, "%,.3f"),
+                        createMetric("Size Diff", environment.getDifficulty()::getSizeDifficulty, "%,.3f"),
                         createMetric("AI Quality", environment.getDifficultyController()::getRecentQuality, "%,.3f")
                 ),
                 createSeparator(),

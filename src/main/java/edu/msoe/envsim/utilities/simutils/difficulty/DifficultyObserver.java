@@ -1,6 +1,5 @@
 package edu.msoe.envsim.utilities.simutils.difficulty;
 
-import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.utilities.other.BoundedDoubleQueue;
 import org.jetbrains.annotations.NotNull;
 
@@ -99,6 +98,15 @@ public final class DifficultyObserver {
     private final BoundedDoubleQueue logSpeciesShareHistory = new BoundedDoubleQueue(MEDIUM_TREND_INTERVALS);
     private final double[] lastActions = new double[DifficultyKnob.values().length];
     private final double[] recentActions = new double[DifficultyKnob.values().length];
+    /** The difficulty of the world being watched */
+    private final Difficulty difficulty;
+
+    /**
+     * @param difficulty The difficulty of the world being watched
+     */
+    public DifficultyObserver(@NotNull Difficulty difficulty) {
+        this.difficulty = difficulty;
+    }
 
     /**
      * @return Where {@code feature} sits in an observation
@@ -159,12 +167,12 @@ public final class DifficultyObserver {
         put(observation, Feature.ENERGY_LEVEL, (summary.averageEnergyFraction() - TYPICAL_ENERGY_FRACTION) * 4.0);
         put(observation, Feature.STARVING_SHARE, (summary.starvingShare() - TYPICAL_STARVING_SHARE) * 4.0);
         put(observation, Feature.FOOD_LEVEL, (summary.foodFillFraction() - TYPICAL_FOOD_FILL_FRACTION) * 2.0);
-        put(observation, Feature.DIFFICULTY_LEVEL, Agent.getDifficulty() * 2.0 - 1.0);
+        put(observation, Feature.DIFFICULTY_LEVEL, difficulty.getLevel() * 2.0 - 1.0);
         put(observation, Feature.PHASE, Math.min((double) tick / TICKS_UNTIL_SETTLED, 1.0) * 2.0 - 1.0);
 
         for (DifficultyKnob knob : DifficultyKnob.values()) {
             int knobIndex = knob.ordinal();
-            observation[indexOf(knob, KnobFeature.POSITION)] = knob.getLogarithmicPosition() * 2.0 - 1.0;
+            observation[indexOf(knob, KnobFeature.POSITION)] = knob.getLogarithmicPosition(difficulty) * 2.0 - 1.0;
             observation[indexOf(knob, KnobFeature.LAST_ACTION)] = lastActions[knobIndex];
             observation[indexOf(knob, KnobFeature.RECENT_ACTION)] = recentActions[knobIndex];
         }
