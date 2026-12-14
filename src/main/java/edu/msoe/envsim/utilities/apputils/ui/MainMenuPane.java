@@ -58,8 +58,8 @@ import java.util.regex.Pattern;
  * The main menu. It is an overlay that gets added on top of the game pane (like {@link EnvironmentManagerDialog}),
  * so the single {@link Environment} and its simulation thread keep living underneath it.
  * <p>
- * Pages: home (Resume / New Game / Save Game / Load Game / Terrain Editor / Settings / Quit), New Game
- * (pick the starting terrain, or delete one), Settings,
+ * Pages: home (Resume / New Game / Save Game / Load Game / Terrain Editor / Food Types / Settings / Quit), New Game
+ * (pick the starting terrain, or delete one), Food Types (see {@link FoodTypesContent}), Settings,
  * Save Game (name a save or overwrite one), and Load Game (pick a save).
  * </p>
  */
@@ -160,6 +160,8 @@ public class MainMenuPane extends StackPane {
     private final VBox loadPage;
     private final VBox settingsPage;
     private final SettingsContent settingsContent = new SettingsContent();
+    private final VBox foodTypesPage;
+    private final FoodTypesContent foodTypesContent = new FoodTypesContent();
 
     private final Button resumeButton;
     private final Button saveGameButton;
@@ -219,12 +221,13 @@ public class MainMenuPane extends StackPane {
         saveGameButton = createMenuButton("Save Game", this::showSavePage);
         Button loadGameButton = createMenuButton("Load Game", this::showLoadPage);
         Button terrainEditorButton = createMenuButton("Terrain Editor", () -> actions.openTerrainEditor(null));
+        Button foodTypesButton = createMenuButton("Food Types", this::showFoodTypesPage);
         Button settingsButton = createMenuButton("Settings", this::showSettingsPage);
         Button quitButton = createMenuButton("Quit", actions::quit);
         quitButton.getStyleClass().remove("sim-button");
         quitButton.getStyleClass().add("danger-button");
 
-        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, settingsButton, quitButton);
+        homePage = new VBox(14, titleLabel, subtitleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, terrainEditorButton, foodTypesButton, settingsButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
         homePage.setPadding(new Insets(40, 60, 40, 60));
         homePage.getStyleClass().add("panel");
@@ -293,9 +296,14 @@ public class MainMenuPane extends StackPane {
         // The settings scroll on their own, beside their list of categories
         settingsPage = createDialogPage(settingsTitleLabel, settingsContent, createButtonRow(settingsBackButton));
 
+        // ---- Food Types page ----
+        Button foodTypesBackButton = createSmallButton("Back", this::showHomePage);
+        // The food types have their own title, beside their list of foods
+        foodTypesPage = createDialogPage(foodTypesContent, createButtonRow(foodTypesBackButton));
+
         setupBackground();
 
-        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage));
+        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage, foodTypesPage));
         getChildren().addAll(pages);
         showHomePage();
     }
@@ -496,6 +504,11 @@ public class MainMenuPane extends StackPane {
     private void showSettingsPage() {
         showPage(settingsPage);
         settingsContent.refresh();
+    }
+
+    private void showFoodTypesPage() {
+        showPage(foodTypesPage);
+        foodTypesContent.refresh();
     }
 
     private void showLoadPage() {
