@@ -19,11 +19,16 @@ import org.jetbrains.annotations.Nullable;
  * The chart stretches to fill the width its container gives it, then picks its own height so the chart and every
  * label fit. Labels are measured, so longer food names make the chart shrink instead of getting cut off.
  * </p>
+ * <p>
+ * The line out to a food the agent likes so little that eating it poisons the agent is drawn in red.
+ * </p>
  */
 public class FoodRadarChart extends Canvas {
     private static final double MIN_NORMALIZED_VALUE = 0.1;
     private static final Color OUTLINE_COLOR = Color.web("#88c0d0");
     private static final Color GRID_COLOR = Color.web("#444444");
+    private static final Color POISONOUS_AXIS_COLOR = Color.web("#bf616a");
+    private static final double POISONOUS_AXIS_WIDTH = 2.0;
 
     /** The width asked for when nothing else decides it. The chart grows past this if its container is wider. */
     private static final double PREFERRED_WIDTH = 240;
@@ -97,7 +102,7 @@ public class FoodRadarChart extends Canvas {
         double centerX = width / 2.0;
         double centerY = height / 2.0;
 
-        drawGrid(gc, centerX, centerY, chartRadius);
+        drawGrid(gc, centerX, centerY, chartRadius, preferences);
 
         double[] vertexX = new double[AXIS_COUNT];
         double[] vertexY = new double[AXIS_COUNT];
@@ -129,7 +134,11 @@ public class FoodRadarChart extends Canvas {
         }
     }
 
-    private void drawGrid(@NotNull GraphicsContext gc, double centerX, double centerY, double chartRadius) {
+    /**
+     * Draws the rings and the axes. The axis of a food that poisons the agent is red.
+     */
+    private void drawGrid(@NotNull GraphicsContext gc, double centerX, double centerY, double chartRadius,
+                          double @NotNull [] preferences) {
         gc.setStroke(GRID_COLOR);
         gc.setLineWidth(1.0);
         for (double scale : new double[]{0.25, 0.5, 0.75, 1.0}) {
@@ -145,6 +154,9 @@ public class FoodRadarChart extends Canvas {
         }
 
         for (int axis = 0; axis < AXIS_COUNT; axis++) {
+            boolean foodIsPoisonous = Food.FoodPreference.isPoisonous(preferences[axis]);
+            gc.setStroke(foodIsPoisonous ? POISONOUS_AXIS_COLOR : GRID_COLOR);
+            gc.setLineWidth(foodIsPoisonous ? POISONOUS_AXIS_WIDTH : 1.0);
             gc.strokeLine(centerX, centerY,
                     centerX + chartRadius * Math.cos(AXIS_ANGLES[axis]),
                     centerY + chartRadius * Math.sin(AXIS_ANGLES[axis]));

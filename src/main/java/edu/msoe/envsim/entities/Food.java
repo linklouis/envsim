@@ -228,6 +228,14 @@ public class Food extends StationaryEntity {
             return new FoodPreference(mutatedPreferences);
         }
 
+        /**
+         * @param preference How much an agent likes a food, from 0 to 1
+         * @return Whether eating that food poisons the agent instead of feeding it
+         */
+        public static boolean isPoisonous(double preference) {
+            return calculateCompatibility(preference) < 0;
+        }
+
         private static double calculateCompatibilityNoNegative(double preference) {
             return Math.pow(preference - MIN_FOOD_PREFERENCE_WITHOUT_POISON, 3);
         }
