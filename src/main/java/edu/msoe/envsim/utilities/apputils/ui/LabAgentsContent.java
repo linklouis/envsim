@@ -303,6 +303,24 @@ final class LabAgentsContent extends HBox {
     }
 
     /**
+     * The agent being designed, as it is right now, for trying out in the test world
+     *
+     * @param name      What it is called in the designer
+     * @param foodTypes The foods its preferences are in the order of
+     */
+    record DesignedAgent(@NotNull String name, @NotNull AgentData agentData, @NotNull List<Food.FoodType> foodTypes) {
+    }
+
+    /**
+     * @return The agent being designed, or {@code null} if there isn't one yet
+     */
+    @Nullable DesignedAgent getDesignedAgent() {
+        if (startingData == null) return null;
+        String name = nameField.getText().isBlank() ? NEW_AGENT_NAME : nameField.getText().strip();
+        return new DesignedAgent(name, buildCurrentData(), foodTypes);
+    }
+
+    /**
      * @return Whether it's all right to leave the agent being designed, which asks first if it has unsaved changes
      */
     boolean askToLeaveUnsavedChanges() {

@@ -16,6 +16,7 @@ import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import edu.msoe.envsim.utilities.simutils.difficulty.Difficulty;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
 import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
@@ -217,8 +218,9 @@ public class Environment extends Canvas {
     private final StatsRecorder statsRecorder = new StatsRecorder(difficulty);
 
     /** Moves the difficulty knobs as the game runs, or leaves that to {@link Difficulty#update} if the settings say so. */
-    private final LearnedDifficultyController difficultyController =
-            new LearnedDifficultyController(AppSettings.getDifficultyControlMode(), difficulty);
+    private final LearnedDifficultyController difficultyController;
+    /** Whether the difficulty stays where it was put, instead of annealing as the game goes on. See {@link #setDifficultyHeld}. */
+    private volatile boolean difficultyHeld = false;
 
     /** The number of species in the newest stats sample, or NaN if there isn't one yet. Only asked for when the controller decides. */
     private final DoubleSupplier speciesCountSupplier = () -> {
@@ -332,7 +334,19 @@ public class Environment extends Canvas {
 
     public Environment(int viewWidth, int viewHeight, int worldWidth, int worldHeight, double zoom, boolean debugMode,
                        Runnable onSimModeStart, Runnable onEditModeStart, Runnable onVisualUpdate, Consumer<Agent> onAgentSelected) {
+        this(viewWidth, viewHeight, worldWidth, worldHeight, zoom, debugMode, onSimModeStart, onEditModeStart, onVisualUpdate,
+                onAgentSelected, AppSettings.getDifficultyControlMode());
+    }
+
+    /**
+     * @param difficultyControlMode Who adjusts the difficulty. A world that isn't the main game (like the Lab's test world)
+     *                              should use {@link DifficultyControlMode#HEURISTIC}, so it never touches the learned policy's file.
+     */
+    public Environment(int viewWidth, int viewHeight, int worldWidth, int worldHeight, double zoom, boolean debugMode,
+                       Runnable onSimModeStart, Runnable onEditModeStart, Runnable onVisualUpdate, Consumer<Agent> onAgentSelected,
+                       @NotNull DifficultyControlMode difficultyControlMode) {
         super(viewWidth, viewHeight);
+        difficultyController = new LearnedDifficultyController(difficultyControlMode, difficulty);
         gc = getGraphicsContext2D();
         scale = zoom;
         this.onVisualUpdate = onVisualUpdate;
@@ -779,7 +793,16 @@ public class Environment extends Canvas {
     public void startNewWorld(@NotNull File terrainFile, @NotNull List<Food.FoodType> foodTypes, @NotNull List<TerrainType> terrainTypes,
                               @NotNull Runnable populateWorld) throws IOException {
         // Read in full before anything changes, so a bad file leaves the current game untouched
-        TerrainGrid terrain = loadTerrainForTypes(terrainFile, terrainTypes);
+        startNewWorld(TerrainGrid.load(terrainFile), foodTypes, terrainTypes, populateWorld);
+    }
+
+    /**
+     * Does the same as {@link #startNewWorld(File, List, List, Runnable)}, on a terrain that is already in memory, such as
+     * one made from a {@link TerrainPreset}.
+     */
+    public void startNewWorld(@NotNull TerrainGrid terrainToStartOn, @NotNull List<Food.FoodType> foodTypes,
+                              @NotNull List<TerrainType> terrainTypes, @NotNull Runnable populateWorld) {
+        TerrainGrid terrain = terrainToStartOn.withTerrainTypes(terrainToStartOn.terrainTypesToUseWith(terrainTypes));
         pauseStateless();
         synchronized (pauseLock) {
             useTerrainTypes(terrain.getTerrainTypes());
@@ -1296,12 +1319,14 @@ public class Environment extends Canvas {
             fertilityMap.update(currentTick);
             growNewFood();
 
-            // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
-            difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
+            if (!difficultyHeld) {
+                // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
+                difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
 
-            // Also inside the lock, so loading or starting a game can't happen between these and the step above
-            if (!difficultyController.isControllingDifficulty()) {
-                difficulty.update(numAgents, mobileEntities.size(), averageSize, currentTick);
+                // Also inside the lock, so loading or starting a game can't happen between these and the step above
+                if (!difficultyController.isControllingDifficulty()) {
+                    difficulty.update(numAgents, mobileEntities.size(), averageSize, currentTick);
+                }
             }
 
             if (debugMode && currentTick % FERTILITY_OVERLAY_UPDATE_INTERVAL_TICKS == 0) {
@@ -1648,6 +1673,16 @@ public class Environment extends Canvas {
             largestFoodSize = Math.max(largestFoodSize, foodType.getLargestMaxSize());
         }
         return largestFoodSize;
+    }
+
+    /**
+     * Zooms and moves the camera so the whole world fits in the view, in the middle of it.
+     */
+    public void fitWorldInView() {
+        scale = Math.min(getWidth() / worldWidth, getHeight() / worldHeight);
+        translateX = (getWidth() - worldWidth * scale) / 2;
+        translateY = (getHeight() - worldHeight * scale) / 2;
+        followingSelected = false;
     }
 
     public void resetCamera(double windowWidth) {
@@ -2050,6 +2085,14 @@ public class Environment extends Canvas {
      */
     public @NotNull Difficulty getDifficulty() {
         return difficulty;
+    }
+
+    /**
+     * @param difficultyHeld Whether the difficulty stays where it is put, instead of annealing as the game goes on.
+     *                       Neither the learned controller nor the rule-based annealing moves it while it is held.
+     */
+    public void setDifficultyHeld(boolean difficultyHeld) {
+        this.difficultyHeld = difficultyHeld;
     }
 
     /**

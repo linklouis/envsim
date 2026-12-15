@@ -24,7 +24,8 @@ import java.util.List;
  * opens from the main menu, from the in-game menu, and from the agent library. The game is paused while it is open.
  * <p>
  * Pages: Agents (see {@link LabAgentsContent}), Food Types (see {@link FoodTypesContent}), Terrain Types (see
- * {@link TerrainTypesContent}), and Terrains (see {@link LabTerrainsContent}), which opens the terrain editor on top.
+ * {@link TerrainTypesContent}), Terrains (see {@link LabTerrainsContent}), which opens the terrain editor on top, and
+ * Test World (see {@link LabTestWorldContent}), a small world of its own for trying them all out.
  * </p>
  */
 public class LabPane extends StackPane {
@@ -53,6 +54,7 @@ public class LabPane extends StackPane {
     private final FoodTypesContent foodTypesContent = new FoodTypesContent();
     private final TerrainTypesContent terrainTypesContent = new TerrainTypesContent();
     private final LabTerrainsContent terrainsContent;
+    private final LabTestWorldContent testWorldContent;
 
     private final List<LabPage> pages = new ArrayList<>();
     private final List<Button> tabButtons = new ArrayList<>();
@@ -76,6 +78,7 @@ public class LabPane extends StackPane {
 
         agentsContent = new LabAgentsContent(environment, agentInteractions, actions::onAgentLibraryChanged);
         terrainsContent = new LabTerrainsContent(actions::openTerrainEditor);
+        testWorldContent = new LabTestWorldContent(agentsContent::getDesignedAgent);
 
         // ---- Header ----
         Label titleLabel = new Label("The Lab");
@@ -96,6 +99,7 @@ public class LabPane extends StackPane {
         addPage("Food Types", foodTypesContent, foodTypesContent::refresh);
         addPage("Terrain Types", terrainTypesContent, terrainTypesContent::refresh);
         addPage("Terrains", terrainsContent, () -> terrainsContent.refresh(null));
+        addPage("Test World", testWorldContent, testWorldContent::onShown);
         HBox tabBar = new HBox(4);
         tabBar.getStyleClass().add("lab-tab-bar");
         tabBar.getChildren().addAll(tabButtons);
@@ -127,6 +131,8 @@ public class LabPane extends StackPane {
 
     private void showPage(@NotNull LabPage labPage) {
         if (labPage == shownPage) return;
+        // The test world stops when its page is left, so it doesn't run in the background
+        if (shownPage != null && shownPage.content() == testWorldContent) testWorldContent.onHidden();
         shownPage = labPage;
         pageHolder.getChildren().setAll(labPage.content());
         for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
@@ -187,6 +193,7 @@ public class LabPane extends StackPane {
      */
     public void close() {
         if (!isShowing() || !agentsContent.askToLeaveUnsavedChanges()) return;
+        testWorldContent.onHidden();
         gamePane.getChildren().remove(this);
         if (simulationWasRunning) environment.startSimulation();
         simulationWasRunning = false;
