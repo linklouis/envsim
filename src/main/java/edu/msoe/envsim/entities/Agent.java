@@ -270,7 +270,6 @@ public class Agent extends MobileEntity {
 
     // COLLISION HANDLING
     private final List<Entity> collisions = new ArrayList<>();
-    // TODO: Do we need this? What is it doing?
     private static final BiPredicate<Entity, Entity> STILL_PRESENT = (_, other) -> other.getRadius() > 0;
 
     // CACHES
@@ -945,7 +944,7 @@ public class Agent extends MobileEntity {
      * @return How much of its thrust an agent with {@code swimSkill} keeps on {@code terrainType}. A perfect match keeps all of it.
      */
     public static double calculateTerrainThrustModifier(@NotNull TerrainType terrainType, double swimSkill) {
-        return Math.pow(1.0 - Math.abs(terrainType.getSwimSkillRequired() - swimSkill), 3);   // TODO: Make the exponent a hyperparameter
+        return Math.pow(1.0 - Math.abs(terrainType.getSwimSkillRequired() - swimSkill), 4);   // TODO: Make the exponent a hyperparameter
     }
 
     /**
