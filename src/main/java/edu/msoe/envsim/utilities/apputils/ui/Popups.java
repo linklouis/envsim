@@ -113,6 +113,8 @@ public final class Popups {
         choiceList.getStyleClass().add("popup-list");
         choiceList.setPrefHeight(Math.min(choices.size(), MOST_LIST_ROWS_SHOWN) * LIST_ROW_HEIGHT + 4);
         choiceList.setFixedCellSize(LIST_ROW_HEIGHT);
+        // Otherwise the dialog can squeeze it, cutting the last row off
+        choiceList.setMinHeight(Region.USE_PREF_SIZE);
         if (initiallyChosen != null && choices.contains(initiallyChosen)) {
             choiceList.getSelectionModel().select(initiallyChosen);
             choiceList.scrollTo(initiallyChosen);

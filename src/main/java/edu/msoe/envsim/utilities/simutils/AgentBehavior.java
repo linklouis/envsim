@@ -9,14 +9,14 @@ import org.jetbrains.annotations.NotNull;
  */
 public enum AgentBehavior {
     /** Does what its brain decides, like every agent in a game */
-    OWN_BRAIN("Normal", "Does what its brain decides."),
+    OWN_BRAIN("Normal", "does what its brain decides"),
     /**
      * Stays where it is put and does nothing, and never runs out of energy. Something to hunt that can't run away or
      * starve, and doesn't eat the food.
      */
-    TARGET_DUMMY("Target dummy", "Stays still, never eats or starves. Something to hunt."),
+    TARGET_DUMMY("Target dummy", "stays still, and never eats or starves"),
     /** Moves the way its brain decides, but always wants to hunt. Something to get away from. */
-    ALWAYS_HUNTS("Always hunts", "Moves on its brain, but always tries to eat other agents.");
+    ALWAYS_HUNTS("Always hunts", "always tries to eat other agents");
 
     private final String displayName;
     private final String description;
@@ -30,6 +30,9 @@ public enum AgentBehavior {
         return displayName;
     }
 
+    /**
+     * @return What it does, starting in lowercase, to follow its name
+     */
     public @NotNull String getDescription() {
         return description;
     }

@@ -48,6 +48,12 @@
     -fx-border-radius: 4;
 }
 
+/* A disabled button can't be pressed, so it shouldn't stand out as the one to press */
+.selected-button:disabled {
+    -fx-background-color: #3a3a3a;
+    -fx-border-color: #555;
+}
+
 .danger-button {
     -fx-background-color: #5a2e2e;
     -fx-text-fill: white;

@@ -52,7 +52,8 @@ import java.util.concurrent.CompletableFuture;
  * The designer has the agent's stats and food preferences (see {@link AgentDesignForm}), with a box on each to freeze it
  * so the agent's descendants keep it exactly, a choice of brain, and what its numbers work out to: how fast it goes on
  * each terrain, how much energy it uses, and when it clones. Agents are saved to the library by the name at the top,
- * and while a game is going they can be spawned into it, one or many at a time.
+ * and while a game is going they can be spawned into it, one or many at a time. The agent being designed stays
+ * between visits to the Lab, until another is opened or started.
  * </p>
  * <p>
  * Agents' food preferences are for the game's foods. With no game going, they are for the food library's foods, which
@@ -285,13 +286,28 @@ final class LabAgentsContent extends HBox {
         spawnRow.setManaged(gameInProgress);
         catchUpWithFoodsAndTerrains();
         refreshLibrary();
-        startNewAgent();
+        // The agent being designed stays between visits, so the first visit starts one
+        if (startingData == null) startNewAgent();
+    }
+
+    /**
+     * Starts a new agent, after asking about the one being designed if it has unsaved changes.
+     */
+    void startNewAgentAfterAsking() {
+        if (askToLeaveUnsavedChanges()) startNewAgent();
+    }
+
+    /**
+     * Opens the agent saved in {@code file}, after asking about the one being designed if it has unsaved changes.
+     */
+    void openAgentFileAfterAsking(@NotNull File file) {
+        if (askToLeaveUnsavedChanges()) openAgentFile(file);
     }
 
     /**
      * Opens the agent saved in {@code file}, or a new agent if it can't be read.
      */
-    void openAgentFile(@NotNull File file) {
+    private void openAgentFile(@NotNull File file) {
         try {
             AgentData agentData = AgentData.loadFromFile(file, foodTypes);
             showAgent(agentData, file, nameOf(file));

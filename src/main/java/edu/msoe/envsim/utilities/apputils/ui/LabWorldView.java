@@ -57,6 +57,8 @@ final class LabWorldView extends VBox {
     private final Button pauseButton;
     private int speedChoice;
     private final Label statusLabel = new Label();
+    /** Says what the world is showing, before the readouts, or {@code null} for nothing */
+    private @Nullable String worldDescription = null;
 
     /**
      * @param placeholderText    Shown where the world will be, until one is started
@@ -193,6 +195,14 @@ final class LabWorldView extends VBox {
     }
 
     /**
+     * @param worldDescription Says what the world is showing, before its readouts, or {@code null} for nothing
+     */
+    void setWorldDescription(@Nullable String worldDescription) {
+        this.worldDescription = worldDescription;
+        showStatus();
+    }
+
+    /**
      * Called when the view is left or the Lab is closed. The world pauses, so it doesn't use the computer in the background.
      */
     void onHidden() {
@@ -216,6 +226,26 @@ final class LabWorldView extends VBox {
         }
         if (agentInteractions != null && agentInteractions.isMovingAnAgent()) {
             agentInteractions.cancelMoving();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * K kills the selected agent, or the agents selected together, like in the game.
+     *
+     * @return Whether K was used
+     */
+    boolean onKillPressed() {
+        Environment shownWorld = world;
+        if (shownWorld == null || !worldStarted || (agentEditorPane != null && agentEditorPane.isShowing())) return false;
+        Agent selectedAgent = shownWorld.getSelectedAgent();
+        if (selectedAgent != null && selectedAgent.isAlive()) {
+            shownWorld.killAgent(selectedAgent);
+            return true;
+        }
+        if (agentInteractions != null && agentInteractions.hasGroupSelection()) {
+            agentInteractions.killGroupSelection();
             return true;
         }
         return false;
@@ -294,7 +324,8 @@ final class LabWorldView extends VBox {
             statusLabel.setText("");
             return;
         }
-        statusLabel.setText(AppSettings.getUnitSystem().formatDuration(shownWorld.getCurrentTick()) + "   ·   "
+        String descriptionText = (worldDescription != null) ? worldDescription + "   ·   " : "";
+        statusLabel.setText(descriptionText + AppSettings.getUnitSystem().formatDuration(shownWorld.getCurrentTick()) + "   ·   "
                 + UnitSystem.formatWholeNumber(shownWorld.getNumAgents()) + " agents   ·   "
                 + UnitSystem.formatWholeNumber(shownWorld.getFoodCount()) + " plants");
     }

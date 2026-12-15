@@ -483,14 +483,16 @@ public class App extends Application {
                 return;
             }
 
-            // The Lab covers everything and has boxes to type in, so only Escape (which goes back or closes it) and Space (which
-            // pauses its test world) do anything while it is open, unless the terrain editor is open on top of it
+            // The Lab covers everything and has boxes to type in, so only Escape (which goes back or closes it), and Space and K
+            // (which pause its worlds and kill agents in them) do anything while it is open, unless the terrain editor is open on top of it
             if (labPane.isShowing() && !terrainEditorPane.isShowing()) {
+                boolean typing = scene.getFocusOwner() instanceof TextInputControl;
                 if (event.getCode() == KeyCode.ESCAPE) {
                     labPane.onEscapePressed();
                     event.consume();
-                } else if (event.getCode() == KeyCode.SPACE && !(scene.getFocusOwner() instanceof TextInputControl)
-                        && labPane.onSpacePressed()) {
+                } else if (event.getCode() == KeyCode.SPACE && !typing && labPane.onSpacePressed()) {
+                    event.consume();
+                } else if (event.getCode() == KeyCode.K && !typing && labPane.onKillPressed()) {
                     event.consume();
                 }
                 return;

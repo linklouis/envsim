@@ -284,7 +284,7 @@ final class LabTrainingContent extends HBox {
 
         // ---- Watching ----
         watchView = new LabWorldView("Press Watch to see the best brain so far in the arena, with copies of the agent "
-                + "like in its trials.", 1, "Space pauses. Click an agent to inspect it. The agent being trained looks like it does on the Agents page.");
+                + "like in its trials.", 1, "Space pauses. Click an agent to inspect it, and press K to kill it. The agent being trained looks like it does on the Agents page.");
         VBox.setVgrow(watchView, Priority.ALWAYS);
 
         VBox resultsColumn = new VBox(12, upperRow, watchView);
@@ -362,6 +362,14 @@ final class LabTrainingContent extends HBox {
     }
 
     /**
+     * Called when the page is shown, since the agent being designed may have changed on the Agents page.
+     */
+    void onShown() {
+        showTraineeChoice();
+        updateControls();
+    }
+
+    /**
      * Called when the page is left. Training carries on, but the world the best brain is watched in pauses.
      */
     void onHidden() {
@@ -386,6 +394,10 @@ final class LabTrainingContent extends HBox {
 
     boolean onSpacePressed() {
         return watchView.onSpacePressed();
+    }
+
+    boolean onKillPressed() {
+        return watchView.onKillPressed();
     }
 
     boolean isTraining() {
@@ -645,7 +657,8 @@ final class LabTrainingContent extends HBox {
                 new WorldPlan.PlannedAgent(traineeWithBestBrain, AgentBehavior.OWN_BRAIN));
         try {
             watchView.start(run.arenaPlan().withMoreAgents(copies));
-            resultLabel.setText("Watching the best brain of generation " + result.generation() + ".");
+            watchView.setWorldDescription("Generation " + result.generation() + "'s best brain");
+            resultLabel.setText("");
         } catch (RuntimeException exception) {
             resultLabel.setText("Could not show the arena: " + MainMenuPane.describeError(exception));
         }

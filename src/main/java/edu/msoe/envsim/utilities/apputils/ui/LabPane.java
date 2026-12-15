@@ -194,26 +194,29 @@ public class LabPane extends StackPane {
     }
 
     /**
-     * Opens the Lab on its Agents page, with a brand-new agent.
+     * Opens the Lab on its Agents page, with a brand-new agent, after asking about the one being designed if it has unsaved changes.
      */
     public void openForNewAgent(boolean gameInProgress) {
         shownPage = pages.getFirst();
         open(gameInProgress);
+        agentsContent.startNewAgentAfterAsking();
     }
 
     /**
-     * Opens the Lab on its Agents page, with the agent saved in {@code agentFile}.
+     * Opens the Lab on its Agents page, with the agent saved in {@code agentFile}, after asking about the one being
+     * designed if it has unsaved changes.
      */
     public void openForAgentFile(@NotNull File agentFile, boolean gameInProgress) {
-        openForNewAgent(gameInProgress);
-        agentsContent.openAgentFile(agentFile);
+        shownPage = pages.getFirst();
+        open(gameInProgress);
+        agentsContent.openAgentFileAfterAsking(agentFile);
     }
 
     /**
-     * Closes the Lab, after asking about an agent with unsaved changes.
+     * Closes the Lab. The agent being designed stays as it is for the next visit, saved or not.
      */
     public void close() {
-        if (!isShowing() || !agentsContent.askToLeaveUnsavedChanges()) return;
+        if (!isShowing()) return;
         testWorldContent.onHidden();
         trainingContent.onLabClosed();
         gamePane.getChildren().remove(this);
@@ -240,6 +243,19 @@ public class LabPane extends StackPane {
         } else if (!usedInView) {
             showEditors();
         }
+    }
+
+    /**
+     * K kills the agents selected in the test world, or in the world the best brain is watched in, like in the game.
+     *
+     * @return Whether K was used
+     */
+    public boolean onKillPressed() {
+        return switch (shownView) {
+            case EDITORS -> false;
+            case TEST_WORLD -> testWorldContent.onKillPressed();
+            case TRAINING -> trainingContent.onKillPressed();
+        };
     }
 
     /**
@@ -277,6 +293,7 @@ public class LabPane extends StackPane {
             titleLabel.setText("Training");
             subtitleLabel.setText("Evolve an agent's brain for a goal, in an arena of your choosing. It keeps going while you visit the other pages.");
             pageHolder.getChildren().setAll(trainingContent);
+            trainingContent.onShown();
         }
         showHeaderButtons();
     }

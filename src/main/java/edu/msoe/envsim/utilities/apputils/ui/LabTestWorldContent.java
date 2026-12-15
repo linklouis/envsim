@@ -36,7 +36,7 @@ final class LabTestWorldContent extends HBox {
         super(18);
 
         worldView = new LabWorldView("Set up the test world on the left, then press Start.", 0,
-                "Space pauses. Click an agent to inspect it, and Shift-drag to select several. Scroll to zoom, and drag to move around.");
+                "Space pauses. Click an agent to inspect it, Shift-drag to select several, and press K to kill them. Scroll to zoom, and drag to move around.");
         HBox.setHgrow(worldView, Priority.ALWAYS);
 
         setup = new LabWorldSetup(designedAgentSupplier, "AGENTS",
@@ -98,6 +98,13 @@ final class LabTestWorldContent extends HBox {
      */
     boolean onSpacePressed() {
         return worldView.onSpacePressed();
+    }
+
+    /**
+     * @return Whether K was used
+     */
+    boolean onKillPressed() {
+        return worldView.onKillPressed();
     }
 
     private void startTestWorld() {
