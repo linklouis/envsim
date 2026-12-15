@@ -3,8 +3,8 @@ package edu.msoe.envsim.utilities.apputils.ui;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
+import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
-import edu.msoe.envsim.utilities.apputils.CauseOfDeath;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
@@ -51,19 +51,21 @@ import java.util.function.Supplier;
 import java.util.stream.IntStream;
 
 /**
- * The Lab's Test World page: a small world of its own, beside the game, for trying out agents, foods and terrains.
+ * The Lab's test world: a small world of its own, beside the game, for trying out agents, foods and terrains. It has
+ * a view of its own in the Lab, opened from the Lab's Test World button, instead of being one of the editors' tabs.
  * <p>
  * On the left the player picks the terrain (a small preset, or any saved terrain), how much food there is to start with,
  * which agents go in and how many (the agent being designed on the Agents page, saved agents, or random ones), and how
  * hard the world is. The difficulty is held where it is put, instead of annealing like a game's does. On the right the
- * world runs, and can be paused, sped up, zoomed and panned, and an agent can be clicked to see how it is doing.
+ * world runs, and can be paused (with the buttons or Space), sped up, zoomed and panned. Clicking an agent opens an
+ * agent inspector, like the game's, whose actions act on the test world, and Shift-dragging selects a group of agents.
  * </p>
  * <p>
  * The world is played with the food and terrain libraries, like a new game would be, so foods and terrain types just
  * changed on the other pages show up in it. Agents' food preferences are matched to its foods by name.
  * </p>
  * <p>
- * There is only ever one test world. It is made the first time the page is shown, and pauses whenever the page is left.
+ * There is only ever one test world. It is made the first time it is shown, and pauses whenever it is left.
  * </p>
  */
 final class LabTestWorldContent extends HBox {
@@ -135,7 +137,11 @@ final class LabTestWorldContent extends HBox {
     private final Supplier<LabAgentsContent.DesignedAgent> designedAgentSupplier;
     private @Nullable Environment testWorld = null;
     private boolean testWorldStarted = false;
-    private @Nullable Agent selectedAgent = null;
+    /** Made with the test world, since they all act on it */
+    private @Nullable AgentInteractions agentInteractions = null;
+    private @Nullable AgentInspectorPane inspectorPane = null;
+    private @Nullable AgentEditorPane agentEditorPane = null;
+    private final ToastLabel toastLabel = new ToastLabel();
 
     // ---- Setup ----
     private TerrainChoice terrainChoice = new TerrainChoice(TerrainPreset.LAKE.getDisplayName(), TerrainPreset.LAKE, null);
@@ -151,11 +157,12 @@ final class LabTestWorldContent extends HBox {
 
     // ---- The running world ----
     private final Pane worldHolder = new Pane();
+    /** The world, with the inspector and the other panels over it */
+    private final StackPane worldFrame;
     private final Label placeholderLabel = new Label("Set up the test world on the left, then press Start.");
     private final Button pauseButton;
     private int speedChoice = 0;
     private final Label statusLabel = new Label();
-    private final Label selectedAgentLabel = new Label();
 
     /**
      * @param designedAgentSupplier Gives the agent being designed on the Agents page, or {@code null} if there isn't one
@@ -242,7 +249,10 @@ final class LabTestWorldContent extends HBox {
         worldHolder.setClip(worldClip);
         placeholderLabel.getStyleClass().add("caption-label");
         placeholderLabel.setStyle("-fx-font-size: 14px; -fx-font-weight: normal;");
-        StackPane worldFrame = new StackPane(worldHolder, placeholderLabel);
+        worldFrame = new StackPane(worldHolder, placeholderLabel, toastLabel);
+        // Sized by the space it is given, not by the inspector and panels inside it, which would otherwise push the page taller than the window
+        worldFrame.setMinSize(0, 0);
+        worldFrame.setPrefSize(400, 300);
         worldFrame.setStyle("-fx-background-color: #151515; -fx-border-color: #3a3a3a; -fx-border-radius: 6; -fx-background-radius: 6;");
         VBox.setVgrow(worldFrame, Priority.ALWAYS);
 
@@ -260,11 +270,10 @@ final class LabTestWorldContent extends HBox {
         HBox controlsRow = new HBox(10, pauseButton, speedLabel, speedBar, fitViewButton, controlsSpacer, statusLabel);
         controlsRow.setAlignment(Pos.CENTER_LEFT);
 
-        selectedAgentLabel.getStyleClass().add("caption-label");
-        selectedAgentLabel.setStyle("-fx-font-weight: normal;");
-        selectedAgentLabel.setWrapText(true);
+        Label hintLabel = AgentDesignForm.createHint("Space pauses. Click an agent to inspect it, and Shift-drag to select several. "
+                + "Scroll to zoom, and drag to move around.");
 
-        VBox worldColumn = new VBox(10, worldFrame, controlsRow, selectedAgentLabel);
+        VBox worldColumn = new VBox(10, worldFrame, controlsRow, hintLabel);
         HBox.setHgrow(worldColumn, Priority.ALWAYS);
 
         getChildren().addAll(setupColumn, worldColumn);
@@ -277,11 +286,11 @@ final class LabTestWorldContent extends HBox {
 
 
     /*
-     * Showing and hiding the page:
+     * Showing and hiding the test world:
      */
 
     /**
-     * Called when the page is shown. Makes the test world the first time, with the agent being designed and some random agents in it.
+     * Called when the test world is shown. Makes it the first time, with the agent being designed and some random agents in it.
      */
     void onShown() {
         if (testWorld == null) {
@@ -293,23 +302,58 @@ final class LabTestWorldContent extends HBox {
     }
 
     /**
-     * Called when the page is left or the Lab is closed. The test world stops, so it doesn't use the computer in the background.
+     * Makes sure the agent being designed is one of the groups that go into the test world, for trying it out.
+     */
+    void includeDesignedAgent() {
+        boolean alreadyIncluded = agentGroups.stream().anyMatch(group -> group.kind == GroupKind.DESIGNED);
+        if (!alreadyIncluded && designedAgentSupplier.get() != null) addDesignedGroup();
+    }
+
+    /**
+     * Called when the test world is left or the Lab is closed. The test world stops, so it doesn't use the computer in the background.
      */
     void onHidden() {
+        if (agentEditorPane != null && agentEditorPane.isShowing()) agentEditorPane.close();
+        if (agentInteractions != null && agentInteractions.isMovingAnAgent()) agentInteractions.cancelMoving();
         if (testWorld != null && testWorld.isSimulationRunning()) {
             testWorld.pauseSimulation();
             updateControls();
         }
     }
 
+    /**
+     * Escape closes the test world's agent editor, or stops moving an agent.
+     *
+     * @return Whether Escape was used for something in the test world
+     */
+    boolean onEscapePressed() {
+        if (agentEditorPane != null && agentEditorPane.isShowing()) {
+            agentEditorPane.close();
+            return true;
+        }
+        if (agentInteractions != null && agentInteractions.isMovingAnAgent()) {
+            agentInteractions.cancelMoving();
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Pauses or resumes the test world, unless the agent editor is open, since it has boxes to type in.
+     *
+     * @return Whether Space was used
+     */
+    boolean onSpacePressed() {
+        if (agentEditorPane != null && agentEditorPane.isShowing()) return false;
+        togglePause();
+        return true;
+    }
+
     private void createTestWorld() {
         Environment world = new Environment(400, 300,
                 PRESET_WIDTH_IN_TILES * Environment.TERRAIN_RESOLUTION_RATIO,
                 PRESET_HEIGHT_IN_TILES * Environment.TERRAIN_RESOLUTION_RATIO, 0.3, false,
-                () -> { }, () -> { }, this::showStatus, agent -> {
-                    selectedAgent = agent;
-                    showStatus();
-                },
+                () -> { }, () -> { }, () -> { }, this::onAgentSelected,
                 // So the test world never touches the learned difficulty policy, which belongs to the game
                 DifficultyControlMode.HEURISTIC);
         world.setDifficultyHeld(true);
@@ -319,6 +363,42 @@ final class LabTestWorldContent extends HBox {
         world.setMouseTransparent(true);
         worldHolder.getChildren().add(world);
         testWorld = world;
+
+        // The same tools as the game's, acting on the test world instead
+        AgentInteractions interactions = new AgentInteractions(world);
+        AgentEditorPane editorPane = new AgentEditorPane(worldFrame, world, interactions);
+        AgentInspectorPane inspector = new AgentInspectorPane(world::clearSelectedAgent, world::goToAgent, world::stopFollowing,
+                world::killAgent, agent -> {
+                    world.selectAgent(agent);
+                    world.goToAgent(agent);
+                });
+        inspector.setAgentActions(new InspectorAgentActions(interactions, editorPane, toastLabel::show).create());
+        StackPane.setAlignment(inspector, Pos.TOP_RIGHT);
+        StackPane.setMargin(inspector, new Insets(10));
+        inspector.maximumHeightLimitProperty().bind(worldFrame.heightProperty().subtract(20));
+        GroupSelectionPane groupSelectionPane = new GroupSelectionPane(interactions);
+        StackPane.setMargin(groupSelectionPane, new Insets(10));
+        SpeciesHighlightBanner speciesHighlightBanner = new SpeciesHighlightBanner(interactions);
+        // Under the placeholder and the messages, over the world
+        worldFrame.getChildren().addAll(1, List.of(inspector, groupSelectionPane, speciesHighlightBanner));
+        agentInteractions = interactions;
+        agentEditorPane = editorPane;
+        inspectorPane = inspector;
+    }
+
+    /**
+     * Called by the test world every frame with the agent picked in it, or {@code null} if none is, like the game's inspector.
+     */
+    private void onAgentSelected(@Nullable Agent agent) {
+        showStatus();
+        if (inspectorPane == null || testWorld == null) return;
+        if (agent != null) {
+            // A single agent's inspector takes the place of the group's panel
+            if (agentInteractions != null && agentInteractions.hasGroupSelection()) agentInteractions.clearGroupSelection();
+            inspectorPane.showAgent(agent, testWorld.isFollowingSelected());
+        } else {
+            inspectorPane.hide();
+        }
     }
 
 
@@ -514,7 +594,9 @@ final class LabTestWorldContent extends HBox {
         // A new world starts at the easiest difficulty, so it is set afterwards
         applyDifficulty();
         applyExactCopies();
-        selectedAgent = null;
+        // The agents the tools were holding on to are gone
+        if (agentInteractions != null) agentInteractions.reset();
+        if (inspectorPane != null) inspectorPane.hide();
         testWorldStarted = true;
         world.setMouseTransparent(false);
         placeholderLabel.setVisible(false);
@@ -620,32 +702,17 @@ final class LabTestWorldContent extends HBox {
     }
 
     /**
-     * Shows the tick, the numbers of agents and food, and how the clicked agent is doing. Called every frame the world draws.
+     * Shows how long the world has run, and the numbers of agents and plants. Called every frame the world draws.
      */
     private void showStatus() {
         Environment world = testWorld;
         if (world == null || !testWorldStarted) {
             statusLabel.setText("");
-            selectedAgentLabel.setText("");
             return;
         }
-        UnitSystem units = AppSettings.getUnitSystem();
-        statusLabel.setText(units.formatDuration(world.getCurrentTick()) + "   ·   "
+        statusLabel.setText(AppSettings.getUnitSystem().formatDuration(world.getCurrentTick()) + "   ·   "
                 + UnitSystem.formatWholeNumber(world.getNumAgents()) + " agents   ·   "
                 + UnitSystem.formatWholeNumber(world.getFoodCount()) + " plants");
-
-        Agent agent = selectedAgent;
-        if (agent == null) {
-            selectedAgentLabel.setText("Click an agent to see how it is doing. Scroll to zoom, and drag to move around.");
-        } else if (!agent.isAlive()) {
-            CauseOfDeath causeOfDeath = agent.getCauseOfDeath();
-            selectedAgentLabel.setText("The agent you clicked " + (causeOfDeath != null ? causeOfDeath.getDescription() : "has died")
-                    + ", " + units.formatDuration(agent.getAgeInTicks()) + " old.");
-        } else {
-            selectedAgentLabel.setText(String.format(Locale.US, "Clicked agent: generation %d, %s old, energy %.0f%% of what it needs to clone, on %s.",
-                    agent.getGeneration(), units.formatDuration(agent.getAgeInTicks()), agent.getEnergyFraction() * 100,
-                    agent.getTerrainType().getDisplayName()));
-        }
     }
 
 

@@ -5,11 +5,9 @@ import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
-import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
-import edu.msoe.envsim.utilities.simutils.freezing.TraitFreeze;
 import edu.msoe.envsim.utilities.other.Vector;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -44,8 +42,6 @@ public class App extends Application {
     private static final int INITIAL_FOOD_COUNT = 9000;
     /** Ctrl on Windows and Linux, Cmd on Mac. */
     private static final KeyCombination QUICK_SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
-    /** How many copies the agent inspector's Spawn 10 button makes */
-    private static final int INSPECTOR_SPAWNED_COPY_COUNT = 10;
 
     private Environment environment;
     private boolean debugMode = false;
@@ -104,7 +100,7 @@ public class App extends Application {
         agentInteractions = new AgentInteractions(environment);
         agentEditorPane = new AgentEditorPane(gamePane, environment, agentInteractions);
         controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, createLabOpener(), this::showMainMenu, this::showStats);
-        inspectorPane.setAgentActions(createAgentActions());
+        inspectorPane.setAgentActions(new InspectorAgentActions(agentInteractions, agentEditorPane, message -> toastLabel.show(message)).create());
         environment.setOnTerrainTypesChanged(controlPanel::rebuildTerrainPalette);
         GroupSelectionPane groupSelectionPane = new GroupSelectionPane(agentInteractions);
         SpeciesHighlightBanner speciesHighlightBanner = new SpeciesHighlightBanner(agentInteractions);
@@ -400,112 +396,6 @@ public class App extends Application {
         environment.goToAgent(agent);
     }
 
-    /**
-     * What the buttons in the agent inspector's Actions section do.
-     */
-    private @NotNull AgentInspectorPane.AgentActions createAgentActions() {
-        return new AgentInspectorPane.AgentActions() {
-            @Override
-            public void feed(@NotNull Agent agent) {
-                agentInteractions.feed(agent);
-            }
-
-            @Override
-            public void heal(@NotNull Agent agent) {
-                agentInteractions.heal(agent);
-            }
-
-            @Override
-            public void move(@NotNull Agent agent) {
-                agentInteractions.startMoving(agent, null);
-                toastLabel.show("Click where to put the agent down. Right-click or press Esc to cancel.");
-            }
-
-            @Override
-            public void cloneAgent(@NotNull Agent agent) {
-                agentInteractions.spawnCopies(agent, 1);
-            }
-
-            @Override
-            public void spawnCopies(@NotNull Agent agent) {
-                agentInteractions.spawnCopies(agent, INSPECTOR_SPAWNED_COPY_COUNT)
-                        .thenAccept(copies -> toastLabel.show("Spawned " + copies.size() + " copies"));
-            }
-
-            @Override
-            public void reproduce(@NotNull Agent agent) {
-                agentInteractions.reproduce(agent);
-            }
-
-            @Override
-            public void edit(@NotNull Agent agent) {
-                agentEditorPane.openForAgent(agent);
-            }
-
-            @Override
-            public void toggleSpeciesHighlight(@NotNull Agent agent) {
-                agentInteractions.toggleSpeciesHighlight(agent);
-            }
-
-            @Override
-            public boolean isHighlightingSpeciesOf(@NotNull Agent agent) {
-                return agentInteractions.isHighlightingSpeciesOf(agent);
-            }
-
-            @Override
-            public void killSpecies(@NotNull Agent agent) {
-                killSpeciesAfterAsking(agent);
-            }
-
-            @Override
-            public void freeze(@NotNull Agent agent) {
-                freezeAfterAsking(agent);
-            }
-
-            @Override
-            public void liftFreeze(@NotNull TraitFreeze freeze) {
-                agentInteractions.liftFreeze(freeze).thenAccept(liftedCount ->
-                        toastLabel.show("Lifted the freeze from " + UnitSystem.formatWholeNumber(liftedCount) + " agents"));
-            }
-
-            @Override
-            public void liftFreezeFromLine(@NotNull Agent agent, @NotNull TraitFreeze freeze) {
-                agentInteractions.liftFreezeFromLineOf(agent, freeze).thenAccept(liftedCount ->
-                        toastLabel.show("Lifted the freeze from this agent and " + UnitSystem.formatWholeNumber(liftedCount - 1)
-                                + " of its descendants"));
-            }
-        };
-    }
-
-    /**
-     * Asks which traits to freeze, and whether for the agent's line or its whole species, then freezes them.
-     */
-    private void freezeAfterAsking(@NotNull Agent agent) {
-        FreezeDialog.Choice choice = FreezeDialog.askForAgent(agent.getEnvironment().getFoodTypes()).orElse(null);
-        if (choice == null || choice.frozenTraits().isEmpty()) return;
-        if (choice.scope() == FreezeDialog.Scope.SPECIES) {
-            agentInteractions.freezeSpeciesOf(agent, choice.frozenTraits()).thenAccept(frozenCount ->
-                    toastLabel.show("Froze the traits of " + UnitSystem.formatWholeNumber(frozenCount) + " agents"));
-        } else {
-            agentInteractions.freezeLineOf(agent, choice.frozenTraits())
-                    .thenRun(() -> toastLabel.show("Froze the traits of this agent and its descendants"));
-        }
-    }
-
-    /**
-     * Counts the agent's species, asks the player whether to kill all of them, and does it if they say so.
-     */
-    private void killSpeciesAfterAsking(@NotNull Agent agent) {
-        agentInteractions.countSpecies(agent).thenAccept(memberCount -> {
-            boolean confirmed = Popups.confirm("Kill Species",
-                    "Kill all " + UnitSystem.formatWholeNumber(memberCount) + " agents of this species?",
-                    "Every living agent of the same species as this one dies, this one included. This can't be undone.");
-            if (!confirmed) return;
-            agentInteractions.killSpecies(agent)
-                    .thenAccept(killedCount -> toastLabel.show("Killed " + UnitSystem.formatWholeNumber(killedCount) + " agents"));
-        });
-    }
-
     private void quit() {
         if (quitRequested) return;
         quitRequested = true;
@@ -593,11 +483,14 @@ public class App extends Application {
                 return;
             }
 
-            // The Lab covers everything and has boxes to type in, so only Escape (which closes it) does anything while it is
-            // open, unless the terrain editor is open on top of it
+            // The Lab covers everything and has boxes to type in, so only Escape (which goes back or closes it) and Space (which
+            // pauses its test world) do anything while it is open, unless the terrain editor is open on top of it
             if (labPane.isShowing() && !terrainEditorPane.isShowing()) {
                 if (event.getCode() == KeyCode.ESCAPE) {
                     labPane.onEscapePressed();
+                    event.consume();
+                } else if (event.getCode() == KeyCode.SPACE && !(scene.getFocusOwner() instanceof TextInputControl)
+                        && labPane.onSpacePressed()) {
                     event.consume();
                 }
                 return;

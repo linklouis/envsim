@@ -126,8 +126,10 @@ final class LabAgentsContent extends HBox {
 
     /**
      * @param onLibraryChanged Called after an agent is saved to or deleted from the library
+     * @param onTryInTestWorld Called when the Try in Test World button is pressed
      */
-    LabAgentsContent(@NotNull Environment environment, @NotNull AgentInteractions agentInteractions, @NotNull Runnable onLibraryChanged) {
+    LabAgentsContent(@NotNull Environment environment, @NotNull AgentInteractions agentInteractions, @NotNull Runnable onLibraryChanged,
+                     @NotNull Runnable onTryInTestWorld) {
         super(18);
         this.environment = environment;
         this.agentInteractions = agentInteractions;
@@ -224,6 +226,7 @@ final class LabAgentsContent extends HBox {
         deleteButton.getStyleClass().add("danger-button");
         Button resetButton = createSmallButton("Reset", () -> showAgent(startingData, agentFile, nameField.getText()));
         Button randomizeButton = createSmallButton("Randomize Stats", this::randomizeStats);
+        Button tryInTestWorldButton = createSmallButton("Try in Test World", onTryInTestWorld);
 
         Label spawnLabel = new Label("Spawn");
         spawnLabel.getStyleClass().add("caption-label");
@@ -254,7 +257,7 @@ final class LabAgentsContent extends HBox {
 
         Region actionSpacer = new Region();
         HBox.setHgrow(actionSpacer, Priority.ALWAYS);
-        HBox actionRow = new HBox(10, deleteButton, resetButton, randomizeButton, actionSpacer, spawnRow, saveButton);
+        HBox actionRow = new HBox(10, deleteButton, resetButton, randomizeButton, actionSpacer, tryInTestWorldButton, spawnRow, saveButton);
         actionRow.setAlignment(Pos.CENTER_LEFT);
 
         VBox designerColumn = new VBox(12, nameRow, designScrollPane, statusLabel, actionRow);

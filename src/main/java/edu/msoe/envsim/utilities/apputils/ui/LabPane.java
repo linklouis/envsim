@@ -23,9 +23,10 @@ import java.util.List;
  * The Lab: where agents, foods and terrains are made and changed, all in one place. It covers the whole window, and
  * opens from the main menu, from the in-game menu, and from the agent library. The game is paused while it is open.
  * <p>
- * Pages: Agents (see {@link LabAgentsContent}), Food Types (see {@link FoodTypesContent}), Terrain Types (see
- * {@link TerrainTypesContent}), Terrains (see {@link LabTerrainsContent}), which opens the terrain editor on top, and
- * Test World (see {@link LabTestWorldContent}), a small world of its own for trying them all out.
+ * The editors are on tabs: Agents (see {@link LabAgentsContent}), Food Types (see {@link FoodTypesContent}), Terrain Types
+ * (see {@link TerrainTypesContent}), and Terrains (see {@link LabTerrainsContent}), which opens the terrain editor on top.
+ * The test world (see {@link LabTestWorldContent}), a small world of its own for trying them all out, isn't an editor,
+ * so it has a view of its own instead of a tab, opened from the Test World button in the header.
  * </p>
  */
 public class LabPane extends StackPane {
@@ -59,8 +60,14 @@ public class LabPane extends StackPane {
     private final List<LabPage> pages = new ArrayList<>();
     private final List<Button> tabButtons = new ArrayList<>();
     private final StackPane pageHolder = new StackPane();
+    private final Label titleLabel = new Label("The Lab");
     private final Label subtitleLabel = new Label();
+    private final HBox tabBar = new HBox(4);
+    private final Button testWorldButton;
     private final Button closeButton;
+    /** What the subtitle says over the editors, which depends on whether a game is going */
+    private String editorsSubtitle = "";
+    private boolean showingTestWorld = false;
     private @Nullable LabPage shownPage = null;
 
     private boolean simulationWasRunning = false;
@@ -76,22 +83,23 @@ public class LabPane extends StackPane {
         setMaxWidth(Double.MAX_VALUE);
         setMaxHeight(Double.MAX_VALUE);
 
-        agentsContent = new LabAgentsContent(environment, agentInteractions, actions::onAgentLibraryChanged);
+        agentsContent = new LabAgentsContent(environment, agentInteractions, actions::onAgentLibraryChanged, this::tryDesignInTestWorld);
         terrainsContent = new LabTerrainsContent(actions::openTerrainEditor);
         testWorldContent = new LabTestWorldContent(agentsContent::getDesignedAgent);
 
         // ---- Header ----
-        Label titleLabel = new Label("The Lab");
         titleLabel.getStyleClass().add("title-label");
         titleLabel.setStyle("-fx-font-size: 24px;");
         subtitleLabel.getStyleClass().add("caption-label");
         subtitleLabel.setStyle("-fx-font-weight: normal;");
         VBox titleBox = new VBox(2, titleLabel, subtitleLabel);
 
+        // Stands apart from the tabs, since the test world is somewhere to try things out, not another editor
+        testWorldButton = AgentEditorPane.createPrimaryButton("", this::toggleTestWorld);
         closeButton = AgentEditorPane.createButton("Close", this::close);
         Region headerSpacer = new Region();
         HBox.setHgrow(headerSpacer, Priority.ALWAYS);
-        HBox headerRow = new HBox(12, titleBox, headerSpacer, closeButton);
+        HBox headerRow = new HBox(12, titleBox, headerSpacer, testWorldButton, closeButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         // ---- Tabs ----
@@ -99,8 +107,6 @@ public class LabPane extends StackPane {
         addPage("Food Types", foodTypesContent, foodTypesContent::refresh);
         addPage("Terrain Types", terrainTypesContent, terrainTypesContent::refresh);
         addPage("Terrains", terrainsContent, () -> terrainsContent.refresh(null));
-        addPage("Test World", testWorldContent, testWorldContent::onShown);
-        HBox tabBar = new HBox(4);
         tabBar.getStyleClass().add("lab-tab-bar");
         tabBar.getChildren().addAll(tabButtons);
 
@@ -131,8 +137,6 @@ public class LabPane extends StackPane {
 
     private void showPage(@NotNull LabPage labPage) {
         if (labPage == shownPage) return;
-        // The test world stops when its page is left, so it doesn't run in the background
-        if (shownPage != null && shownPage.content() == testWorldContent) testWorldContent.onHidden();
         shownPage = labPage;
         pageHolder.getChildren().setAll(labPage.content());
         for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
@@ -158,15 +162,16 @@ public class LabPane extends StackPane {
         simulationWasRunning = environment.isSimulationRunning();
         if (simulationWasRunning) environment.pauseSimulation();
 
-        subtitleLabel.setText(gameInProgress
+        editorsSubtitle = gameInProgress
                 ? "Design agents, foods and terrains. The game is paused while you're here."
-                : "Design agents, foods and terrains for your games.");
+                : "Design agents, foods and terrains for your games.";
         closeButton.setText(gameInProgress ? "Back to Game" : "Back to Menu");
         agentsContent.open(gameInProgress);
         gamePane.getChildren().add(this);
 
         LabPage pageToShow = (shownPage != null) ? shownPage : pages.getFirst();
         shownPage = null;
+        showEditors();
         showPage(pageToShow);
         // Otherwise the first box on the page takes the focus, and looks selected
         requestFocus();
@@ -203,8 +208,75 @@ public class LabPane extends StackPane {
         return getParent() != null;
     }
 
+    /**
+     * In the test world, Escape first closes whatever is open in it, then goes back to the editors. Otherwise it closes the Lab.
+     */
     public void onEscapePressed() {
-        close();
+        if (!showingTestWorld) {
+            close();
+        } else if (!testWorldContent.onEscapePressed()) {
+            showEditors();
+        }
+    }
+
+    /**
+     * Space pauses and resumes the test world.
+     *
+     * @return Whether Space was used
+     */
+    public boolean onSpacePressed() {
+        return showingTestWorld && testWorldContent.onSpacePressed();
+    }
+
+
+    /*
+     * The test world:
+     */
+
+    private void toggleTestWorld() {
+        if (showingTestWorld) {
+            showEditors();
+        } else {
+            showTestWorld();
+        }
+    }
+
+    private void showTestWorld() {
+        if (showingTestWorld) return;
+        showingTestWorld = true;
+        titleLabel.setText("Test World");
+        subtitleLabel.setText("A small world of its own for trying out your agents, foods and terrains. It doesn't touch your game.");
+        testWorldButton.setText("Back to Editors");
+        tabBar.setVisible(false);
+        tabBar.setManaged(false);
+        pageHolder.getChildren().setAll(testWorldContent);
+        testWorldContent.onShown();
+    }
+
+    /**
+     * Goes back to the editors' tabs, on the one that was last shown. The test world stops, so it doesn't run in the background.
+     */
+    private void showEditors() {
+        boolean wasShowingTestWorld = showingTestWorld;
+        showingTestWorld = false;
+        testWorldContent.onHidden();
+        titleLabel.setText("The Lab");
+        subtitleLabel.setText(editorsSubtitle);
+        testWorldButton.setText("▶  Test World");
+        tabBar.setVisible(true);
+        tabBar.setManaged(true);
+        if (wasShowingTestWorld && shownPage != null) {
+            pageHolder.getChildren().setAll(shownPage.content());
+            shownPage.onShown().run();
+        }
+    }
+
+    /**
+     * Opens the test world with the agent being designed in it.
+     */
+    private void tryDesignInTestWorld() {
+        showTestWorld();
+        testWorldContent.includeDesignedAgent();
     }
 
     /**
