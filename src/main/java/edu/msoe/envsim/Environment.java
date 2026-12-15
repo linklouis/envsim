@@ -2096,6 +2096,38 @@ public class Environment extends Canvas {
     }
 
     /**
+     * Starts this world over on the terrain and with the foods it already has. Everything in it is removed, and
+     * {@code populateWorld} fills it again, on fresh soil. Unlike {@link #startNewWorld}, nothing is drawn, so this can be
+     * called from any thread, for a world that isn't shown, like the Lab's training arenas, which start over for every trial.
+     * Like a new world, it starts at the easiest difficulty with nothing frozen. The world must not be running.
+     */
+    public void startOverWithoutDrawing(@NotNull Runnable populateWorld) {
+        synchronized (pauseLock) {
+            clearWorld();
+            populateNewWorld(populateWorld);
+        }
+    }
+
+    /**
+     * Runs {@code tickCount} ticks of the simulation on the calling thread, as fast as it can, instead of on the world's
+     * own simulation thread. For worlds that aren't shown and aren't running, like the Lab's training arenas.
+     */
+    public void runTicksOnThisThread(int tickCount) {
+        synchronized (pauseLock) {
+            if (simRunning) throw new IllegalStateException("A running world is already being stepped by its own simulation thread.");
+            // simulationStep only steps a running world. The simulation thread can't wake up and step it too, since this holds the lock.
+            simRunning = true;
+            try {
+                for (int tickIndex = 0; tickIndex < tickCount; tickIndex++) {
+                    simulationStep();
+                }
+            } finally {
+                simRunning = false;
+            }
+        }
+    }
+
+    /**
      * @return The food types this game is played with, in the order agents' preferences and saves refer to them by
      */
     public @NotNull List<Food.FoodType> getFoodTypes() {
