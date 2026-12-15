@@ -203,7 +203,7 @@
                 </HBox>
                 <HBox spacing="6">
                     <Button text="Clone" styleClass="sim-button" focusTraversable="false" onAction="#cloneCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
-                    <Button text="Spawn 10" styleClass="sim-button" focusTraversable="false" onAction="#spawnCopiesOfCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
+                    <Button text="Spawn 10" styleClass="sim-button" focusTraversable="false" onAction="#spawnClonesOfCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
                     <Button text="Reproduce" styleClass="sim-button" focusTraversable="false" onAction="#reproduceCurrentAgent" HBox.hgrow="ALWAYS" maxWidth="Infinity" style="-fx-font-size: 11px;"/>
                 </HBox>
                 <HBox spacing="6">

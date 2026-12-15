@@ -314,7 +314,7 @@ public final class BrainTrainer {
         arenaPlan.applySettings(arena);
 
         // Their energy right at the start, at full health, is what a full stomach is counted as
-        double[] fullStomachs = copies.stream().mapToDouble(Agent::calculateCloneThreshold).toArray();
+        double[] fullStomachs = copies.stream().mapToDouble(Agent::calculateReproductionThreshold).toArray();
         int[] ticksSurvived = new int[copies.size()];
         boolean[] died = new boolean[copies.size()];
         int trialLength = settings.trialLengthInTicks();

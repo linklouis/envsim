@@ -45,10 +45,13 @@ public class AgentInspectorPane extends VBox {
         /** Lets the player pick where to put the agent down */
         void move(@NotNull Agent agent);
 
+        /** Makes a clone of the agent: an exact copy, which costs it nothing */
         void cloneAgent(@NotNull Agent agent);
 
-        void spawnCopies(@NotNull Agent agent);
+        /** Makes several clones of the agent at once */
+        void spawnClones(@NotNull Agent agent);
 
+        /** Has the agent reproduce: it splits its energy with a mutated child */
         void reproduce(@NotNull Agent agent);
 
         /** Opens the agent's stats to be changed */
@@ -267,8 +270,8 @@ public class AgentInspectorPane extends VBox {
     }
 
     @FXML
-    private void spawnCopiesOfCurrentAgent() {
-        actOnCurrentAgent(AgentActions::spawnCopies);
+    private void spawnClonesOfCurrentAgent() {
+        actOnCurrentAgent(AgentActions::spawnClones);
     }
 
     @FXML
@@ -339,7 +342,7 @@ public class AgentInspectorPane extends VBox {
         }
 
         // Vitals
-        energyLabel.setText(UnitSystem.formatNumber(data.energy()) + " / " + UnitSystem.formatNumber(agent.calculateCloneThreshold()));
+        energyLabel.setText(UnitSystem.formatNumber(data.energy()) + " / " + UnitSystem.formatNumber(agent.calculateReproductionThreshold()));
         healthLabel.setText(units.lengthValue(agent.getRadius()) + " / " + units.formatLength(data.size()));
         massLabel.setText(units.formatMass(agent.getMass()));
         terrainLabel.setText(agent.getTerrainType().getDisplayName());

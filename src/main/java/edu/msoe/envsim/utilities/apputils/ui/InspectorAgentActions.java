@@ -13,8 +13,8 @@ import java.util.function.Consumer;
  * the Lab's test world each have their own.
  */
 public class InspectorAgentActions {
-    /** How many copies the agent inspector's Spawn 10 button makes */
-    private static final int INSPECTOR_SPAWNED_COPY_COUNT = 10;
+    /** How many clones the agent inspector's Spawn 10 button makes */
+    private static final int INSPECTOR_SPAWNED_CLONE_COUNT = 10;
 
     private final AgentInteractions agentInteractions;
     private final AgentEditorPane agentEditorPane;
@@ -55,13 +55,13 @@ public class InspectorAgentActions {
 
             @Override
             public void cloneAgent(@NotNull Agent agent) {
-                agentInteractions.spawnCopies(agent, 1);
+                agentInteractions.spawnClones(agent, 1);
             }
 
             @Override
-            public void spawnCopies(@NotNull Agent agent) {
-                agentInteractions.spawnCopies(agent, INSPECTOR_SPAWNED_COPY_COUNT)
-                        .thenAccept(copies -> showMessage.accept("Spawned " + copies.size() + " copies"));
+            public void spawnClones(@NotNull Agent agent) {
+                agentInteractions.spawnClones(agent, INSPECTOR_SPAWNED_CLONE_COUNT)
+                        .thenAccept(clones -> showMessage.accept("Spawned " + clones.size() + " clones"));
             }
 
             @Override

@@ -172,7 +172,7 @@ final class AgentDesignForm extends HBox {
 
         fillingInEditors = true;
         sizeEditor.setValue(agentData.size());
-        energyEditor.setValue(100 * agentData.energy() / Agent.calculateCloneThreshold(agentData.size() * healthShare));
+        energyEditor.setValue(100 * agentData.energy() / Agent.calculateReproductionThreshold(agentData.size() * healthShare));
         maxAccelerationEditor.setValue(agentData.maxAcceleration());
         turnSpeedEditor.setValue(agentData.turnSpeed());
         visionRadiusEditor.setValue(agentData.visionRadius());
@@ -205,7 +205,7 @@ final class AgentDesignForm extends HBox {
      */
     @NotNull AgentData buildAgentData(@NotNull AgentData startingData) {
         double size = sizeEditor.getValue();
-        double energy = energyEditor.getValue() / 100 * Agent.calculateCloneThreshold(size * healthShare);
+        double energy = energyEditor.getValue() / 100 * Agent.calculateReproductionThreshold(size * healthShare);
         return new AgentData(
                 startingData.position(),
                 startingData.color(),

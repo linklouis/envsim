@@ -55,7 +55,7 @@ import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallPrimar
  * <p>
  * The designer has the agent's stats and food preferences (see {@link AgentDesignForm}), with a box on each to freeze it
  * so the agent's descendants keep it exactly, a choice of brain, and what its numbers work out to: how fast it goes on
- * each terrain, how much energy it uses, and when it clones. Agents are saved to the library by the name at the top,
+ * each terrain, how much energy it uses, and when it reproduces. Agents are saved to the library by the name at the top,
  * and while a game is going they can be spawned into it, one or many at a time. The agent being designed stays
  * between visits to the Lab, until another is opened or started.
  * </p>
@@ -543,15 +543,15 @@ final class LabAgentsContent extends HBox {
         readoutsGrid.getChildren().clear();
         int row = 0;
 
-        double cloneThreshold = Agent.calculateCloneThreshold(agentData.size());
-        addReadout(row++, "Clones at", UnitSystem.formatNumber(cloneThreshold) + " energy");
+        double reproductionThreshold = Agent.calculateReproductionThreshold(agentData.size());
+        addReadout(row++, "Reproduces at", UnitSystem.formatNumber(reproductionThreshold) + " energy");
 
         double idleEnergyUse = Agent.estimateEnergyUsePerTick(agentData, 0);
         double fullSpeedEnergyUse = Agent.estimateEnergyUsePerTick(agentData, 1);
         addReadout(row++, "Energy use", UnitSystem.formatNumber(idleEnergyUse) + " per tick standing still, "
                 + UnitSystem.formatNumber(fullSpeedEnergyUse) + " at full speed");
-        addReadout(row++, "Lasts", "About " + unitSystem.formatDuration(cloneThreshold / idleEnergyUse) + " standing still, "
-                + unitSystem.formatDuration(cloneThreshold / fullSpeedEnergyUse) + " at full speed, from full energy without eating");
+        addReadout(row++, "Lasts", "About " + unitSystem.formatDuration(reproductionThreshold / idleEnergyUse) + " standing still, "
+                + unitSystem.formatDuration(reproductionThreshold / fullSpeedEnergyUse) + " at full speed, from full energy without eating");
 
         Label speedHeading = new Label("TOP SPEED");
         speedHeading.getStyleClass().add("telemetry-category-label");

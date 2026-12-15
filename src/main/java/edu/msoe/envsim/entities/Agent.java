@@ -32,20 +32,20 @@ public class Agent extends MobileEntity {
      */
     private static final double MIN_HEALTH_FOR_REPRODUCTION = 0.8;
     /**
-     * The energy at which an entity will clone.
+     * The energy at which an entity will reproduce.
      * The actual threshold is calculated using this and radius.
      */
-    private static final int BASE_CLONE_THRESHOLD = 20;
+    private static final int BASE_REPRODUCTION_THRESHOLD = 20;
     /**
      * In the real world, this should likely be proportional to mass, so this should be 3.
      * However, reproduction and mutation happen significantly faster here, and having this be any value above 1 causes
      * the smaller agents to reproduce, and therefore evolve, much faster than the large ones, giving them a significant advantage.
      */
-    private static final double CLONE_THRESHOLD_EXPONENT = 0.8;
+    private static final double REPRODUCTION_THRESHOLD_EXPONENT = 0.8;
     /**
-     * Sets the max energy at a clone event to be the clone threshold times this value.
+     * Sets the max energy at a reproduction event to be the reproduction threshold times this value.
      */
-    private static final int SINGLE_CLONE_ENERGY_LIMIT = 3;
+    private static final int SINGLE_REPRODUCTION_ENERGY_LIMIT = 3;
     /**
      * The size of bite an Agent can take relative to its radius.
      */
@@ -318,7 +318,7 @@ public class Agent extends MobileEntity {
         return new AgentData(
                 position,
                 color,
-                calculateCloneThreshold(radius) - 1,
+                calculateReproductionThreshold(radius) - 1,
                 Math.random() * 2.5 + 0.6,
                 Math.random() * (180 - 50) + 50,
                 radius,
@@ -514,12 +514,12 @@ public class Agent extends MobileEntity {
         changeEnergy(-getPassiveEnergyCost());
 
         //if (reproductionDesire > 0.6 && energy > 80) {
-        if (energy > calculateCloneThreshold() && getRadius() / size > MIN_HEALTH_FOR_REPRODUCTION) {
+        if (energy > calculateReproductionThreshold() && getRadius() / size > MIN_HEALTH_FOR_REPRODUCTION) {
             reproduce();
         }
 
         // TODO: Health regen could instead be something the NN can decide to consume energy to do.
-        if (energy > HEALTH_REGENERATION_THRESHOLD * calculateCloneThreshold() && getRadius() < size) {
+        if (energy > HEALTH_REGENERATION_THRESHOLD * calculateReproductionThreshold() && getRadius() < size) {
             // TODO: Have passive health regen speed be partially based on how low health is?
             double newRadius = getRadius() + (ThreadLocalRandom.current().nextDouble() * healthRegenSpeed); // TODO: Should this really even be random?
             setRadius(Math.min(newRadius, size));
@@ -743,11 +743,11 @@ public class Agent extends MobileEntity {
     }
 
     private double getPredationCost(@NotNull Agent prey) {
-        return -(PREDATION_COST_FACTOR * calculateCloneThreshold() * prey.getRadius() / getRadius() + ATTACK_COST * attack);
+        return -(PREDATION_COST_FACTOR * calculateReproductionThreshold() * prey.getRadius() / getRadius() + ATTACK_COST * attack);
     }
 
     private void reproduce() {
-        energy = Math.min(energy, calculateCloneThreshold() * SINGLE_CLONE_ENERGY_LIMIT) / 2;
+        energy = Math.min(energy, calculateReproductionThreshold() * SINGLE_REPRODUCTION_ENERGY_LIMIT) / 2;
         // Traits frozen for this agent's line or for the whole game stay the same
         Agent child = new Agent(getAgentData().mutate(environment.getGloballyFrozenTraits()), environment);
         if (lineage != null) child.lineage = lineage.createChild();
@@ -771,7 +771,7 @@ public class Agent extends MobileEntity {
      */
     @Contract(" -> new")
     private float @NotNull [] getInput() {
-        inputBuffer[0] = (float) (energy / calculateCloneThreshold());
+        inputBuffer[0] = (float) (energy / calculateReproductionThreshold());
         inputBuffer[1] = (float) (getRadius() / size);
         inputBuffer[2] = cachedTerrain.ordinal();
         inputBuffer[3] = (float) speed;
@@ -886,7 +886,7 @@ public class Agent extends MobileEntity {
     }
 
     private void updateColor() {
-        double brightness = Math.clamp(energy / calculateCloneThreshold(), 0.0, 1.0);
+        double brightness = Math.clamp(energy / calculateReproductionThreshold(), 0.0, 1.0);
         setColor(Color.hsb(baseHue, baseSaturation, brightness));
     }
 
@@ -935,9 +935,9 @@ public class Agent extends MobileEntity {
         // Outside of a fight, the only way to lose all of its health is to eat poison
         if (getRadius() <= 0) die(CauseOfDeath.POISONED); // TODO: Could this cause issues with parallel stuff?
 
-        // The clone threshold shrinks with the agent, so losing health (being bitten or poisoned) could leave it with
-        // more energy than its new threshold and make it clone straight away. What no longer fits is lost instead.
-        if (getRadius() < oldRadius) energy = Math.min(energy, calculateCloneThreshold());
+        // The reproduction threshold shrinks with the agent, so losing health (being bitten or poisoned) could leave it with
+        // more energy than its new threshold and make it reproduce straight away. What no longer fits is lost instead.
+        if (getRadius() < oldRadius) energy = Math.min(energy, calculateReproductionThreshold());
     }
 
     private Vector getBounds() {
@@ -1068,18 +1068,18 @@ public class Agent extends MobileEntity {
     }
 
     /**
-     * @return The amount of energy at which an Agent with this much health will automatically clone
+     * @return The amount of energy at which an Agent with this much health will automatically reproduce
      */
-    public static double calculateCloneThreshold(double radius) {
-        return BASE_CLONE_THRESHOLD * Math.pow(radius, CLONE_THRESHOLD_EXPONENT);
+    public static double calculateReproductionThreshold(double radius) {
+        return BASE_REPRODUCTION_THRESHOLD * Math.pow(radius, REPRODUCTION_THRESHOLD_EXPONENT);
     }
 
     /**
-     * @return The amount of energy at which an Agent will automatically clone.
+     * @return The amount of energy at which an Agent will automatically reproduce.
      * Can also be thought of as the "maximum possible energy."
      */
-    public double calculateCloneThreshold() {
-        return calculateCloneThreshold(getRadius());
+    public double calculateReproductionThreshold() {
+        return calculateReproductionThreshold(getRadius());
     }
 
     public boolean desiresPredation() {
@@ -1222,7 +1222,7 @@ public class Agent extends MobileEntity {
      */
     public void feedByPlayer() {
         if (!alive) return;
-        energy = Math.max(energy, calculateCloneThreshold() * ENERGY_FRACTION_AFTER_FEEDING);
+        energy = Math.max(energy, calculateReproductionThreshold() * ENERGY_FRACTION_AFTER_FEEDING);
         updateColor();
     }
 
@@ -1307,7 +1307,7 @@ public class Agent extends MobileEntity {
      * @return How much of its maximum energy the agent has, from 0 (about to starve) to 1 (about to reproduce)
      */
     public double getEnergyFraction() {
-        return energy / calculateCloneThreshold();
+        return energy / calculateReproductionThreshold();
     }
 
     /**

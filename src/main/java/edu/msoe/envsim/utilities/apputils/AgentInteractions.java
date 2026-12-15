@@ -127,17 +127,18 @@ public class AgentInteractions {
     }
 
     /**
-     * Spawns exact copies of the agent around it. They are newborns, but have its genes, brain and energy.
+     * Spawns clones of the agent around it: exact copies, which cost it nothing, unlike reproducing. They are
+     * newborns, but have its genes, brain and energy.
      *
-     * @return Completes on the JavaFX thread with the copies
+     * @return Completes on the JavaFX thread with the clones
      */
-    public @NotNull CompletableFuture<List<Agent>> spawnCopies(@NotNull Agent agent, int copyCount) {
+    public @NotNull CompletableFuture<List<Agent>> spawnClones(@NotNull Agent agent, int cloneCount) {
         return environment.callOnSimulationThread(() -> {
             AgentData agentData = agent.getAgentData();
-            List<Agent> copies = createCopies(agentData, agentData.position(), copyCount);
-            // The copies have its freezes, and count as its descendants when one is lifted from it and its descendants
-            copies.forEach(copy -> copy.joinLineageAsChildOf(agent));
-            return copies;
+            List<Agent> clones = createCopies(agentData, agentData.position(), cloneCount);
+            // The clones have its freezes, and count as its descendants when one is lifted from it and its descendants
+            clones.forEach(clone -> clone.joinLineageAsChildOf(agent));
+            return clones;
         });
     }
 
