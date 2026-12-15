@@ -248,6 +248,14 @@ public class Agent extends MobileEntity {
     private double jitterRequested = 0;
     private double currentWanderOffset = 0;
     private int biteCooldown = 0;
+    /** How the agent acts on top of what its brain decides. Only the Lab changes it. Not saved with the agent. */
+    private @NotNull AgentBehavior behavior = AgentBehavior.OWN_BRAIN;
+
+    // WHAT THE AGENT HAS DONE, which the Lab's training scores agents on
+    private double energyFromFood = 0;
+    private double energyFromPrey = 0;
+    private int preyCaught = 0;
+    private int childCount = 0;
 
     /*
      * LINEAGE
@@ -498,6 +506,8 @@ public class Agent extends MobileEntity {
 
     public void parallelStep() {
         if (!alive) return;
+        // A target dummy stays where it was put, and never runs out of energy
+        if (behavior == AgentBehavior.TARGET_DUMMY) return;
 
         movementEffort = decision.speed() * maxAcceleration;
         move(decision.turn(), movementEffort);
@@ -526,6 +536,8 @@ public class Agent extends MobileEntity {
     @Override
     public void step() {
         if (!alive) return;
+        // A target dummy doesn't eat or attack. Agents that attack it do so in their own steps.
+        if (behavior == AgentBehavior.TARGET_DUMMY) return;
 
         if (biteCooldown > 0) biteCooldown--;
 
@@ -641,6 +653,7 @@ public class Agent extends MobileEntity {
 
         if (energyGained > 0) {
             energy += energyGained;
+            energyFromFood += energyGained;
         } else {
             setRadius(getRadius() + energyGained * 0.75); // TODO:Constant/hyperparameter
         }
@@ -722,7 +735,10 @@ public class Agent extends MobileEntity {
     private void succeedPredation(@NotNull Agent prey) {
         if (!prey.alive) return;
 //        System.out.println("Predation!");
-        energy += prey.energy * PREDATION_EFFICIENCY;
+        double energyGained = prey.energy * PREDATION_EFFICIENCY;
+        energy += energyGained;
+        energyFromPrey += energyGained;
+        preyCaught++;
         environment.countPredation();
     }
 
@@ -736,7 +752,9 @@ public class Agent extends MobileEntity {
         Agent child = new Agent(getAgentData().mutate(environment.getGloballyFrozenTraits()), environment);
         if (lineage != null) child.lineage = lineage.createChild();
         child.parentReference = new WeakReference<>(this);
+        child.behavior = behavior;
         mostRecentChildReference = new WeakReference<>(child);
+        childCount++;
     }
 
 
@@ -799,12 +817,17 @@ public class Agent extends MobileEntity {
 
     @Override
     public void getDecision() {
+        if (behavior == AgentBehavior.TARGET_DUMMY) {
+            this.decision = new AgentDecision(0, 0, false);
+            return;
+        }
+
         float[] inputs = getInput();
         float[] output = brain.predictFast(inputs);
 
         double targetPrey = output[1];
         boolean desiresPredation;
-        if (targetPrey > BOOLEAN_DECISION_THRESHOLD) {
+        if (targetPrey > BOOLEAN_DECISION_THRESHOLD || behavior == AgentBehavior.ALWAYS_HUNTS) {
             desiresPredation = true;
             priority = "HUNT";
         } else {
@@ -1145,6 +1168,46 @@ public class Agent extends MobileEntity {
 
     public boolean isAlive() {
         return alive;
+    }
+
+    public @NotNull AgentBehavior getBehavior() {
+        return behavior;
+    }
+
+    /**
+     * Changes how the agent acts on top of what its brain decides (see {@link AgentBehavior}). Its children from now on act the same way.
+     * Must be called before the agent is first stepped, or by the simulation thread.
+     */
+    public void setBehavior(@NotNull AgentBehavior behavior) {
+        this.behavior = behavior;
+    }
+
+    /**
+     * @return All the energy the agent has got from eating food, not counting poison
+     */
+    public double getEnergyFromFood() {
+        return energyFromFood;
+    }
+
+    /**
+     * @return All the energy the agent has got from eating other agents
+     */
+    public double getEnergyFromPrey() {
+        return energyFromPrey;
+    }
+
+    /**
+     * @return How many other agents this agent has eaten
+     */
+    public int getPreyCaught() {
+        return preyCaught;
+    }
+
+    /**
+     * @return How many children this agent has had
+     */
+    public int getChildCount() {
+        return childCount;
     }
 
     /*
