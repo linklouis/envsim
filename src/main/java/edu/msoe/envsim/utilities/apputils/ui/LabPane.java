@@ -25,8 +25,9 @@ import java.util.List;
  * <p>
  * The editors are on tabs: Agents (see {@link LabAgentsContent}), Food Types (see {@link FoodTypesContent}), Terrain Types
  * (see {@link TerrainTypesContent}), and Terrains (see {@link LabTerrainsContent}), which opens the terrain editor on top.
- * The test world (see {@link LabTestWorldContent}), a small world of its own for trying them all out, isn't an editor,
- * so it has a view of its own instead of a tab, opened from the Test World button in the header.
+ * The test world (see {@link LabTestWorldContent}), a small world of its own for trying them all out, and training
+ * (see {@link LabTrainingContent}), where an agent's brain is evolved, aren't editors, so they have views of their own
+ * instead of tabs, opened from the Test World and Training buttons in the header.
  * </p>
  */
 public class LabPane extends StackPane {
@@ -48,6 +49,13 @@ public class LabPane extends StackPane {
     private record LabPage(@NotNull String title, @NotNull Node content, @NotNull Runnable onShown) {
     }
 
+    /** What the Lab is showing: the editors' tabs, or one of the views of their own */
+    private enum LabView {
+        EDITORS,
+        TEST_WORLD,
+        TRAINING
+    }
+
     private final StackPane gamePane;
     private final Environment environment;
 
@@ -56,6 +64,7 @@ public class LabPane extends StackPane {
     private final TerrainTypesContent terrainTypesContent = new TerrainTypesContent();
     private final LabTerrainsContent terrainsContent;
     private final LabTestWorldContent testWorldContent;
+    private final LabTrainingContent trainingContent;
 
     private final List<LabPage> pages = new ArrayList<>();
     private final List<Button> tabButtons = new ArrayList<>();
@@ -64,10 +73,12 @@ public class LabPane extends StackPane {
     private final Label subtitleLabel = new Label();
     private final HBox tabBar = new HBox(4);
     private final Button testWorldButton;
+    private final Button trainingButton;
+    private final Button backToEditorsButton;
     private final Button closeButton;
     /** What the subtitle says over the editors, which depends on whether a game is going */
     private String editorsSubtitle = "";
-    private boolean showingTestWorld = false;
+    private LabView shownView = LabView.EDITORS;
     private @Nullable LabPage shownPage = null;
 
     private boolean simulationWasRunning = false;
@@ -83,9 +94,12 @@ public class LabPane extends StackPane {
         setMaxWidth(Double.MAX_VALUE);
         setMaxHeight(Double.MAX_VALUE);
 
-        agentsContent = new LabAgentsContent(environment, agentInteractions, actions::onAgentLibraryChanged, this::tryDesignInTestWorld);
+        agentsContent = new LabAgentsContent(environment, agentInteractions, actions::onAgentLibraryChanged, this::tryDesignInTestWorld,
+                this::trainDesign);
         terrainsContent = new LabTerrainsContent(actions::openTerrainEditor);
         testWorldContent = new LabTestWorldContent(agentsContent::getDesignedAgent);
+        trainingContent = new LabTrainingContent(agentsContent::getDesignedAgent, agentsContent::useTrainedBrain,
+                actions::onAgentLibraryChanged);
 
         // ---- Header ----
         titleLabel.getStyleClass().add("title-label");
@@ -94,12 +108,14 @@ public class LabPane extends StackPane {
         subtitleLabel.setStyle("-fx-font-weight: normal;");
         VBox titleBox = new VBox(2, titleLabel, subtitleLabel);
 
-        // Stands apart from the tabs, since the test world is somewhere to try things out, not another editor
-        testWorldButton = AgentEditorPane.createPrimaryButton("", this::toggleTestWorld);
+        // These stand apart from the tabs, since the test world and training are places to try things out, not more editors
+        testWorldButton = AgentEditorPane.createPrimaryButton("▶  Test World", () -> showView(LabView.TEST_WORLD));
+        trainingButton = AgentEditorPane.createPrimaryButton("Training", () -> showView(LabView.TRAINING));
+        backToEditorsButton = AgentEditorPane.createButton("Back to Editors", this::showEditors);
         closeButton = AgentEditorPane.createButton("Close", this::close);
         Region headerSpacer = new Region();
         HBox.setHgrow(headerSpacer, Priority.ALWAYS);
-        HBox headerRow = new HBox(12, titleBox, headerSpacer, testWorldButton, closeButton);
+        HBox headerRow = new HBox(12, titleBox, headerSpacer, testWorldButton, trainingButton, backToEditorsButton, closeButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         // ---- Tabs ----
@@ -199,6 +215,7 @@ public class LabPane extends StackPane {
     public void close() {
         if (!isShowing() || !agentsContent.askToLeaveUnsavedChanges()) return;
         testWorldContent.onHidden();
+        trainingContent.onLabClosed();
         gamePane.getChildren().remove(this);
         if (simulationWasRunning) environment.startSimulation();
         simulationWasRunning = false;
@@ -209,74 +226,118 @@ public class LabPane extends StackPane {
     }
 
     /**
-     * In the test world, Escape first closes whatever is open in it, then goes back to the editors. Otherwise it closes the Lab.
+     * In the test world or training, Escape first closes whatever is open in its world, then goes back to the editors.
+     * Otherwise it closes the Lab.
      */
     public void onEscapePressed() {
-        if (!showingTestWorld) {
+        boolean usedInView = switch (shownView) {
+            case EDITORS -> false;
+            case TEST_WORLD -> testWorldContent.onEscapePressed();
+            case TRAINING -> trainingContent.onEscapePressed();
+        };
+        if (shownView == LabView.EDITORS) {
             close();
-        } else if (!testWorldContent.onEscapePressed()) {
+        } else if (!usedInView) {
             showEditors();
         }
     }
 
     /**
-     * Space pauses and resumes the test world.
+     * Space pauses and resumes the test world, or the world the best brain is watched in.
      *
      * @return Whether Space was used
      */
     public boolean onSpacePressed() {
-        return showingTestWorld && testWorldContent.onSpacePressed();
+        return switch (shownView) {
+            case EDITORS -> false;
+            case TEST_WORLD -> testWorldContent.onSpacePressed();
+            case TRAINING -> trainingContent.onSpacePressed();
+        };
     }
 
 
     /*
-     * The test world:
+     * The test world and training:
      */
 
-    private void toggleTestWorld() {
-        if (showingTestWorld) {
+    private void showView(@NotNull LabView view) {
+        if (view == LabView.EDITORS) {
             showEditors();
-        } else {
-            showTestWorld();
+            return;
         }
-    }
-
-    private void showTestWorld() {
-        if (showingTestWorld) return;
-        showingTestWorld = true;
-        titleLabel.setText("Test World");
-        subtitleLabel.setText("A small world of its own for trying out your agents, foods and terrains. It doesn't touch your game.");
-        testWorldButton.setText("Back to Editors");
-        tabBar.setVisible(false);
-        tabBar.setManaged(false);
-        pageHolder.getChildren().setAll(testWorldContent);
-        testWorldContent.onShown();
+        if (view == shownView) return;
+        hideShownView();
+        shownView = view;
+        if (view == LabView.TEST_WORLD) {
+            titleLabel.setText("Test World");
+            subtitleLabel.setText("A small world of its own for trying out your agents, foods and terrains. It doesn't touch your game.");
+            pageHolder.getChildren().setAll(testWorldContent);
+            testWorldContent.onShown();
+        } else {
+            titleLabel.setText("Training");
+            subtitleLabel.setText("Evolve an agent's brain for a goal, in an arena of your choosing. It keeps going while you visit the other pages.");
+            pageHolder.getChildren().setAll(trainingContent);
+        }
+        showHeaderButtons();
     }
 
     /**
-     * Goes back to the editors' tabs, on the one that was last shown. The test world stops, so it doesn't run in the background.
+     * Pauses the world of the view that is being left, so it doesn't run in the background. Training itself carries on.
+     */
+    private void hideShownView() {
+        switch (shownView) {
+            case EDITORS -> { }
+            case TEST_WORLD -> testWorldContent.onHidden();
+            case TRAINING -> trainingContent.onHidden();
+        }
+    }
+
+    /**
+     * Goes back to the editors' tabs, on the one that was last shown.
      */
     private void showEditors() {
-        boolean wasShowingTestWorld = showingTestWorld;
-        showingTestWorld = false;
-        testWorldContent.onHidden();
+        boolean wasShowingAnotherView = shownView != LabView.EDITORS;
+        hideShownView();
+        shownView = LabView.EDITORS;
         titleLabel.setText("The Lab");
         subtitleLabel.setText(editorsSubtitle);
-        testWorldButton.setText("▶  Test World");
-        tabBar.setVisible(true);
-        tabBar.setManaged(true);
-        if (wasShowingTestWorld && shownPage != null) {
+        showHeaderButtons();
+        if (wasShowingAnotherView && shownPage != null) {
             pageHolder.getChildren().setAll(shownPage.content());
             shownPage.onShown().run();
         }
     }
 
     /**
+     * Shows the buttons for the views that aren't being shown, and the tabs only over the editors.
+     */
+    private void showHeaderButtons() {
+        boolean showingEditors = shownView == LabView.EDITORS;
+        setShown(testWorldButton, shownView != LabView.TEST_WORLD);
+        setShown(trainingButton, shownView != LabView.TRAINING);
+        setShown(backToEditorsButton, !showingEditors);
+        setShown(tabBar, showingEditors);
+    }
+
+    private static void setShown(@NotNull Node node, boolean shown) {
+        node.setVisible(shown);
+        node.setManaged(shown);
+    }
+
+    /**
      * Opens the test world with the agent being designed in it.
      */
     private void tryDesignInTestWorld() {
-        showTestWorld();
+        showView(LabView.TEST_WORLD);
         testWorldContent.includeDesignedAgent();
+    }
+
+    /**
+     * Opens training, with the agent being designed as the one to train.
+     */
+    private void trainDesign() {
+        showView(LabView.TRAINING);
+        trainingContent.useDesignAsTrainee();
     }
 
     /**

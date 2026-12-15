@@ -127,9 +127,10 @@ final class LabAgentsContent extends HBox {
     /**
      * @param onLibraryChanged Called after an agent is saved to or deleted from the library
      * @param onTryInTestWorld Called when the Try in Test World button is pressed
+     * @param onTrainBrain     Called when the brain card's Train button is pressed
      */
     LabAgentsContent(@NotNull Environment environment, @NotNull AgentInteractions agentInteractions, @NotNull Runnable onLibraryChanged,
-                     @NotNull Runnable onTryInTestWorld) {
+                     @NotNull Runnable onTryInTestWorld, @NotNull Runnable onTrainBrain) {
         super(18);
         this.environment = environment;
         this.agentInteractions = agentInteractions;
@@ -180,14 +181,15 @@ final class LabAgentsContent extends HBox {
         });
         Button copyBrainButton = createSmallButton("Copy From Library...", this::copyBrainFromLibrary);
         keepOriginalBrainButton = createSmallButton("Undo", () -> chooseBrain(startingData.brain(), describeStartingBrain()));
-        HBox brainButtonRow = new HBox(8, randomBrainButton, copyBrainButton, keepOriginalBrainButton);
+        Button trainBrainButton = createSmallButton("Train...", onTrainBrain);
+        HBox brainButtonRow = new HBox(8, randomBrainButton, copyBrainButton, trainBrainButton, keepOriginalBrainButton);
         freezeBrainCheckBox.getStyleClass().add("value-label");
         freezeBrainCheckBox.setFocusTraversable(false);
         freezeBrainCheckBox.selectedProperty().addListener((_, _, _) -> markChanged());
         VBox brainCard = AgentDesignForm.createCard("BRAIN", brainLabel, brainButtonRow, freezeBrainCheckBox,
                 AgentDesignForm.createHint("The brain is the agent's neural network, which turns what it sees into how it moves. "
                         + "A random brain rarely does much at first. Copying the brain of an agent that evolved in a game gives "
-                        + "it that agent's habits. A frozen brain is passed down to its descendants exactly."));
+                        + "it that agent's habits, and training evolves one for it. A frozen brain is passed down to its descendants exactly."));
         brainCard.setAlignment(Pos.TOP_LEFT);
 
         // ---- What the numbers mean ----
@@ -442,6 +444,16 @@ final class LabAgentsContent extends HBox {
 
     private @NotNull String describeStartingBrain() {
         return (agentFile != null) ? "Its own brain, as it was saved" : "A random brain";
+    }
+
+    /**
+     * Gives the agent being designed a brain trained for it in the Lab's training.
+     *
+     * @param description Where the brain came from, for the brain card
+     */
+    void useTrainedBrain(@NotNull NeuralNetwork brain, @NotNull String description) {
+        if (startingData == null) return;
+        chooseBrain(brain, description);
     }
 
     private void chooseBrain(@NotNull NeuralNetwork brain, @NotNull String description) {

@@ -158,6 +158,8 @@ public class TimeSeriesChart extends Region {
     private boolean logarithmicPrimaryAxis;
     /** Told when the player presses the Log button, so the choice can be remembered. */
     private @Nullable Consumer<Boolean> onLogarithmicToggled = null;
+    /** What each sample is called in the hover readout, before its number along the bottom */
+    private String sampleName = "Tick";
 
     /**
      * Makes a chart whose left axis starts out linear.
@@ -329,6 +331,15 @@ public class TimeSeriesChart extends Region {
         this.onLogarithmicToggled = onLogarithmicToggled;
     }
 
+    /**
+     * @param sampleName What each sample is called in the hover readout, such as "Generation" for a chart over
+     *                   generations instead of ticks. "Tick" unless this is called.
+     */
+    public void setSampleName(@NotNull String sampleName) {
+        this.sampleName = sampleName;
+        redraw();
+    }
+
 
     /*
      * Drawing:
@@ -427,8 +438,10 @@ public class TimeSeriesChart extends Region {
             } else {
                 gc.setTextAlign(TextAlignment.CENTER);
             }
-            gc.fillText(formatAxisValue(firstTick + fraction * (lastTick - firstTick)),
-                    plotArea.left() + fraction * plotArea.width(), plotArea.bottom() + 11);
+            // Samples are counted in whole numbers (ticks or generations), so each label is rounded to one, and put where that number is
+            long labelValue = Math.round(firstTick + fraction * (lastTick - firstTick));
+            double labelFraction = (lastTick > firstTick) ? (labelValue - firstTick) / (lastTick - firstTick) : fraction;
+            gc.fillText(formatAxisValue(labelValue), plotArea.left() + labelFraction * plotArea.width(), plotArea.bottom() + 11);
         }
     }
 
@@ -559,7 +572,7 @@ public class TimeSeriesChart extends Region {
         gc.setLineWidth(1);
         gc.strokeLine(sampleX, plotArea.top(), sampleX, plotArea.bottom());
 
-        String headerText = "Tick " + String.format(Locale.US, "%,d", Math.round(ticks[sampleIndex]));
+        String headerText = sampleName + " " + String.format(Locale.US, "%,d", Math.round(ticks[sampleIndex]));
         String[] lineTexts = new String[seriesStyles.size()];
         double widestTextWidth = measureTextWidth(headerText);
         for (int seriesIndex = 0; seriesIndex < seriesStyles.size(); seriesIndex++) {
