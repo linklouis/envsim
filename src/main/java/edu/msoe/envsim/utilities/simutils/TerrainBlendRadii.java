@@ -22,6 +22,24 @@ public final class TerrainBlendRadii {
     public record Pair(@NotNull TerrainType first, @NotNull TerrainType second) {
     }
 
+    /**
+     * How a pair of built-in terrain types blends when the player hasn't chosen
+     */
+    private record DefaultBlend(@NotNull TerrainType oneSide, @NotNull TerrainType otherSide, double radius, double roundness) {
+        private boolean isFor(@NotNull TerrainType first, @NotNull TerrainType second) {
+            return (first.isSameKindAs(oneSide) && second.isSameKindAs(otherSide))
+                    || (first.isSameKindAs(otherSide) && second.isSameKindAs(oneSide));
+        }
+    }
+
+    private static final List<DefaultBlend> DEFAULT_BLENDS = List.of(
+            new DefaultBlend(TerrainType.DESERT, TerrainType.STANDARD, 6.0, 0.1),
+            new DefaultBlend(TerrainType.DESERT, TerrainType.MARSH, 2.5, 0.05),
+            new DefaultBlend(TerrainType.DESERT, TerrainType.WATER, 1.5, 0.5),
+            new DefaultBlend(TerrainType.STANDARD, TerrainType.MARSH, 8.5, 0.1),
+            new DefaultBlend(TerrainType.STANDARD, TerrainType.WATER, 5.5, 0.55),
+            new DefaultBlend(TerrainType.MARSH, TerrainType.WATER, 9.0, 0.1));
+
     /** By {@link #pairKey} */
     private final Map<String, Double> radii;
     /** By {@link #pairKey}. A pair not in here has {@link #defaultRoundness}. */
@@ -79,10 +97,24 @@ public final class TerrainBlendRadii {
     }
 
     /**
-     * @return How round two terrains' meeting is when the player hasn't chosen. Water meets dry land (grass or desert)
-     * along a smooth shoreline, and every other pair reaches into each other in patches.
+     * @return How far two terrains blend when the player hasn't chosen. The built-in pairs have their own, and other pairs don't blend.
+     */
+    public static double defaultRadius(@NotNull TerrainType first, @NotNull TerrainType second) {
+        for (DefaultBlend defaultBlend : DEFAULT_BLENDS) {
+            if (defaultBlend.isFor(first, second)) return defaultBlend.radius();
+        }
+        return 0;
+    }
+
+    /**
+     * @return How round two terrains' meeting is when the player hasn't chosen. The built-in pairs have their own.
+     * For other pairs, water meets dry land (grass or desert) along a smooth shoreline, and every other pair reaches
+     * into each other in patches.
      */
     public static double defaultRoundness(@NotNull TerrainType first, @NotNull TerrainType second) {
+        for (DefaultBlend defaultBlend : DEFAULT_BLENDS) {
+            if (defaultBlend.isFor(first, second)) return defaultBlend.roundness();
+        }
         boolean oneIsWater = first.countsAsWater() || second.countsAsWater();
         boolean oneIsMarsh = first.isSameKindAs(TerrainType.MARSH) || second.isSameKindAs(TerrainType.MARSH);
         return (oneIsWater && !oneIsMarsh) ? 1 : 0;

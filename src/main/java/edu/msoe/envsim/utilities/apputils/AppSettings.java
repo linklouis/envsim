@@ -45,7 +45,6 @@ public final class AppSettings {
     private static final String TERRAIN_BLEND_RADIUS_KEY = "terrainBlendRadius";
     /** How many tiles away a tile's color reaches when terrain edges are blended. The first version of the blend used 1. */
     public static final double MAX_TERRAIN_BLEND_RADIUS = 20;
-    public static final double DEFAULT_TERRAIN_BLEND_RADIUS = 3;
     /** Each pair of terrains' blend roundness is saved under this, followed by the two types. */
     private static final String TERRAIN_BLEND_ROUNDNESS_KEY = "terrainBlendRoundness";
     /**
@@ -154,13 +153,14 @@ public final class AppSettings {
     private static @NotNull TerrainBlendRadii readTerrainBlendRadii() {
         Properties properties = loadProperties();
         // A settings file from before each pair had its own radius gives its one radius to the pairs that blended then
-        double oldSingleRadius = parseBlendRadius(properties.getProperty(TERRAIN_BLEND_RADIUS_KEY), DEFAULT_TERRAIN_BLEND_RADIUS);
+        String oldSingleRadius = properties.getProperty(TERRAIN_BLEND_RADIUS_KEY);
 
         TerrainBlendRadii radii = TerrainBlendRadii.none();
         // The built-in pairs that blend when the player hasn't chosen
         for (TerrainBlendRadii.Pair pair : TerrainBlendRadii.allPairs(TerrainType.BUILT_IN_TERRAIN_TYPES)) {
-            if (blendsByDefault(pair.first(), pair.second())) {
-                radii = radii.with(pair.first(), pair.second(), oldSingleRadius);
+            double defaultRadius = defaultBlendRadius(pair.first(), pair.second());
+            if (defaultRadius > 0) {
+                radii = radii.with(pair.first(), pair.second(), parseBlendRadius(oldSingleRadius, defaultRadius));
             }
         }
 
@@ -206,8 +206,7 @@ public final class AppSettings {
     }
 
     /**
-     * @return How round two terrains' meeting is when the player hasn't chosen. Water meets dry land (grass or desert)
-     * along a smooth shoreline, and every other pair reaches into each other in patches.
+     * @return How round two terrains' meeting is when the player hasn't chosen (see {@link TerrainBlendRadii#defaultRoundness})
      */
     public static double defaultBlendRoundness(@NotNull TerrainType first, @NotNull TerrainType second) {
         return TerrainBlendRadii.defaultRoundness(first, second);
@@ -228,18 +227,10 @@ public final class AppSettings {
     }
 
     /**
-     * @return Whether two terrains blend when the player hasn't chosen: the ones that look like they'd fade into each other
+     * @return How far two terrains blend when the player hasn't chosen (see {@link TerrainBlendRadii#defaultRadius})
      */
-    public static boolean blendsByDefault(@NotNull TerrainType first, @NotNull TerrainType second) {
-        return isPair(first, second, TerrainType.DESERT, TerrainType.STANDARD)
-                || isPair(first, second, TerrainType.STANDARD, TerrainType.MARSH)
-                || isPair(first, second, TerrainType.MARSH, TerrainType.WATER);
-    }
-
-    private static boolean isPair(@NotNull TerrainType first, @NotNull TerrainType second,
-                                  @NotNull TerrainType oneSide, @NotNull TerrainType otherSide) {
-        return (first.isSameKindAs(oneSide) && second.isSameKindAs(otherSide))
-                || (first.isSameKindAs(otherSide) && second.isSameKindAs(oneSide));
+    public static double defaultBlendRadius(@NotNull TerrainType first, @NotNull TerrainType second) {
+        return TerrainBlendRadii.defaultRadius(first, second);
     }
 
     /**

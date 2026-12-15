@@ -279,7 +279,7 @@ public class SettingsContent extends HBox {
                     roundness -> AppSettings.setTerrainBlendRoundness(first, second, roundness),
                     roundness -> String.format(Locale.US, "%.0f%%", roundness * 100));
             resetters.add(() -> {
-                reachSlider.setValue(AppSettings.blendsByDefault(first, second) ? AppSettings.DEFAULT_TERRAIN_BLEND_RADIUS : 0);
+                reachSlider.setValue(AppSettings.defaultBlendRadius(first, second));
                 roundnessSlider.setValue(AppSettings.defaultBlendRoundness(first, second));
             });
             rows.add(createPairRow(terrainName(first) + " – " + terrainName(second), reachSlider, roundnessSlider));
