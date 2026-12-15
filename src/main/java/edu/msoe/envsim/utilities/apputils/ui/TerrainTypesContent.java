@@ -28,6 +28,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.function.DoubleFunction;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsDescription;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsRow;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.markAsDanger;
+
 /**
  * The Terrain Types page: the terrain types in the {@link TerrainLibrary}, which the terrain editor paints with and
  * every new game is played with. The list on the left picks a terrain type, and the right side edits it: its name and
@@ -72,10 +77,10 @@ public class TerrainTypesContent extends HBox {
     private final NumberControl lateralGripControl;
     private final NumberControl turningResistanceControl;
     private final NumberControl walkingResistanceControl;
-    private final ChoiceControl movesThroughWaterControl;
+    private final SegmentedBar movesThroughWaterControl;
     private final NumberControl swimSkillControl;
     private final NumberControl foodValueControl;
-    private final ChoiceControl countsAsWaterControl;
+    private final SegmentedBar countsAsWaterControl;
 
     public TerrainTypesContent() {
         super(20);
@@ -88,9 +93,9 @@ public class TerrainTypesContent extends HBox {
         terrainListScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(terrainListScrollPane, Priority.ALWAYS);
 
-        addButton = createButton("Add Terrain", this::addTerrainType);
-        Button importButton = createButton("Import from Terrain...", this::importTerrainTypes);
-        Button restoreButton = createButton("Restore Built-in Terrains", this::restoreBuiltInTerrainTypes);
+        addButton = createSettingsButton("Add Terrain", this::addTerrainType);
+        Button importButton = createSettingsButton("Import from Terrain...", this::importTerrainTypes);
+        Button restoreButton = createSettingsButton("Restore Built-in Terrains", this::restoreBuiltInTerrainTypes);
         addButton.setMaxWidth(Double.MAX_VALUE);
         importButton.setMaxWidth(Double.MAX_VALUE);
         restoreButton.setMaxWidth(Double.MAX_VALUE);
@@ -109,10 +114,9 @@ public class TerrainTypesContent extends HBox {
         nameField.setPrefWidth(WIDE_CONTROL_WIDTH);
         nameField.textProperty().addListener((_, _, _) -> onControlsChanged());
         colorPicker.setOnAction(_ -> onControlsChanged());
-        Button duplicateButton = createButton("Duplicate", this::duplicateSelectedTerrainType);
-        deleteButton = createButton("Delete", this::deleteSelectedTerrainType);
-        deleteButton.getStyleClass().remove("sim-button");
-        deleteButton.getStyleClass().add("danger-button");
+        Button duplicateButton = createSettingsButton("Duplicate", this::duplicateSelectedTerrainType);
+        deleteButton = createSettingsButton("Delete", this::deleteSelectedTerrainType);
+        markAsDanger(deleteButton);
 
         HBox nameRow = new HBox(10, nameField, colorPicker);
         nameRow.setAlignment(Pos.CENTER_RIGHT);
@@ -128,8 +132,8 @@ public class TerrainTypesContent extends HBox {
         libraryStatusLabel.setWrapText(true);
 
         VBox identityGroup = createGroup(null,
-                createRow("Name and color", "How the terrain is listed and drawn.", nameRow),
-                createRow("Copy or delete", "The four built-in terrains can be changed, but not deleted.", terrainButtonsRow));
+                createSettingsRow("Name and color", "How the terrain is listed and drawn.", nameRow),
+                createSettingsRow("Copy or delete", "The four built-in terrains can be changed, but not deleted.", terrainButtonsRow));
 
         lateralGripControl = new NumberControl(0, 1, 0.05, grip -> String.format(Locale.US, "%.0f%%", grip * 100));
         turningResistanceControl = new NumberControl(TerrainType.MIN_TURNING_RESISTANCE, MAX_TURNING_RESISTANCE, 0.05,
@@ -137,29 +141,29 @@ public class TerrainTypesContent extends HBox {
         walkingResistanceControl = new NumberControl(0, MAX_WALKING_RESISTANCE, 0.005,
                 resistance -> resistance <= 0 ? "None" : String.format(Locale.US, "%.3f", resistance));
         VBox movementGroup = createGroup("Moving on it",
-                createRow("Sideways grip", "How much of an agent's sideways sliding the ground stops. At 100% agents only "
+                createSettingsRow("Sideways grip", "How much of an agent's sideways sliding the ground stops. At 100% agents only "
                         + "move the way they face, and water has none.", lateralGripControl.node),
-                createRow("Turning resistance", "How hard it is to turn here. 1× is the easiest.", turningResistanceControl.node),
-                createRow("Walking resistance", "How much the ground holds agents back as they move.", walkingResistanceControl.node));
+                createSettingsRow("Turning resistance", "How hard it is to turn here. 1× is the easiest.", turningResistanceControl.node),
+                createSettingsRow("Walking resistance", "How much the ground holds agents back as they move.", walkingResistanceControl.node));
 
-        movesThroughWaterControl = new ChoiceControl("Air", "Water");
+        movesThroughWaterControl = new SegmentedBar(List.of("Air", "Water"), 0, _ -> onControlsChanged());
         swimSkillControl = new NumberControl(0, 1, 0.05, skill -> String.format(Locale.US, "%.0f%%", skill * 100));
         VBox swimmingGroup = createGroup("Swimming",
-                createRow("Moves through", "What agents push through here. Water drags far more than air.",
-                        movesThroughWaterControl.node),
-                createRow("Swim skill it suits", "Agents whose swim skill is closest to this move fastest here. Dry land "
+                createSettingsRow("Moves through", "What agents push through here. Water drags far more than air.",
+                        movesThroughWaterControl),
+                createSettingsRow("Swim skill it suits", "Agents whose swim skill is closest to this move fastest here. Dry land "
                         + "is 0%, and open water is 100%.", swimSkillControl.node));
 
         foodValueControl = new NumberControl(0, MAX_FOOD_VALUE, 0.05, value -> String.format(Locale.US, "%.2f×", value));
-        countsAsWaterControl = new ChoiceControl("No", "Yes");
+        countsAsWaterControl = new SegmentedBar(List.of("No", "Yes"), 0, _ -> onControlsChanged());
         VBox foodGroup = createGroup("Food",
-                createRow("Food value", "How much the food growing here is worth to agents. 1× is ordinary.", foodValueControl.node),
-                createRow("Counts as water", "Whether foods that grow along water (like reeds) grow along its edges. "
-                        + "Which terrains each food grows on is set on the Food Types page.", countsAsWaterControl.node));
+                createSettingsRow("Food value", "How much the food growing here is worth to agents. 1× is ordinary.", foodValueControl.node),
+                createSettingsRow("Counts as water", "Whether foods that grow along water (like reeds) grow along its edges. "
+                        + "Which terrains each food grows on is set on the Food Types page.", countsAsWaterControl));
 
         Label titleLabel = new Label("Terrain Types");
         titleLabel.getStyleClass().add("settings-page-title");
-        Label subtitleLabel = createDescription("The terrain editor paints with these, and every new game is played with "
+        Label subtitleLabel = createSettingsDescription("The terrain editor paints with these, and every new game is played with "
                 + "them. Changes are saved straight away. Terrains and saved games keep their own copy of the terrain types "
                 + "they use, so they still load after one is changed or deleted.");
 
@@ -349,10 +353,10 @@ public class TerrainTypesContent extends HBox {
         lateralGripControl.setValue(terrainType.getLateralGrip());
         turningResistanceControl.setValue(terrainType.getTurningResistance());
         walkingResistanceControl.setValue(terrainType.getWalkingResistance());
-        movesThroughWaterControl.setSecondChosen(terrainType.isLiquid());
+        movesThroughWaterControl.showChoice(terrainType.isLiquid() ? 1 : 0);
         swimSkillControl.setValue(terrainType.getSwimSkillRequired());
         foodValueControl.setValue(terrainType.getFoodValue());
-        countsAsWaterControl.setSecondChosen(terrainType.countsAsWater());
+        countsAsWaterControl.showChoice(terrainType.countsAsWater() ? 1 : 0);
         fillingInControls = false;
         showProblem(null);
     }
@@ -378,13 +382,14 @@ public class TerrainTypesContent extends HBox {
         TerrainType oldTerrainType = terrainTypes.get(selectedIndex);
         // A density from a hand-edited library file is kept, unless the player switches between air and water
         double fluidDensity = oldTerrainType.getFluidDensity();
-        if (movesThroughWaterControl.isSecondChosen() != oldTerrainType.isLiquid()) {
-            fluidDensity = movesThroughWaterControl.isSecondChosen() ? PhysicsMath.WATER_DENSITY : PhysicsMath.AIR_DENSITY;
+        boolean movesThroughWater = movesThroughWaterControl.getChoice() == 1;
+        if (movesThroughWater != oldTerrainType.isLiquid()) {
+            fluidDensity = movesThroughWater ? PhysicsMath.WATER_DENSITY : PhysicsMath.AIR_DENSITY;
         }
         TerrainType editedTerrainType = new TerrainType(oldTerrainType.ordinal(), oldTerrainType.getId(), name,
                 colorPicker.getValue(), turningResistanceControl.getValue(), lateralGripControl.getValue(),
                 walkingResistanceControl.getValue(), swimSkillControl.getValue(), fluidDensity, foodValueControl.getValue(),
-                countsAsWaterControl.isSecondChosen());
+                countsAsWaterControl.getChoice() == 1);
 
         boolean listNeedsRedrawing = !editedTerrainType.getDisplayName().equals(oldTerrainType.getDisplayName())
                 || !editedTerrainType.getColor().equals(oldTerrainType.getColor());
@@ -485,54 +490,6 @@ public class TerrainTypesContent extends HBox {
     }
 
     /**
-     * Two buttons joined into one bar, where the chosen one is filled in, like the Settings page's choices.
-     */
-    private final class ChoiceControl {
-        private final Button firstButton;
-        private final Button secondButton;
-        private boolean secondChosen = false;
-        private final HBox node;
-
-        private ChoiceControl(@NotNull String firstName, @NotNull String secondName) {
-            firstButton = createSegment(firstName, false);
-            secondButton = createSegment(secondName, true);
-            firstButton.getStyleClass().add("segment-first");
-            secondButton.getStyleClass().add("segment-last");
-            node = new HBox(firstButton, secondButton);
-            node.setMaxWidth(Region.USE_PREF_SIZE);
-            showChoice();
-        }
-
-        private @NotNull Button createSegment(@NotNull String name, boolean isSecond) {
-            Button button = new Button(name);
-            button.getStyleClass().setAll("button", "segment");
-            button.setFocusTraversable(false);
-            button.setOnAction(_ -> {
-                if (secondChosen == isSecond) return;
-                secondChosen = isSecond;
-                showChoice();
-                onControlsChanged();
-            });
-            return button;
-        }
-
-        private boolean isSecondChosen() {
-            return secondChosen;
-        }
-
-        private void setSecondChosen(boolean chosen) {
-            secondChosen = chosen;
-            showChoice();
-        }
-
-        private void showChoice() {
-            firstButton.getStyleClass().remove("segment-selected");
-            secondButton.getStyleClass().remove("segment-selected");
-            (secondChosen ? secondButton : firstButton).getStyleClass().add("segment-selected");
-        }
-    }
-
-    /**
      * A box of rows with lines between them, under an optional heading.
      */
     private static @NotNull VBox createGroup(@Nullable String title, @NotNull Node... rows) {
@@ -554,42 +511,5 @@ public class TerrainTypesContent extends HBox {
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("settings-group-title");
         return new VBox(8, titleLabel, box);
-    }
-
-    /**
-     * A row with a name and description on the left and a control on the right, like the Settings page's rows.
-     */
-    private static @NotNull HBox createRow(@NotNull String name, @NotNull String description, @NotNull Node control) {
-        Label nameLabel = new Label(name);
-        nameLabel.getStyleClass().add("settings-name");
-        // Takes whatever width the control leaves, and wraps the description to fit
-        VBox textColumn = new VBox(3, nameLabel, createDescription(description));
-        HBox.setHgrow(textColumn, Priority.ALWAYS);
-        textColumn.setMinWidth(0);
-
-        HBox controlColumn = new HBox(control);
-        controlColumn.setAlignment(Pos.CENTER_RIGHT);
-        controlColumn.setMinWidth(Region.USE_PREF_SIZE);
-
-        HBox row = new HBox(24, textColumn, controlColumn);
-        row.getStyleClass().add("settings-row");
-        row.setAlignment(Pos.CENTER_LEFT);
-        return row;
-    }
-
-    private static @NotNull Label createDescription(@NotNull String text) {
-        Label descriptionLabel = new Label(text);
-        descriptionLabel.getStyleClass().add("settings-description");
-        descriptionLabel.setWrapText(true);
-        descriptionLabel.setMinHeight(Region.USE_PREF_SIZE);
-        return descriptionLabel;
-    }
-
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().addAll("sim-button", "settings-button");
-        button.setFocusTraversable(false);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

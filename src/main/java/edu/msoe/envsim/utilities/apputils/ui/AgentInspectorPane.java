@@ -17,7 +17,6 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
-import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.scene.shape.Circle;
@@ -422,10 +421,10 @@ public class AgentInspectorPane extends VBox {
             VBox freezeBox = new VBox(4, descriptionLabel, traitsLabel);
 
             if (agentIsAlive) {
-                Button liftButton = createSmallButton("Lift From All", () -> {
+                Button liftButton = createStretchedButton("Lift From All", () -> {
                     if (agentActions != null) agentActions.liftFreeze(freeze);
                 });
-                Button liftFromLineButton = createSmallButton("Lift From This Line", () -> {
+                Button liftFromLineButton = createStretchedButton("Lift From This Line", () -> {
                     if (agentActions != null && currentAgent != null) agentActions.liftFreezeFromLine(currentAgent, freeze);
                 });
                 freezeBox.getChildren().add(new HBox(6, liftButton, liftFromLineButton));
@@ -444,14 +443,13 @@ public class AgentInspectorPane extends VBox {
         }
     }
 
-    private static @NotNull Button createSmallButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
+    /**
+     * @return A button the size of the inspector's other buttons, which shares its row's width with the others
+     */
+    private static @NotNull Button createStretchedButton(@NotNull String text, @NotNull Runnable action) {
+        Button button = UiControls.createButton(text, action);
         button.setStyle("-fx-font-size: 11px;");
-        button.setFocusTraversable(false);
-        button.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(button, Priority.ALWAYS);
-        button.setOnAction(_ -> action.run());
+        UiControls.stretch(button);
         return button;
     }
 

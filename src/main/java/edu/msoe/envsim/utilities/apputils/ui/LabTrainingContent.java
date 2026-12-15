@@ -35,10 +35,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
-import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createSectionTitle;
-import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createSmallButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSectionTitle;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallPrimaryButton;
 
 /**
  * The Lab's training page, where an agent's brain is evolved for a goal (see {@link BrainTrainer}). It has a view of
@@ -166,7 +168,7 @@ final class LabTrainingContent extends HBox {
         // ---- Trainee ----
         traineeChoiceButton.getStyleClass().setAll("button", "settings-select");
         traineeChoiceButton.setFocusTraversable(false);
-        traineeChoiceButton.setPrefWidth(LabControls.SETUP_COLUMN_WIDTH);
+        traineeChoiceButton.setPrefWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
         traineeChoiceButton.setMaxWidth(Double.MAX_VALUE);
         traineeChoiceButton.setAlignment(Pos.CENTER_LEFT);
         Label arrowLabel = new Label("▾");
@@ -178,7 +180,7 @@ final class LabTrainingContent extends HBox {
         showTraineeChoice();
         Label copiesLabel = new Label("Copies in each trial");
         copiesLabel.getStyleClass().add("caption-label");
-        HBox copyCountBar = LabControls.createSegmentedBar(COPY_COUNT_NAMES, copyCountChoice, choice -> copyCountChoice = choice);
+        HBox copyCountBar = new SegmentedBar(COPY_COUNT_NAMES, copyCountChoice, choice -> copyCountChoice = choice);
         HBox copiesRow = new HBox(10, copiesLabel, copyCountBar);
         copiesRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -202,17 +204,17 @@ final class LabTrainingContent extends HBox {
         // ---- Training ----
         setupContent = new VBox(10,
                 createSectionTitle("AGENT TO TRAIN"), traineeChoiceButton, copiesRow,
-                AgentDesignForm.createHint("Its body stays as it is, and only its brain is trained. Every brain is tried on "
+                UiControls.createHint("Its body stays as it is, and only its brain is trained. Every brain is tried on "
                         + "several copies at once, so luck counts for less."),
                 new VBox(10, arenaSetup),
                 createSectionTitle("GOAL"), presetRow, weightsBox,
-                AgentDesignForm.createHint("A brain's score is each of these, averaged over its copies, times how much it counts, all added up."),
+                UiControls.createHint("A brain's score is each of these, averaged over its copies, times how much it counts, all added up."),
                 createSectionTitle("TRAINING"),
                 createChoiceRow("Brains per generation", POPULATION_SIZE_NAMES, populationSizeChoice, choice -> populationSizeChoice = choice),
                 createChoiceRow("Trial length", TRIAL_LENGTH_NAMES, trialLengthChoice, choice -> trialLengthChoice = choice),
                 createChoiceRow("Brain changes", MUTATION_NAMES, mutationChoice, choice -> mutationChoice = choice),
                 createChoiceRow("Stop after", GENERATION_LIMIT_NAMES, generationLimitChoice, choice -> generationLimitChoice = choice),
-                AgentDesignForm.createHint("The best brains of each generation are kept and tried again. The rest are replaced "
+                UiControls.createHint("The best brains of each generation are kept and tried again. The rest are replaced "
                         + "by changed copies of the best. Bigger changes find new habits sooner, but lose good ones more often."));
         setupContent.setPadding(new Insets(0, 8, 0, 0));
         ScrollPane setupScrollPane = new ScrollPane(setupContent);
@@ -221,25 +223,25 @@ final class LabTrainingContent extends HBox {
         setupScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(setupScrollPane, Priority.ALWAYS);
 
-        startButton = AgentEditorPane.createPrimaryButton("Start Training", this::startTraining);
+        startButton = UiControls.createPrimaryButton("Start Training", this::startTraining);
         startButton.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(startButton, Priority.ALWAYS);
-        pauseButton = AgentEditorPane.createButton("Pause", this::togglePause);
-        stopButton = AgentEditorPane.createButton("Stop", this::stopTraining);
+        pauseButton = UiControls.createMediumButton("Pause", this::togglePause);
+        stopButton = UiControls.createMediumButton("Stop", this::stopTraining);
         HBox runButtonRow = new HBox(8, startButton, pauseButton, stopButton);
 
         VBox setupColumn = new VBox(12, setupScrollPane, runButtonRow);
         setupColumn.getStyleClass().add("settings-sidebar");
-        setupColumn.setMinWidth(LabControls.SETUP_COLUMN_WIDTH);
-        setupColumn.setPrefWidth(LabControls.SETUP_COLUMN_WIDTH);
-        setupColumn.setMaxWidth(LabControls.SETUP_COLUMN_WIDTH);
+        setupColumn.setMinWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
+        setupColumn.setPrefWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
+        setupColumn.setMaxWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
 
         // ---- Progress ----
         progressChart.setSampleName("Generation");
         VBox.setVgrow(progressChart, Priority.ALWAYS);
         progressLabel.getStyleClass().add("value-label");
         progressLabel.setWrapText(true);
-        VBox progressCard = AgentDesignForm.createCard("PROGRESS", progressChart, progressLabel);
+        VBox progressCard = UiControls.createCard("PROGRESS", progressChart, progressLabel);
         progressCard.setAlignment(Pos.TOP_LEFT);
         HBox.setHgrow(progressCard, Priority.ALWAYS);
         progressCard.setMinWidth(0);
@@ -261,15 +263,13 @@ final class LabTrainingContent extends HBox {
         }
         watchButton = createSmallButton("Watch", this::watchBestBrain);
         giveToDesignButton = createSmallButton("Give to Design", this::giveBestBrainToDesign);
-        saveButton = createSmallButton("Save...", this::saveBestToLibrary);
-        saveButton.getStyleClass().remove("sim-button");
-        saveButton.getStyleClass().add("selected-button");
+        saveButton = createSmallPrimaryButton("Save...", this::saveBestToLibrary);
         HBox bestButtonRow = new HBox(6, watchButton, giveToDesignButton, saveButton);
         resultLabel.getStyleClass().add("caption-label");
         resultLabel.setStyle("-fx-font-weight: normal; -fx-font-size: 11px;");
         resultLabel.setWrapText(true);
-        VBox bestCard = AgentDesignForm.createCard("BEST BRAIN", bestScoreLabel, performanceRows,
-                AgentDesignForm.createHint("Averaged over its copies and trials. Plants are counted in full stomachs."),
+        VBox bestCard = UiControls.createCard("BEST BRAIN", bestScoreLabel, performanceRows,
+                UiControls.createHint("Averaged over its copies and trials. Plants are counted in full stomachs."),
                 bestButtonRow, resultLabel);
         bestCard.setAlignment(Pos.TOP_LEFT);
         bestCard.setMinWidth(300);
@@ -296,13 +296,13 @@ final class LabTrainingContent extends HBox {
     }
 
     private @NotNull HBox createChoiceRow(@NotNull String name, @NotNull List<String> choiceNames, int initialChoice,
-                                          @NotNull LabControls.ChoiceListener onChosen) {
+                                          @NotNull IntConsumer onChosen) {
         Label nameLabel = new Label(name);
         nameLabel.getStyleClass().add("caption-label");
         nameLabel.setStyle("-fx-font-weight: normal;");
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox row = new HBox(8, nameLabel, spacer, LabControls.createSegmentedBar(choiceNames, initialChoice, onChosen));
+        HBox row = new HBox(8, nameLabel, spacer, new SegmentedBar(choiceNames, initialChoice, onChosen));
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
     }
@@ -326,7 +326,7 @@ final class LabTrainingContent extends HBox {
         weightLabel.setText(describeWeight(weightSlider.getValue()));
         weightSliders.put(term, weightSlider);
 
-        return new VBox(2, nameRow, weightSlider, AgentDesignForm.createHint(term.getDescription()));
+        return new VBox(2, nameRow, weightSlider, UiControls.createHint(term.getDescription()));
     }
 
     private static @NotNull String describeWeight(double weight) {

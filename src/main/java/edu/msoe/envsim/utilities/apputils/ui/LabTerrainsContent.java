@@ -49,7 +49,7 @@ final class LabTerrainsContent extends VBox {
 
         Label titleLabel = new Label("Terrains");
         titleLabel.getStyleClass().add("settings-page-title");
-        Label descriptionLabel = AgentDesignForm.createHint("The maps games are played on. Open one in the terrain editor to paint it, "
+        Label descriptionLabel = UiControls.createHint("The maps games are played on. Open one in the terrain editor to paint it, "
                 + "or start a new one. New games are started on them from the main menu.");
         descriptionLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: normal;");
 
@@ -64,8 +64,8 @@ final class LabTerrainsContent extends VBox {
         terrainScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(terrainScrollPane, Priority.ALWAYS);
 
-        Button newTerrainButton = AgentEditorPane.createButton("New Terrain...", () -> openTerrainEditor.accept(null));
-        editTerrainButton = AgentEditorPane.createPrimaryButton("Open in Terrain Editor", this::editSelectedTerrain);
+        Button newTerrainButton = UiControls.createMediumButton("New Terrain...", () -> openTerrainEditor.accept(null));
+        editTerrainButton = UiControls.createPrimaryButton("Open in Terrain Editor", this::editSelectedTerrain);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox buttonRow = new HBox(10, spacer, newTerrainButton, editTerrainButton);

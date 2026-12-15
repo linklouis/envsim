@@ -7,7 +7,6 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
-import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
@@ -16,6 +15,9 @@ import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
+
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createMediumButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createPrimaryButton;
 
 /**
  * A screen for changing an agent's stats and food preferences (see {@link AgentDesignForm}). New agents are made in the
@@ -116,8 +118,8 @@ public class AgentEditorPane extends StackPane {
                     titleLabel.setText("Edit Agent");
                     subtitleLabel.setText("Applying replaces this agent with an edited copy. The copy keeps its brain, place, heading, age and share of its health.");
                     buttonRow.getChildren().setAll(
-                            createButton("Cancel", this::close),
-                            createButton("Reset", () -> designForm.showAgent(originalData, healthShare, FrozenTraits.NONE, environment.getFoodTypes())),
+                            createMediumButton("Cancel", this::close),
+                            createMediumButton("Reset", () -> designForm.showAgent(originalData, healthShare, FrozenTraits.NONE, environment.getFoodTypes())),
                             createPrimaryButton("Apply", this::applyEdits));
                     designForm.showAgent(originalData, healthShare, FrozenTraits.NONE, environment.getFoodTypes());
                     gamePane.getChildren().add(this);
@@ -160,22 +162,6 @@ public class AgentEditorPane extends StackPane {
     /*
      * Building blocks:
      */
-
-    static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setStyle("-fx-font-size: 13px; -fx-padding: 8 20;");
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    static @NotNull Button createPrimaryButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = createButton(text, action);
-        button.getStyleClass().remove("sim-button");
-        button.getStyleClass().add("selected-button");
-        return button;
-    }
 
     private record AgentDataAndHealth(@NotNull AgentData agentData, double healthShare) {
     }

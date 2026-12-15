@@ -49,14 +49,14 @@ final class LabTestWorldContent extends HBox {
         setupScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(setupScrollPane, Priority.ALWAYS);
 
-        startButton = AgentEditorPane.createPrimaryButton("Start", this::startTestWorld);
+        startButton = UiControls.createPrimaryButton("Start", this::startTestWorld);
         startButton.setMaxWidth(Double.MAX_VALUE);
 
         VBox setupColumn = new VBox(12, setupScrollPane, startButton);
         setupColumn.getStyleClass().add("settings-sidebar");
-        setupColumn.setMinWidth(LabControls.SETUP_COLUMN_WIDTH);
-        setupColumn.setPrefWidth(LabControls.SETUP_COLUMN_WIDTH);
-        setupColumn.setMaxWidth(LabControls.SETUP_COLUMN_WIDTH);
+        setupColumn.setMinWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
+        setupColumn.setPrefWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
+        setupColumn.setMaxWidth(LabWorldSetup.SETUP_COLUMN_WIDTH);
 
         getChildren().addAll(setupColumn, worldView);
         VBox.setVgrow(this, Priority.ALWAYS);

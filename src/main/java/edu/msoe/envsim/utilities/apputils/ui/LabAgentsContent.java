@@ -46,6 +46,10 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.concurrent.CompletableFuture;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallDangerButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallPrimaryButton;
+
 /**
  * The Lab's Agents page: the agent library down the side, and a designer for one agent beside it.
  * <p>
@@ -105,7 +109,6 @@ final class LabAgentsContent extends HBox {
     private final Label statusLabel = new Label();
     private final Button deleteButton;
     private final HBox spawnRow;
-    private final List<Button> spawnCountButtons = new ArrayList<>();
     private int spawnCount = 1;
 
     /** What the designer started from: the saved agent, or the random agent being made. Reset goes back to it. */
@@ -155,7 +158,7 @@ final class LabAgentsContent extends HBox {
         VBox.setVgrow(libraryScrollPane, Priority.ALWAYS);
 
         VBox libraryColumn = new VBox(10, libraryHeaderRow,
-                AgentDesignForm.createHint("Click a saved agent to open it here."), libraryScrollPane);
+                UiControls.createHint("Click a saved agent to open it here."), libraryScrollPane);
         libraryColumn.getStyleClass().add("settings-sidebar");
         libraryColumn.setMinWidth(LIBRARY_COLUMN_WIDTH);
         libraryColumn.setPrefWidth(LIBRARY_COLUMN_WIDTH);
@@ -187,8 +190,8 @@ final class LabAgentsContent extends HBox {
         freezeBrainCheckBox.getStyleClass().add("value-label");
         freezeBrainCheckBox.setFocusTraversable(false);
         freezeBrainCheckBox.selectedProperty().addListener((_, _, _) -> markChanged());
-        VBox brainCard = AgentDesignForm.createCard("BRAIN", brainLabel, brainButtonRow, freezeBrainCheckBox,
-                AgentDesignForm.createHint("The brain is the agent's neural network, which turns what it sees into how it moves. "
+        VBox brainCard = UiControls.createCard("BRAIN", brainLabel, brainButtonRow, freezeBrainCheckBox,
+                UiControls.createHint("The brain is the agent's neural network, which turns what it sees into how it moves. "
                         + "A random brain rarely does much at first. Copying the brain of an agent that evolved in a game gives "
                         + "it that agent's habits, and training evolves one for it. A frozen brain is passed down to its descendants exactly."));
         brainCard.setAlignment(Pos.TOP_LEFT);
@@ -197,8 +200,8 @@ final class LabAgentsContent extends HBox {
         readoutsGrid.setHgap(10);
         readoutsGrid.setVgap(4);
         readoutsGrid.getColumnConstraints().addAll(new ColumnConstraints(READOUT_NAME_COLUMN_WIDTH), new ColumnConstraints());
-        VBox readoutsCard = AgentDesignForm.createCard("WHAT THE NUMBERS MEAN", readoutsGrid,
-                AgentDesignForm.createHint("Energy use is at a game's full difficulty, with full health, not counting turning, "
+        VBox readoutsCard = UiControls.createCard("WHAT THE NUMBERS MEAN", readoutsGrid,
+                UiControls.createHint("Energy use is at a game's full difficulty, with full health, not counting turning, "
                         + "attacking or healing. Games start out much easier, and get harder as they go."));
         readoutsCard.setAlignment(Pos.TOP_LEFT);
 
@@ -224,39 +227,21 @@ final class LabAgentsContent extends HBox {
 
         // ---- Actions ----
         statusLabel.setWrapText(true);
-        deleteButton = createSmallButton("Delete", this::deleteAgentFile);
-        deleteButton.getStyleClass().remove("sim-button");
-        deleteButton.getStyleClass().add("danger-button");
+        deleteButton = createSmallDangerButton("Delete", this::deleteAgentFile);
         Button resetButton = createSmallButton("Reset", () -> showAgent(startingData, agentFile, nameField.getText()));
         Button randomizeButton = createSmallButton("Randomize Stats", this::randomizeStats);
         Button tryInTestWorldButton = createSmallButton("Try in Test World", onTryInTestWorld);
 
         Label spawnLabel = new Label("Spawn");
         spawnLabel.getStyleClass().add("caption-label");
-        HBox spawnCountBar = new HBox();
-        for (int countIndex = 0; countIndex < SPAWN_COUNTS.size(); countIndex++) {
-            int count = SPAWN_COUNTS.get(countIndex);
-            Button countButton = new Button(String.valueOf(count));
-            countButton.getStyleClass().setAll("button", "segment");
-            if (countIndex == 0) countButton.getStyleClass().add("segment-first");
-            if (countIndex == SPAWN_COUNTS.size() - 1) countButton.getStyleClass().add("segment-last");
-            countButton.setFocusTraversable(false);
-            countButton.setOnAction(_ -> {
-                spawnCount = count;
-                updateSpawnCountButtons();
-            });
-            spawnCountButtons.add(countButton);
-            spawnCountBar.getChildren().add(countButton);
-        }
-        updateSpawnCountButtons();
+        SegmentedBar spawnCountBar = new SegmentedBar(SPAWN_COUNTS.stream().map(String::valueOf).toList(),
+                SPAWN_COUNTS.indexOf(spawnCount), countIndex -> spawnCount = SPAWN_COUNTS.get(countIndex));
         Button spawnInViewButton = createSmallButton("In View", () -> spawn(false));
         Button spawnRandomlyButton = createSmallButton("Randomly", () -> spawn(true));
         spawnRow = new HBox(8, spawnLabel, spawnCountBar, spawnInViewButton, spawnRandomlyButton);
         spawnRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button saveButton = createSmallButton("Save to Library", this::saveToLibrary);
-        saveButton.getStyleClass().remove("sim-button");
-        saveButton.getStyleClass().add("selected-button");
+        Button saveButton = createSmallPrimaryButton("Save to Library", this::saveToLibrary);
 
         Region actionSpacer = new Region();
         HBox.setHgrow(actionSpacer, Priority.ALWAYS);
@@ -700,14 +685,6 @@ final class LabAgentsContent extends HBox {
         }, Platform::runLater);
     }
 
-    private void updateSpawnCountButtons() {
-        for (int countIndex = 0; countIndex < spawnCountButtons.size(); countIndex++) {
-            Button countButton = spawnCountButtons.get(countIndex);
-            countButton.getStyleClass().remove("segment-selected");
-            if (SPAWN_COUNTS.get(countIndex) == spawnCount) countButton.getStyleClass().add("segment-selected");
-        }
-    }
-
     private void showStatus(@NotNull String message, boolean good) {
         statusLabel.setText(message);
         statusLabel.setStyle(good ? STATUS_STYLE_GOOD : STATUS_STYLE_BAD);
@@ -735,7 +712,7 @@ final class LabAgentsContent extends HBox {
         libraryCardsBox.getChildren().clear();
         libraryCards.clear();
         if (loadedAgentFiles.isEmpty()) {
-            libraryCardsBox.getChildren().add(AgentDesignForm.createHint("No saved agents yet. Agents saved here, or from the "
+            libraryCardsBox.getChildren().add(UiControls.createHint("No saved agents yet. Agents saved here, or from the "
                     + "agent inspector during a game, show up here."));
             return;
         }
@@ -805,14 +782,5 @@ final class LabAgentsContent extends HBox {
         String fileName = agentFile.getName();
         return fileName.endsWith(AgentSpawnerPane.AGENT_EXTENSION)
                 ? fileName.substring(0, fileName.length() - AgentSpawnerPane.AGENT_EXTENSION.length()) : fileName;
-    }
-
-    private static @NotNull Button createSmallButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setStyle("-fx-font-size: 12px; -fx-padding: 6 14;");
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

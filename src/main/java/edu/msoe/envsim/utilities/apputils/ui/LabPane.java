@@ -109,10 +109,10 @@ public class LabPane extends StackPane {
         VBox titleBox = new VBox(2, titleLabel, subtitleLabel);
 
         // These stand apart from the tabs, since the test world and training are places to try things out, not more editors
-        testWorldButton = AgentEditorPane.createPrimaryButton("▶  Test World", () -> showView(LabView.TEST_WORLD));
-        trainingButton = AgentEditorPane.createPrimaryButton("Training", () -> showView(LabView.TRAINING));
-        backToEditorsButton = AgentEditorPane.createButton("Back to Editors", this::showEditors);
-        closeButton = AgentEditorPane.createButton("Close", this::close);
+        testWorldButton = UiControls.createPrimaryButton("▶  Test World", () -> showView(LabView.TEST_WORLD));
+        trainingButton = UiControls.createPrimaryButton("Training", () -> showView(LabView.TRAINING));
+        backToEditorsButton = UiControls.createMediumButton("Back to Editors", this::showEditors);
+        closeButton = UiControls.createMediumButton("Close", this::close);
         Region headerSpacer = new Region();
         HBox.setHgrow(headerSpacer, Priority.ALWAYS);
         HBox headerRow = new HBox(12, titleBox, headerSpacer, testWorldButton, trainingButton, backToEditorsButton, closeButton);

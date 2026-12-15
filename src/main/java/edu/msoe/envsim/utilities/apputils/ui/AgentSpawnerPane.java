@@ -40,6 +40,8 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.markAsDanger;
+
 /**
  * The agent library: every agent saved in the {@code agents} folder, with its details and the controls to
  * spawn it into the world or delete it.
@@ -131,7 +133,7 @@ public class AgentSpawnerPane extends VBox {
         countLabel.getStyleClass().add("telemetry-category-label");
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        Button newAgentButton = createButton("New Agent...", onNewAgent);
+        Button newAgentButton = createCompactButton("New Agent...", onNewAgent);
         HBox headerRow = new HBox(10, titleLabel, spacer, countLabel, newAgentButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -152,25 +154,24 @@ public class AgentSpawnerPane extends VBox {
         detailsNameLabel.setWrapText(true);
         detailsNameLabel.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(detailsNameLabel, Priority.ALWAYS);
-        Button openInLabButton = createButton("Open in Lab", () -> {
+        Button openInLabButton = createCompactButton("Open in Lab", () -> {
             SavedAgent selected = findSelected();
             if (selected != null && selected.data() != null) onOpenInLab.accept(selected.file());
         });
-        Button closeDetailsButton = createButton("Close", this::closeDetails);
+        Button closeDetailsButton = createCompactButton("Close", this::closeDetails);
         HBox detailsHeaderRow = new HBox(10, detailsNameLabel, openInLabButton, closeDetailsButton);
         detailsHeaderRow.setAlignment(Pos.CENTER_LEFT);
 
         statsGrid.setHgap(10);
         statsGrid.setVgap(3);
 
-        spawnInViewButton = createButton("Spawn in View", this::spawnInView);
-        spawnRandomlyButton = createButton("Spawn Randomly", this::spawnRandomly);
-        Button deleteButton = createButton("Delete", this::deleteSelected);
-        deleteButton.getStyleClass().remove("sim-button");
-        deleteButton.getStyleClass().add("danger-button");
+        spawnInViewButton = createCompactButton("Spawn in View", this::spawnInView);
+        spawnRandomlyButton = createCompactButton("Spawn Randomly", this::spawnRandomly);
+        Button deleteButton = createCompactButton("Delete", this::deleteSelected);
+        markAsDanger(deleteButton);
 
-        spawnGroupInViewButton = createButton("Spawn " + SPAWN_GROUP_SIZE + " in View", this::spawnGroupInView);
-        spawnGroupRandomlyButton = createButton("Spawn " + SPAWN_GROUP_SIZE + " Randomly", this::spawnGroupRandomly);
+        spawnGroupInViewButton = createCompactButton("Spawn " + SPAWN_GROUP_SIZE + " in View", this::spawnGroupInView);
+        spawnGroupRandomlyButton = createCompactButton("Spawn " + SPAWN_GROUP_SIZE + " Randomly", this::spawnGroupRandomly);
 
         HBox buttonRow = new HBox(8, spawnInViewButton, spawnRandomlyButton, deleteButton);
         buttonRow.setAlignment(Pos.CENTER);
@@ -562,12 +563,12 @@ public class AgentSpawnerPane extends VBox {
         Popups.showError(title, header, message);
     }
 
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
+    /**
+     * @return A button small enough for the narrow library panel
+     */
+    private static @NotNull Button createCompactButton(@NotNull String text, @NotNull Runnable action) {
+        Button button = UiControls.createButton(text, action);
         button.setStyle("-fx-font-size: 11px; -fx-padding: 6 8;");
-        button.setOnAction(_ -> action.run());
         return button;
     }
 }

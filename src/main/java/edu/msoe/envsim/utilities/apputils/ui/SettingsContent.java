@@ -32,6 +32,11 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createColumnHeading;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsDescription;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsRow;
+
 /**
  * Everything on the Settings page. A list of categories down the left side picks which page is shown on the right.
  * Each page is made of groups of rows, and each row has the setting's name and a short description on the left and
@@ -167,7 +172,7 @@ public class SettingsContent extends HBox {
     private static @NotNull VBox createPage(@NotNull String title, @NotNull String subtitle, @NotNull Node... groups) {
         Label titleLabel = new Label(title);
         titleLabel.getStyleClass().add("settings-page-title");
-        Label subtitleLabel = createDescription(subtitle);
+        Label subtitleLabel = createSettingsDescription(subtitle);
 
         VBox header = new VBox(4, titleLabel, subtitleLabel);
         VBox page = new VBox(18, header);
@@ -212,60 +217,13 @@ public class SettingsContent extends HBox {
         return divider;
     }
 
-    /**
-     * A row with the setting's name and description on the left and its control on the right.
-     */
-    private static @NotNull HBox createRow(@NotNull String name, @NotNull String description, @NotNull Node control) {
-        return createRow(name, createDescription(description), null, control);
-    }
-
-    /**
-     * @param descriptionLabel The description, as a label the caller can keep changing
-     * @param badgeText        A small tag next to the name, such as "Needs restart", or {@code null} for none
-     */
-    private static @NotNull HBox createRow(@NotNull String name, @NotNull Label descriptionLabel, @Nullable String badgeText,
-                                           @NotNull Node control) {
-        Label nameLabel = new Label(name);
-        nameLabel.getStyleClass().add("settings-name");
-        HBox nameRow = new HBox(8, nameLabel);
-        nameRow.setAlignment(Pos.CENTER_LEFT);
-        if (badgeText != null) {
-            Label badgeLabel = new Label(badgeText);
-            badgeLabel.getStyleClass().add("settings-badge");
-            nameRow.getChildren().add(badgeLabel);
-        }
-
-        // Takes whatever width the control leaves, and wraps the description to fit. Its preferred width isn't set to
-        // zero to share the row, since the description would then be measured one word per line and make the row huge.
-        VBox textColumn = new VBox(3, nameRow, descriptionLabel);
-        HBox.setHgrow(textColumn, Priority.ALWAYS);
-        textColumn.setMinWidth(0);
-
-        HBox controlColumn = new HBox(control);
-        controlColumn.setAlignment(Pos.CENTER_RIGHT);
-        controlColumn.setMinWidth(Region.USE_PREF_SIZE);
-
-        HBox row = new HBox(24, textColumn, controlColumn);
-        row.getStyleClass().add("settings-row");
-        row.setAlignment(Pos.CENTER_LEFT);
-        return row;
-    }
-
-    private static @NotNull Label createDescription(@NotNull String text) {
-        Label descriptionLabel = new Label(text);
-        descriptionLabel.getStyleClass().add("settings-description");
-        descriptionLabel.setWrapText(true);
-        descriptionLabel.setMinHeight(Region.USE_PREF_SIZE);
-        return descriptionLabel;
-    }
-
 
     /*
      * The settings:
      */
 
     private @NotNull Node createFrameRateSetting() {
-        return createRow("Maximum frame rate",
+        return createSettingsRow("Maximum frame rate",
                 "Frames per second. The world can't be drawn more than 60 times a second, so these divide evenly into 60. "
                         + "A lower limit leaves more of the computer to the simulation.",
                 createSegmentedControl(AppSettings.MAX_FRAMES_PER_SECOND_CHOICES, String::valueOf,
@@ -273,7 +231,7 @@ public class SettingsContent extends HBox {
     }
 
     private @NotNull Node createUnitSystemSetting() {
-        return createRow("Units",
+        return createSettingsRow("Units",
                 "What lengths, speeds and masses are shown in, here and in the agent inspector. Pixels are what the simulation uses itself.",
                 createSegmentedControl(Arrays.asList(UnitSystem.values()), UnitSystem::getDisplayName,
                         AppSettings::getUnitSystem, AppSettings::setUnitSystem));
@@ -285,7 +243,7 @@ public class SettingsContent extends HBox {
                 amount -> String.format(Locale.US, "%.0f%%", amount * 100));
         HBox sliderWithValue = createSliderWithValue(amountSlider);
         sliderWithValue.setPrefWidth(WIDE_CONTROL_WIDTH);
-        return createRow("Overall blend", "Scales the reach of every pair of terrains below at once.", sliderWithValue);
+        return createSettingsRow("Overall blend", "Scales the reach of every pair of terrains below at once.", sliderWithValue);
     }
 
     /**
@@ -325,7 +283,7 @@ public class SettingsContent extends HBox {
             rows.add(createPairRow(terrainName(first) + " – " + terrainName(second), reachSlider, roundnessSlider));
         }
 
-        Label explanationLabel = createDescription("Reach is how many tiles two terrains reach into each other where they "
+        Label explanationLabel = createSettingsDescription("Reach is how many tiles two terrains reach into each other where they "
                 + "meet, and zero is a hard edge. Roundness is how they meet: at 0% in ragged patches and islands, and at "
                 + "100% along a smooth, rounded edge that fades from one to the other.");
         explanationLabel.setMaxWidth(Double.MAX_VALUE);
@@ -334,7 +292,7 @@ public class SettingsContent extends HBox {
         explanationRow.getStyleClass().add("settings-row");
         rows.add(explanationRow);
 
-        Button resetButton = createButton("Reset All", () -> resetters.forEach(Runnable::run));
+        Button resetButton = createSettingsButton("Reset All", () -> resetters.forEach(Runnable::run));
         resetButton.getStyleClass().add("settings-small-button");
         return createGroup("Between each pair of terrains", resetButton, rows.toArray(Node[]::new));
     }
@@ -370,14 +328,6 @@ public class SettingsContent extends HBox {
         sliderWithValue.setMaxWidth(Double.MAX_VALUE);
         HBox.setHgrow(sliderWithValue, Priority.ALWAYS);
         return sliderWithValue;
-    }
-
-    private static @NotNull Label createColumnHeading(@NotNull String text) {
-        Label heading = new Label(text);
-        heading.getStyleClass().add("settings-column-heading");
-        heading.setMaxWidth(Double.MAX_VALUE);
-        heading.setPrefWidth(0);
-        return heading;
     }
 
     /**
@@ -420,7 +370,7 @@ public class SettingsContent extends HBox {
     }
 
     private @NotNull Node createDifficultyControlSetting() {
-        Label descriptionLabel = createDescription("");
+        Label descriptionLabel = createSettingsDescription("");
         Runnable updateDescription = () -> descriptionLabel.setText(
                 DIFFICULTY_CONTROL_DESCRIPTIONS.get(AppSettings.getDifficultyControlMode()) + " Takes effect the next time EnvSim starts.");
         refreshers.add(updateDescription);
@@ -435,7 +385,7 @@ public class SettingsContent extends HBox {
                     }
                     updateDescription.run();
                 });
-        return createRow("Difficulty control", descriptionLabel, "Needs restart", choices);
+        return createSettingsRow("Difficulty control", descriptionLabel, "Needs restart", choices);
     }
 
     private @NotNull Node createDefaultTerrainSetting() {
@@ -455,7 +405,7 @@ public class SettingsContent extends HBox {
         refreshers.add(updateButton);
         updateButton.run();
 
-        return createRow("Default terrain", "The terrain that is picked when you start a new game.", chooseButton);
+        return createSettingsRow("Default terrain", "The terrain that is picked when you start a new game.", chooseButton);
     }
 
     private void chooseDefaultTerrain() {
@@ -481,7 +431,7 @@ public class SettingsContent extends HBox {
     }
 
     private @NotNull Node createChartRangeSetting() {
-        return createRow("Min and max lines",
+        return createSettingsRow("Min and max lines",
                 "Whether charts of averages (size, vision, field of view, food preference, attack and defense) also show the "
                         + "smallest and largest value. A chart you've switched with its own Range button keeps its own choice.",
                 createSegmentedControl(List.of(true, false), shown -> shown ? "Shown" : "Hidden",
@@ -489,12 +439,12 @@ public class SettingsContent extends HBox {
     }
 
     private @NotNull Node createChartResetSetting() {
-        Button resetButton = createButton("Reset Chart Choices", () -> {
+        Button resetButton = createSettingsButton("Reset Chart Choices", () -> {
             boolean confirmed = Popups.confirm("Reset Charts", "Reset every chart?",
                     "Every stats chart goes back to its default Log and Range choice.");
             if (confirmed) AppSettings.resetChartChoices();
         });
-        return createRow("Chart choices", "Forgets every Log and Range button you have pressed on the stats charts.", resetButton);
+        return createSettingsRow("Chart choices", "Forgets every Log and Range button you have pressed on the stats charts.", resetButton);
     }
 
 
@@ -507,42 +457,14 @@ public class SettingsContent extends HBox {
      */
     private <T> @NotNull HBox createSegmentedControl(@NotNull List<T> choices, @NotNull Function<T, String> nameOf,
                                                      @NotNull Supplier<T> currentChoice, @NotNull Consumer<T> onChosen) {
-        HBox segmentedControl = new HBox();
-        segmentedControl.setMaxWidth(Region.USE_PREF_SIZE);
-        List<Button> buttons = new ArrayList<>();
-        Runnable highlightCurrentChoice = () -> {
-            for (int choiceIndex = 0; choiceIndex < buttons.size(); choiceIndex++) {
-                boolean isCurrent = choices.get(choiceIndex).equals(currentChoice.get());
-                buttons.get(choiceIndex).getStyleClass().remove("segment-selected");
-                if (isCurrent) buttons.get(choiceIndex).getStyleClass().add("segment-selected");
-            }
-        };
-
-        for (int choiceIndex = 0; choiceIndex < choices.size(); choiceIndex++) {
-            T choice = choices.get(choiceIndex);
-            Button button = new Button(nameOf.apply(choice));
-            button.getStyleClass().setAll("button", "segment");
-            // The ends of the bar are rounded, and the buttons between them are square so they join up
-            if (choiceIndex == 0) button.getStyleClass().add("segment-first");
-            if (choiceIndex == choices.size() - 1) button.getStyleClass().add("segment-last");
-            button.setFocusTraversable(false);
-            button.setOnAction(_ -> {
-                onChosen.accept(choice);
-                highlightCurrentChoice.run();
-            });
-            buttons.add(button);
-            segmentedControl.getChildren().add(button);
-        }
+        SegmentedBar segmentedBar = new SegmentedBar(choices.stream().map(nameOf).toList(), choices.indexOf(currentChoice.get()), _ -> { });
+        // The setting can also be changed from elsewhere, so the bar always shows what it actually is
+        Runnable highlightCurrentChoice = () -> segmentedBar.showChoice(choices.indexOf(currentChoice.get()));
+        segmentedBar.setOnChosen(choiceIndex -> {
+            onChosen.accept(choices.get(choiceIndex));
+            highlightCurrentChoice.run();
+        });
         refreshers.add(highlightCurrentChoice);
-        highlightCurrentChoice.run();
-        return segmentedControl;
-    }
-
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().addAll("sim-button", "settings-button");
-        button.setFocusTraversable(false);
-        button.setOnAction(_ -> action.run());
-        return button;
+        return segmentedBar;
     }
 }

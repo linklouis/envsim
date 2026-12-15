@@ -5,7 +5,6 @@ import edu.msoe.envsim.entities.Food.FoodType;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
-import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.fertility.FoodHabitat;
 import javafx.geometry.Insets;
@@ -33,6 +32,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.function.DoubleFunction;
+
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createColumnHeading;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsDescription;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSettingsRow;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.markAsDanger;
 
 /**
  * The Food Types page: the foods in the {@link FoodLibrary}, which every new game is played with. The list on the left
@@ -105,8 +110,8 @@ public class FoodTypesContent extends HBox {
         foodListScrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(foodListScrollPane, Priority.ALWAYS);
 
-        Button addButton = createButton("Add Food", this::addFood);
-        Button restoreButton = createButton("Restore Built-in Foods", this::restoreBuiltInFoods);
+        Button addButton = createSettingsButton("Add Food", this::addFood);
+        Button restoreButton = createSettingsButton("Restore Built-in Foods", this::restoreBuiltInFoods);
         addButton.setMaxWidth(Double.MAX_VALUE);
         restoreButton.setMaxWidth(Double.MAX_VALUE);
 
@@ -124,10 +129,9 @@ public class FoodTypesContent extends HBox {
         nameField.setPrefWidth(WIDE_CONTROL_WIDTH);
         nameField.textProperty().addListener((_, _, _) -> onControlsChanged());
         colorPicker.setOnAction(_ -> onControlsChanged());
-        Button duplicateButton = createButton("Duplicate", this::duplicateSelectedFood);
-        deleteButton = createButton("Delete", this::deleteSelectedFood);
-        deleteButton.getStyleClass().remove("sim-button");
-        deleteButton.getStyleClass().add("danger-button");
+        Button duplicateButton = createSettingsButton("Duplicate", this::duplicateSelectedFood);
+        deleteButton = createSettingsButton("Delete", this::deleteSelectedFood);
+        markAsDanger(deleteButton);
 
         HBox nameRow = new HBox(10, nameField, colorPicker);
         nameRow.setAlignment(Pos.CENTER_RIGHT);
@@ -141,14 +145,14 @@ public class FoodTypesContent extends HBox {
         libraryStatusLabel.setWrapText(true);
 
         VBox identityGroup = createGroup(null,
-                createRow("Name and color", "How the food is listed and drawn.", nameRow),
-                createRow("Copy or delete", "A game needs at least one food.", foodButtonsRow));
+                createSettingsRow("Name and color", "How the food is listed and drawn.", nameRow),
+                createSettingsRow("Copy or delete", "A game needs at least one food.", foodButtonsRow));
 
         // Where it grows: one row per terrain (see rebuildTerrainRows), with how well it grows anywhere there and how much more along water
         List<Node> habitatRows = new ArrayList<>();
         habitatRows.add(createHabitatHeadings());
         habitatRows.add(terrainRowsBox);
-        Label habitatExplanation = createDescription("Anywhere is how densely the food grows all over that terrain, where 1 "
+        Label habitatExplanation = createSettingsDescription("Anywhere is how densely the food grows all over that terrain, where 1 "
                 + "is an ordinary amount. Along water is how much more densely it grows near water there. A shoreline is a thin "
                 + "strip, so it needs a big number (tens) for the food to still be common.");
         HBox habitatExplanationRow = new HBox(habitatExplanation);
@@ -163,9 +167,9 @@ public class FoodTypesContent extends HBox {
         waterEdgeWidthControl = new NumberControl(SMALLEST_WATER_EDGE_WIDTH, MAX_WATER_EDGE_WIDTH, 0.5,
                 tiles -> String.format(Locale.US, "%.1f tiles", tiles));
         VBox waterEdgeGroup = createGroup("Along water",
-                createRow("Best distance from water", "Where the along-water bonus is strongest. Water itself is 0 away.",
+                createSettingsRow("Best distance from water", "Where the along-water bonus is strongest. Water itself is 0 away.",
                         preferredWaterDistanceControl.node),
-                createRow("Spread", "About how far from the best distance the bonus has faded to a third.",
+                createSettingsRow("Spread", "About how far from the best distance the bonus has faded to a third.",
                         waterEdgeWidthControl.node));
 
         ticksToGrowHalfwayControl = new NumberControl(SMALLEST_TICKS_TO_GROW_HALFWAY, MAX_TICKS_TO_GROW_HALFWAY, 10,
@@ -175,15 +179,15 @@ public class FoodTypesContent extends HBox {
         largestSizeControl = new NumberControl(SMALLEST_FOOD_SIZE, MAX_FOOD_SIZE, 0.5,
                 pixels -> AppSettings.getUnitSystem().formatLength(pixels));
         VBox growthGroup = createGroup("Growth and size",
-                createRow("Time to grow halfway", "How long a plant takes to grow halfway to its full size, from a seedling or after being bitten. Shorter is faster.",
+                createSettingsRow("Time to grow halfway", "How long a plant takes to grow halfway to its full size, from a seedling or after being bitten. Shorter is faster.",
                         ticksToGrowHalfwayControl.node),
-                createRow("Smallest full size", "The smallest a new plant can grow to. Most plants end up near this.",
+                createSettingsRow("Smallest full size", "The smallest a new plant can grow to. Most plants end up near this.",
                         smallestSizeControl.node),
-                createRow("Largest full size", "The largest a new plant can grow to.", largestSizeControl.node));
+                createSettingsRow("Largest full size", "The largest a new plant can grow to.", largestSizeControl.node));
 
         Label titleLabel = new Label("Food Types");
         titleLabel.getStyleClass().add("settings-page-title");
-        Label subtitleLabel = createDescription("Every new game is played with these foods. Changes are saved straight away "
+        Label subtitleLabel = createSettingsDescription("Every new game is played with these foods. Changes are saved straight away "
                 + "and apply to the next new game. A game that is already going keeps its own foods.");
 
         VBox editorPage = new VBox(18, new VBox(4, titleLabel, subtitleLabel, libraryStatusLabel),
@@ -549,6 +553,8 @@ public class FoodTypesContent extends HBox {
         labelSpace.setMinWidth(TERRAIN_LABEL_WIDTH);
         Label anywhereHeading = createColumnHeading("Anywhere");
         Label alongWaterHeading = createColumnHeading("Along water");
+        HBox.setHgrow(anywhereHeading, Priority.ALWAYS);
+        HBox.setHgrow(alongWaterHeading, Priority.ALWAYS);
         HBox headings = new HBox(16, labelSpace, anywhereHeading, alongWaterHeading);
         headings.getStyleClass().addAll("settings-row", "settings-compact-row");
         return headings;
@@ -567,15 +573,6 @@ public class FoodTypesContent extends HBox {
         row.getStyleClass().addAll("settings-row", "settings-compact-row");
         row.setAlignment(Pos.CENTER_LEFT);
         return row;
-    }
-
-    private static @NotNull Label createColumnHeading(@NotNull String text) {
-        Label heading = new Label(text);
-        heading.getStyleClass().add("settings-column-heading");
-        heading.setMaxWidth(Double.MAX_VALUE);
-        heading.setPrefWidth(0);
-        HBox.setHgrow(heading, Priority.ALWAYS);
-        return heading;
     }
 
     /**
@@ -602,42 +599,5 @@ public class FoodTypesContent extends HBox {
         divider.setPrefHeight(1);
         divider.setMaxHeight(1);
         return divider;
-    }
-
-    /**
-     * A row with a name and description on the left and a control on the right, like the Settings page's rows.
-     */
-    private static @NotNull HBox createRow(@NotNull String name, @NotNull String description, @NotNull Node control) {
-        Label nameLabel = new Label(name);
-        nameLabel.getStyleClass().add("settings-name");
-        // Takes whatever width the control leaves, and wraps the description to fit
-        VBox textColumn = new VBox(3, nameLabel, createDescription(description));
-        HBox.setHgrow(textColumn, Priority.ALWAYS);
-        textColumn.setMinWidth(0);
-
-        HBox controlColumn = new HBox(control);
-        controlColumn.setAlignment(Pos.CENTER_RIGHT);
-        controlColumn.setMinWidth(Region.USE_PREF_SIZE);
-
-        HBox row = new HBox(24, textColumn, controlColumn);
-        row.getStyleClass().add("settings-row");
-        row.setAlignment(Pos.CENTER_LEFT);
-        return row;
-    }
-
-    private static @NotNull Label createDescription(@NotNull String text) {
-        Label descriptionLabel = new Label(text);
-        descriptionLabel.getStyleClass().add("settings-description");
-        descriptionLabel.setWrapText(true);
-        descriptionLabel.setMinHeight(Region.USE_PREF_SIZE);
-        return descriptionLabel;
-    }
-
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().addAll("sim-button", "settings-button");
-        button.setFocusTraversable(false);
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

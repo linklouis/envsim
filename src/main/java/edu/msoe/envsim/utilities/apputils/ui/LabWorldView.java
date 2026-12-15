@@ -24,7 +24,7 @@ import org.jetbrains.annotations.Nullable;
 
 import java.util.List;
 
-import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createSmallButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallButton;
 
 /**
  * A world of the Lab's that is shown and runs live, made from a {@link WorldPlan}: the test world, and the world the
@@ -92,7 +92,7 @@ final class LabWorldView extends VBox {
         Button fitViewButton = createSmallButton("Fit View", this::fitView);
         Label speedLabel = new Label("Speed");
         speedLabel.getStyleClass().add("caption-label");
-        HBox speedBar = LabControls.createSegmentedBar(SPEED_NAMES, speedChoice, choice -> {
+        HBox speedBar = new SegmentedBar(SPEED_NAMES, speedChoice, choice -> {
             speedChoice = choice;
             applySpeed();
         });
@@ -102,7 +102,7 @@ final class LabWorldView extends VBox {
         HBox controlsRow = new HBox(10, pauseButton, speedLabel, speedBar, fitViewButton, controlsSpacer, statusLabel);
         controlsRow.setAlignment(Pos.CENTER_LEFT);
 
-        getChildren().addAll(worldFrame, controlsRow, AgentDesignForm.createHint(hint));
+        getChildren().addAll(worldFrame, controlsRow, UiControls.createHint(hint));
         updateControls();
 
         // Lengths and times in the readouts follow the unit setting

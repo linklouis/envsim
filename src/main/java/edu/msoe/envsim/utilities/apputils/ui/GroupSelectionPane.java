@@ -47,14 +47,14 @@ public class GroupSelectionPane extends VBox {
         HBox headerRow = new HBox(10, titleLabel, spacer, countLabel);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
-        Button feedButton = createButton("Feed", agentInteractions::feedGroupSelection);
-        Button healButton = createButton("Heal", agentInteractions::healGroupSelection);
-        Button killButton = createButton("Kill All  (K)", agentInteractions::killGroupSelection);
+        Button feedButton = createStretchedButton("Feed", agentInteractions::feedGroupSelection);
+        Button healButton = createStretchedButton("Heal", agentInteractions::healGroupSelection);
+        Button killButton = createStretchedButton("Kill All  (K)", agentInteractions::killGroupSelection);
         killButton.setStyle("-fx-text-fill: #ff8888;");
         HBox actionRow = new HBox(8, feedButton, healButton, killButton);
 
-        Button freezeButton = createButton("Freeze...", this::freezeAfterAsking);
-        Button clearButton = createButton("Clear Selection", agentInteractions::clearGroupSelection);
+        Button freezeButton = createStretchedButton("Freeze...", this::freezeAfterAsking);
+        Button clearButton = createStretchedButton("Clear Selection", agentInteractions::clearGroupSelection);
         HBox clearRow = new HBox(8, freezeButton, clearButton);
 
         Label hintLabel = new Label("Hold Shift and drag over the world to select a different area.");
@@ -98,13 +98,12 @@ public class GroupSelectionPane extends VBox {
         countLabel.setText(UnitSystem.formatWholeNumber(agentInteractions.countLivingInGroupSelection()) + " alive");
     }
 
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setMaxWidth(Double.MAX_VALUE);
-        HBox.setHgrow(button, Priority.ALWAYS);
-        button.setOnAction(_ -> action.run());
+    /**
+     * @return A button that shares its row's width with the others
+     */
+    private static @NotNull Button createStretchedButton(@NotNull String text, @NotNull Runnable action) {
+        Button button = UiControls.createButton(text, action);
+        UiControls.stretch(button);
         return button;
     }
 }

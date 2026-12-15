@@ -7,8 +7,6 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.simutils.freezing.FreezableTrait;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import javafx.geometry.HPos;
-import javafx.geometry.Pos;
-import javafx.scene.Node;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Label;
 import javafx.scene.control.Slider;
@@ -31,6 +29,9 @@ import java.util.Locale;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.DoubleFunction;
+
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createCard;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createHint;
 
 /**
  * The stats and food preferences of one agent, laid out as two cards side by side, each stat with a slider and a box to
@@ -476,26 +477,6 @@ final class AgentDesignForm extends HBox {
             grid.getColumnConstraints().add(freezeColumn);
         }
         return grid;
-    }
-
-    static @NotNull VBox createCard(@NotNull String title, @NotNull Node... contents) {
-        Label titleLabel = new Label(title);
-        titleLabel.getStyleClass().add("telemetry-category-label");
-        VBox card = new VBox(10, titleLabel);
-        card.getChildren().addAll(contents);
-        card.setStyle(CARD_STYLE);
-        card.setAlignment(Pos.TOP_CENTER);
-        card.setFillWidth(true);
-        return card;
-    }
-
-    static @NotNull Label createHint(@NotNull String text) {
-        Label hintLabel = new Label(text);
-        hintLabel.getStyleClass().add("caption-label");
-        hintLabel.setStyle("-fx-font-size: 10px; -fx-font-weight: normal;");
-        hintLabel.setWrapText(true);
-        hintLabel.setMaxWidth(Double.MAX_VALUE);
-        return hintLabel;
     }
 
     private static @NotNull Circle createFoodSwatch(@NotNull Color foodColor) {

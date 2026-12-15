@@ -38,6 +38,11 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createCaption;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.setSelectedStyle;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.stretch;
+
 /**
  * The floating control panel in the top left corner: a hamburger button that is always visible, and under it
  * a drawer with collapsible sections for the simulation, the terrain (including the terrain editor), and a
@@ -289,8 +294,7 @@ public class ControlPanel extends VBox {
         editorTools.setManaged(editing);
 
         editToggleButton.setText(editing ? "Back to Simulation  (E)" : "Edit Terrain  (E)");
-        editToggleButton.getStyleClass().removeAll("sim-button", "selected-button");
-        editToggleButton.getStyleClass().add(editing ? "selected-button" : "sim-button");
+        setSelectedStyle(editToggleButton, editing);
 
         if (editing) {
             setOpen(true);
@@ -533,35 +537,6 @@ public class ControlPanel extends VBox {
     /*
      * Building blocks:
      */
-
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static @NotNull Label createCaption(@NotNull String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("caption-label");
-        return label;
-    }
-
-    /**
-     * Lets buttons in a row share the row's width evenly.
-     */
-    private static void stretch(@NotNull Button @NotNull ... buttons) {
-        for (Button button : buttons) {
-            button.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(button, Priority.ALWAYS);
-        }
-    }
-
-    private static void setSelectedStyle(@NotNull Button button, boolean selected) {
-        button.getStyleClass().removeAll("sim-button", "selected-button");
-        button.getStyleClass().add(selected ? "selected-button" : "sim-button");
-    }
 
     /**
      * A button showing three horizontal bars.

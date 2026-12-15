@@ -23,7 +23,6 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -52,6 +51,13 @@ import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createButtonRow;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createCaption;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createMediumButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createPageTitle;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.markAsPrimary;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.markAsDanger;
 
 /**
  * The main menu. It is an overlay that gets added on top of the game pane (like {@link EnvironmentManagerDialog}),
@@ -225,8 +231,7 @@ public class MainMenuPane extends StackPane {
         Button labButton = createMenuButton("Go to Lab", actions::openLab);
         Button settingsButton = createMenuButton("Settings", this::showSettingsPage);
         Button quitButton = createMenuButton("Quit", actions::quit);
-        quitButton.getStyleClass().remove("sim-button");
-        quitButton.getStyleClass().add("danger-button");
+        markAsDanger(quitButton);
 
         homePage = new VBox(14, titleLabel, resumeButton, newGameButton, saveGameButton, loadGameButton, labButton, settingsButton, quitButton);
         homePage.setAlignment(Pos.CENTER);
@@ -247,15 +252,14 @@ public class MainMenuPane extends StackPane {
 
         ScrollPane terrainScrollPane = createScrollPane(terrainTilePane);
 
-        Button newGameBackButton = createSmallButton("Back", this::showHomePage);
-        Button newTerrainButton = createSmallButton("New Terrain", () -> actions.openTerrainEditor(null));
-        editTerrainButton = createSmallButton("Edit Terrain", this::editSelectedTerrain);
-        setDefaultTerrainButton = createSmallButton("Set as Default", this::saveSelectedTerrainAsDefault);
-        startGameButton = createSmallButton("Start", this::startSelectedTerrain);
+        Button newGameBackButton = createMediumButton("Back", this::showHomePage);
+        Button newTerrainButton = createMediumButton("New Terrain", () -> actions.openTerrainEditor(null));
+        editTerrainButton = createMediumButton("Edit Terrain", this::editSelectedTerrain);
+        setDefaultTerrainButton = createMediumButton("Set as Default", this::saveSelectedTerrainAsDefault);
+        startGameButton = createMediumButton("Start", this::startSelectedTerrain);
         markAsPrimary(startGameButton);
-        deleteTerrainButton = createSmallButton("Delete", this::deleteSelectedTerrain);
-        deleteTerrainButton.getStyleClass().remove("sim-button");
-        deleteTerrainButton.getStyleClass().add("danger-button");
+        deleteTerrainButton = createMediumButton("Delete", this::deleteSelectedTerrain);
+        markAsDanger(deleteTerrainButton);
 
         newGamePage = createDialogPage(newGameTitleLabel, terrainPromptLabel, terrainScrollPane,
                 createButtonRow(newGameBackButton, deleteTerrainButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, startGameButton));
@@ -269,8 +273,8 @@ public class MainMenuPane extends StackPane {
         saveNameField.setFocusTraversable(false);
         saveNameField.setOnAction(_ -> saveGame());
 
-        saveBackButton = createSmallButton("Back", this::goBackFromSavePage);
-        confirmSaveButton = createSmallButton("Save", this::saveGame);
+        saveBackButton = createMediumButton("Back", this::goBackFromSavePage);
+        confirmSaveButton = createMediumButton("Save", this::saveGame);
         markAsPrimary(confirmSaveButton);
 
         savePage = createDialogPage(saveTitleLabel, savePromptLabel, saveNameField, createScrollPane(saveList.container),
@@ -280,19 +284,18 @@ public class MainMenuPane extends StackPane {
         Label loadTitleLabel = createPageTitle("Load Game");
         Label loadPromptLabel = createCaption("Choose a saved game");
 
-        loadBackButton = createSmallButton("Back", this::showHomePage);
-        confirmLoadButton = createSmallButton("Load", this::loadSelectedGame);
+        loadBackButton = createMediumButton("Back", this::showHomePage);
+        confirmLoadButton = createMediumButton("Load", this::loadSelectedGame);
         markAsPrimary(confirmLoadButton);
-        deleteSaveButton = createSmallButton("Delete", this::deleteSelectedSave);
-        deleteSaveButton.getStyleClass().remove("sim-button");
-        deleteSaveButton.getStyleClass().add("danger-button");
+        deleteSaveButton = createMediumButton("Delete", this::deleteSelectedSave);
+        markAsDanger(deleteSaveButton);
 
         loadPage = createDialogPage(loadTitleLabel, loadPromptLabel, createScrollPane(loadList.container),
                 loadStatusLabel, createButtonRow(loadBackButton, deleteSaveButton, confirmLoadButton));
 
         // ---- Settings page ----
         Label settingsTitleLabel = createPageTitle("Settings");
-        Button settingsBackButton = createSmallButton("Back", this::showHomePage);
+        Button settingsBackButton = createMediumButton("Back", this::showHomePage);
 
         // The settings scroll on their own, beside their list of categories
         settingsPage = createDialogPage(settingsTitleLabel, settingsContent, createButtonRow(settingsBackButton));
@@ -1099,52 +1102,12 @@ public class MainMenuPane extends StackPane {
         return scrollPane;
     }
 
-    /**
-     * A row with the first button on the left and the rest on the right.
-     */
-    private static @NotNull HBox createButtonRow(@NotNull Button leftButton, @NotNull Button... rightButtons) {
-        HBox spacer = new HBox();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        HBox row = new HBox(12, leftButton, spacer);
-        row.getChildren().addAll(rightButtons);
-        row.setAlignment(Pos.CENTER);
-        return row;
-    }
-
-    private static @NotNull Label createPageTitle(@NotNull String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("title-label");
-        label.setStyle("-fx-font-size: 18px;");
-        return label;
-    }
-
-    private static @NotNull Label createCaption(@NotNull String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("caption-label");
-        return label;
-    }
-
-    private static void markAsPrimary(@NotNull Button button) {
-        button.getStyleClass().remove("sim-button");
-        button.getStyleClass().add("selected-button");
-    }
-
     private static @NotNull Button createMenuButton(@NotNull String text, @NotNull Runnable action) {
         Button button = new Button(text);
         button.getStyleClass().add("sim-button");
         button.setFocusTraversable(false);
         button.setPrefWidth(260);
         button.setStyle("-fx-font-size: 14px; -fx-padding: 10 20;");
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static @NotNull Button createSmallButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setStyle("-fx-font-size: 13px; -fx-padding: 8 20;");
         button.setOnAction(_ -> action.run());
         return button;
     }

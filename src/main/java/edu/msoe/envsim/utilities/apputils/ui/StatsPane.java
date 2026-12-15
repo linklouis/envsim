@@ -34,6 +34,8 @@ import java.util.Locale;
 import java.util.function.Consumer;
 import java.util.function.ToDoubleFunction;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createMediumButton;
+
 /**
  * The stats screen: an overlay (like {@link MainMenuPane}) with the current state of the world at the top and
  * charts of how the run has gone below.
@@ -197,7 +199,7 @@ public class StatsPane extends StackPane {
         tickLabel.getStyleClass().add("telemetry-category-label");
         HBox headerSpacer = new HBox();
         HBox.setHgrow(headerSpacer, Priority.ALWAYS);
-        Button closeButton = createSmallButton("Close", this::close);
+        Button closeButton = createMediumButton("Close", this::close);
         HBox headerRow = new HBox(12, titleLabel, headerSpacer, tickLabel, closeButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -562,14 +564,5 @@ public class StatsPane extends StackPane {
         CollapsibleSection section = new CollapsibleSection(title, true, chart);
         section.setMaxWidth(Double.MAX_VALUE);
         return section;
-    }
-
-    private static @NotNull Button createSmallButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setStyle("-fx-font-size: 13px; -fx-padding: 8 20;");
-        button.setOnAction(_ -> action.run());
-        return button;
     }
 }

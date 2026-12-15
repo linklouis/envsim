@@ -53,6 +53,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createButtonRow;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createCaption;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createMediumButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createPageTitle;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.markAsPrimary;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.setSelectedStyle;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.stretch;
+
 /**
  * The terrain editor: an overlay (like {@link MainMenuPane}) for making and editing terrains without a game running.
  * It works on its own {@link TerrainGrid}, so it never touches the {@link Environment}, and a game in progress
@@ -368,7 +377,7 @@ public class TerrainEditorPane extends StackPane {
                 + " to " + MAX_TERRAIN_SIZE_IN_TILES + " each way)");
         configureTileCountField(widthField);
         configureTileCountField(heightField);
-        Button matchWorldButton = createSmallButton("Match Current World", this::matchCurrentWorldSize);
+        Button matchWorldButton = createMediumButton("Match Current World", this::matchCurrentWorldSize);
         HBox sizeRow = new HBox(10, createCaption("Width"), widthField, createCaption("Height"), heightField, matchWorldButton);
         sizeRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -376,9 +385,9 @@ public class TerrainEditorPane extends StackPane {
         sizeInfoLabel.setWrapText(true);
         setupStatusLabel.setWrapText(true);
 
-        Button backButton = createSmallButton("Back", this::requestClose);
-        Button openExistingButton = createSmallButton("Open Existing...", this::chooseExistingTerrain);
-        Button createButton = createSmallButton("Create", this::createNewTerrain);
+        Button backButton = createMediumButton("Back", this::requestClose);
+        Button openExistingButton = createMediumButton("Open Existing...", this::chooseExistingTerrain);
+        Button createButton = createMediumButton("Create", this::createNewTerrain);
         markAsPrimary(createButton);
 
         setupPage.getChildren().addAll(titleLabel, presetPromptLabel, createScrollPane(presetPane), sizePromptLabel,
@@ -544,7 +553,7 @@ public class TerrainEditorPane extends StackPane {
         terrainInfoLabel.getStyleClass().add("telemetry-category-label");
         HBox headerSpacer = new HBox();
         HBox.setHgrow(headerSpacer, Priority.ALWAYS);
-        Button closeButton = createSmallButton("Close", this::requestClose);
+        Button closeButton = createMediumButton("Close", this::requestClose);
         HBox headerRow = new HBox(12, titleLabel, headerSpacer, terrainInfoLabel, closeButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
@@ -1237,65 +1246,5 @@ public class TerrainEditorPane extends StackPane {
         scrollPane.setHbarPolicy(ScrollPane.ScrollBarPolicy.NEVER);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
         return scrollPane;
-    }
-
-    /**
-     * A row with the first button on the left and the rest on the right.
-     */
-    private static @NotNull HBox createButtonRow(@NotNull Button leftButton, @NotNull Button... rightButtons) {
-        HBox spacer = new HBox();
-        HBox.setHgrow(spacer, Priority.ALWAYS);
-
-        HBox row = new HBox(12, leftButton, spacer);
-        row.getChildren().addAll(rightButtons);
-        row.setAlignment(Pos.CENTER);
-        return row;
-    }
-
-    private static @NotNull Label createPageTitle(@NotNull String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("title-label");
-        label.setStyle("-fx-font-size: 18px;");
-        return label;
-    }
-
-    private static @NotNull Label createCaption(@NotNull String text) {
-        Label label = new Label(text);
-        label.getStyleClass().add("caption-label");
-        return label;
-    }
-
-    private static void markAsPrimary(@NotNull Button button) {
-        button.getStyleClass().remove("sim-button");
-        button.getStyleClass().add("selected-button");
-    }
-
-    private static @NotNull Button createButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = new Button(text);
-        button.getStyleClass().add("sim-button");
-        button.setFocusTraversable(false);
-        button.setOnAction(_ -> action.run());
-        return button;
-    }
-
-    private static @NotNull Button createSmallButton(@NotNull String text, @NotNull Runnable action) {
-        Button button = createButton(text, action);
-        button.setStyle("-fx-font-size: 13px; -fx-padding: 8 20;");
-        return button;
-    }
-
-    /**
-     * Lets buttons in a row share the row's width evenly.
-     */
-    private static void stretch(@NotNull Button @NotNull ... buttons) {
-        for (Button button : buttons) {
-            button.setMaxWidth(Double.MAX_VALUE);
-            HBox.setHgrow(button, Priority.ALWAYS);
-        }
-    }
-
-    private static void setSelectedStyle(@NotNull Button button, boolean selected) {
-        button.getStyleClass().removeAll("sim-button", "selected-button");
-        button.getStyleClass().add(selected ? "selected-button" : "sim-button");
     }
 }

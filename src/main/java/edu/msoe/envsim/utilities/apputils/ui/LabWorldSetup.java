@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.ui;
 
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
+import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.training.WorldPlan;
 import edu.msoe.envsim.utilities.other.Vector;
@@ -38,9 +39,9 @@ import java.util.TreeSet;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 
-import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createSectionTitle;
-import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createSmallButton;
-import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createTinyButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSectionTitle;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createSmallButton;
+import static edu.msoe.envsim.utilities.apputils.ui.UiControls.createTinyButton;
 
 /**
  * The form a world in the Lab is set up with, for the test world and the training arena: its terrain (a preset at a
@@ -52,6 +53,8 @@ import static edu.msoe.envsim.utilities.apputils.ui.LabControls.createTinyButton
  * </p>
  */
 final class LabWorldSetup extends VBox {
+    /** How wide the column the Lab's worlds are set up in is, on the test world and training pages */
+    static final double SETUP_COLUMN_WIDTH = 320;
     private static final int MOST_AGENTS_IN_A_GROUP = 500;
     private static final int RANDOM_GROUP_SIZE = 20;
     private static final int DESIGNED_GROUP_SIZE = 10;
@@ -151,7 +154,7 @@ final class LabWorldSetup extends VBox {
         // ---- Terrain ----
         terrainChoiceButton.getStyleClass().setAll("button", "settings-select");
         terrainChoiceButton.setFocusTraversable(false);
-        terrainChoiceButton.setPrefWidth(LabControls.SETUP_COLUMN_WIDTH);
+        terrainChoiceButton.setPrefWidth(SETUP_COLUMN_WIDTH);
         terrainChoiceButton.setMaxWidth(Double.MAX_VALUE);
         terrainChoiceButton.setAlignment(Pos.CENTER_LEFT);
         Label arrowLabel = new Label("▾");
@@ -160,11 +163,11 @@ final class LabWorldSetup extends VBox {
         terrainChoiceButton.setContentDisplay(ContentDisplay.RIGHT);
         terrainChoiceButton.setGraphicTextGap(8);
         terrainChoiceButton.setOnAction(_ -> chooseTerrain());
-        sizeBar = LabControls.createSegmentedBar(SIZE_NAMES, sizeChoice, choice -> sizeChoice = choice);
+        sizeBar = new SegmentedBar(SIZE_NAMES, sizeChoice, choice -> sizeChoice = choice);
         showTerrainChoice();
 
         // ---- Food ----
-        HBox startingFoodBar = LabControls.createSegmentedBar(STARTING_FOOD_NAMES, startingFoodChoice, choice -> startingFoodChoice = choice);
+        HBox startingFoodBar = new SegmentedBar(STARTING_FOOD_NAMES, startingFoodChoice, choice -> startingFoodChoice = choice);
 
         // ---- Agents ----
         Label addLabel = new Label("Add");
@@ -192,16 +195,16 @@ final class LabWorldSetup extends VBox {
 
         getChildren().addAll(
                 createSectionTitle("TERRAIN"), terrainChoiceButton, sizeBar,
-                AgentDesignForm.createHint("A preset at the size picked, or any saved terrain at its own size."),
+                UiControls.createHint("A preset at the size picked, or any saved terrain at its own size."),
                 createSectionTitle("STARTING FOOD"), startingFoodBar,
-                AgentDesignForm.createHint("Food grows back on its own, where each food grows. The world uses the food library, like a new game."),
+                UiControls.createHint("Food grows back on its own, where each food grows. The world uses the food library, like a new game."),
                 createSectionTitle(agentsTitle), agentGroupsBox, addAgentsRow,
-                AgentDesignForm.createHint(agentsHint),
+                UiControls.createHint(agentsHint),
                 createSectionTitle("DIFFICULTY"), difficultyLabel, difficultySlider,
-                AgentDesignForm.createHint("The difficulty stays where it is put. A game starts near 0% and works its way up to 100%."));
+                UiControls.createHint("The difficulty stays where it is put. A game starts near 0% and works its way up to 100%."));
         if (offersExactCopies) {
             getChildren().addAll(exactCopiesCheckBox,
-                    AgentDesignForm.createHint("Freezes every trait, food preference and the brain, so nothing evolves."));
+                    UiControls.createHint("Freezes every trait, food preference and the brain, so nothing evolves."));
         }
         getChildren().add(setupProblemLabel);
         showGroups();
@@ -276,7 +279,7 @@ final class LabWorldSetup extends VBox {
                 .toList();
         Popups.chooseOne("Add Saved Agents", "Add saved agents to the world", "Agent:", agentNames).ifPresent(chosenName -> {
             File agentFile = agentFiles[agentNames.indexOf(chosenName)];
-            List<Food.FoodType> foodTypes = LabControls.loadLibraryFoodTypes();
+            List<Food.FoodType> foodTypes = loadLibraryFoodTypes();
             AgentData agentData = loadUsableAgent(agentFile, chosenName, foodTypes, this::showSetupProblem);
             if (agentData != null) addGroup(new AgentGroup(GroupKind.LIBRARY, chosenName, agentData, foodTypes, LIBRARY_GROUP_SIZE));
         });
@@ -316,7 +319,7 @@ final class LabWorldSetup extends VBox {
     private void showGroups() {
         agentGroupsBox.getChildren().clear();
         if (agentGroups.isEmpty()) {
-            agentGroupsBox.getChildren().add(AgentDesignForm.createHint(noAgentsHint));
+            agentGroupsBox.getChildren().add(UiControls.createHint(noAgentsHint));
             return;
         }
         for (AgentGroup group : agentGroups) {
@@ -360,10 +363,6 @@ final class LabWorldSetup extends VBox {
             agentGroups.remove(group);
             showGroups();
         });
-
-        for (Button tinyButton : List.of(fewerButton, moreButton, removeButton)) {
-            tinyButton.setMinWidth(Region.USE_PREF_SIZE);
-        }
 
         HBox nameRow = new HBox(6, nameLabel, fewerButton, countLabel, moreButton, removeButton);
         nameRow.setAlignment(Pos.CENTER_LEFT);
@@ -412,7 +411,7 @@ final class LabWorldSetup extends VBox {
         clearSetupProblem();
 
         // The world is played with the libraries, like a new game
-        List<Food.FoodType> foodTypes = LabControls.loadLibraryFoodTypes();
+        List<Food.FoodType> foodTypes = loadLibraryFoodTypes();
         List<TerrainType> terrainTypes = TerrainLibrary.loadOrUseBuiltIn();
         TerrainGrid terrain;
         if (terrainChoice.preset() != null) {
@@ -465,6 +464,17 @@ final class LabWorldSetup extends VBox {
 
     private void showDifficulty() {
         difficultyLabel.setText(String.format(Locale.US, "%.0f%% of full difficulty", difficultySlider.getValue()));
+    }
+
+    /**
+     * @return The food library's foods, which the Lab's worlds are played with, like a new game. The built-in foods if it can't be read.
+     */
+    static @NotNull List<Food.FoodType> loadLibraryFoodTypes() {
+        try {
+            return FoodLibrary.load();
+        } catch (IOException exception) {
+            return Food.BUILT_IN_FOOD_TYPES;
+        }
     }
 
     /**

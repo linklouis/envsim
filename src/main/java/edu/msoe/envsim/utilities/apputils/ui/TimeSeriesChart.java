@@ -301,13 +301,11 @@ public class TimeSeriesChart extends Region {
     }
 
     private void updateRangeButton() {
-        rangeButton.getStyleClass().removeAll("sim-button", "selected-button");
-        rangeButton.getStyleClass().add(showRanges ? "selected-button" : "sim-button");
+        UiControls.setSelectedStyle(rangeButton, showRanges);
     }
 
     private void updateLogarithmicButton() {
-        logarithmicButton.getStyleClass().removeAll("sim-button", "selected-button");
-        logarithmicButton.getStyleClass().add(logarithmicPrimaryAxis ? "selected-button" : "sim-button");
+        UiControls.setSelectedStyle(logarithmicButton, logarithmicPrimaryAxis);
     }
 
     public boolean isLogarithmic() {
