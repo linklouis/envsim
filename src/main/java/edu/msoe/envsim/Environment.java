@@ -9,7 +9,7 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
-import edu.msoe.envsim.utilities.apputils.ui.TerrainBlendOverlay;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainBlendOverlay;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
