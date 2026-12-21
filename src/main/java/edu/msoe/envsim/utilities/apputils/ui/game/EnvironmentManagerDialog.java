@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.ui.game;
 
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.menu.MainMenuPane;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
@@ -130,7 +131,7 @@ public class EnvironmentManagerDialog extends StackPane {
                         deleteCardBtn.getStyleClass().add("danger-button");
                         deleteCardBtn.setStyle("-fx-font-size: 12px;");
                         deleteCardBtn.setFocusTraversable(false);
-                        deleteCardBtn.setDisable(Environment.isBuiltInTerrain(name));
+                        deleteCardBtn.setDisable(BuiltInTerrains.includes(name));
 
                         HBox cardActions = new HBox(8, loadCardBtn, overrideCardBtn, deleteCardBtn);
                         cardActions.setAlignment(Pos.CENTER);

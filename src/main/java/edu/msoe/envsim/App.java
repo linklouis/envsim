@@ -3,6 +3,7 @@ package edu.msoe.envsim;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
+import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.ui.common.*;
@@ -629,7 +630,7 @@ public class App extends Application {
         double zoom = screenBounds.getWidth() / worldWidth;
         defaultWorldArea = (double) worldWidth * worldHeight;
 
-        Environment.createDefaultEnvironments(worldWidth, worldHeight);
+        BuiltInTerrains.write(worldWidth, worldHeight);
 
         // The control panel hides the editor tools when leaving edit mode, and shows them (and opens) when entering it
         Runnable onSimModeStart = () -> {

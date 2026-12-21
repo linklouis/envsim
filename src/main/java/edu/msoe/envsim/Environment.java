@@ -79,15 +79,6 @@ public class Environment extends Canvas {
      * fastest for a few deaths, but from about this many on, copying them into a set first is faster, and much faster in a die-off.
      */
     private static final int SMALLEST_REMOVAL_WORTH_HASHING = 16;
-    /** The terrains written by {@link #createDefaultEnvironments}, by name, in the order they are written */
-    private static final Map<String, TerrainPreset> BUILT_IN_TERRAINS = new LinkedHashMap<>();
-
-    static {
-        BUILT_IN_TERRAINS.put("Standard", TerrainPreset.COAST);
-        BUILT_IN_TERRAINS.put("Island", TerrainPreset.ISLAND);
-        BUILT_IN_TERRAINS.put("Grassland", TerrainPreset.GRASSLAND);
-    }
-
     /**
      * How far out the camera can zoom, as a share of the zoom that fits the whole world in the window.
      * 0.5 lets the world shrink to half the window, and no further, whatever size it is.
@@ -1497,58 +1488,6 @@ public class Environment extends Canvas {
 
         if (simulationWasRunning) {
             startSimulation();
-        }
-    }
-
-    /**
-     * Writes the built-in terrains (Standard, Island and Grassland), sized for a world of {@code worldWidth} by
-     * {@code worldHeight}. The world's size comes from the screen, so one that was made on a different screen is
-     * written again to fit this one. One that already fits is left alone, since each is tens of megabytes.
-     * Any other terrains are never touched.
-     */
-    public static void createDefaultEnvironments(int worldWidth, int worldHeight) {
-        File environmentsDirectory = new File("environments");
-        int terrainWidth = worldWidth / TERRAIN_RESOLUTION_RATIO;
-        int terrainHeight = worldHeight / TERRAIN_RESOLUTION_RATIO;
-
-        for (Map.Entry<String, TerrainPreset> builtInTerrain : BUILT_IN_TERRAINS.entrySet()) {
-            writeDefaultEnvironmentIfOutdated(new File(environmentsDirectory, builtInTerrain.getKey() + ".terrain"),
-                    builtInTerrain.getValue(), terrainWidth, terrainHeight);
-        }
-    }
-
-    /**
-     * @return Whether the terrain with this name is one of the built-in terrains, which are written again every time
-     * the app starts, so deleting one wouldn't last
-     */
-    public static boolean isBuiltInTerrain(@NotNull String terrainName) {
-        return BUILT_IN_TERRAINS.containsKey(terrainName);
-    }
-
-    /**
-     * Writes {@code preset} to {@code terrainFile} at the given size, unless the file is already that size.
-     * A failure is only printed, so one bad file doesn't stop the app from starting.
-     */
-    private static void writeDefaultEnvironmentIfOutdated(@NotNull File terrainFile, @NotNull TerrainPreset preset,
-                                                          int terrainWidth, int terrainHeight) {
-        if (isTerrainFileSize(terrainFile, terrainWidth, terrainHeight)) return;
-        try {
-            TerrainGrid.fromPreset(preset, terrainWidth, terrainHeight, TerrainType.BUILT_IN_TERRAIN_TYPES).save(terrainFile);
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-    }
-
-    /**
-     * @return Whether {@code terrainFile} exists and holds a terrain of exactly this size. Only reads the size at the start of it.
-     */
-    private static boolean isTerrainFileSize(@NotNull File terrainFile, int terrainWidth, int terrainHeight) {
-        if (!terrainFile.exists()) return false;
-        try {
-            TerrainGrid.Size size = TerrainGrid.readSize(terrainFile);
-            return size.width() == terrainWidth && size.height() == terrainHeight;
-        } catch (IOException e) {
-            return false;   // Unreadable, so it gets written again
         }
     }
 

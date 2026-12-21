@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui.menu;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
@@ -560,7 +561,7 @@ public class MainMenuPane extends StackPane {
         if (selectedTerrainFile == null) return;
         File terrainFile = selectedTerrainFile;
         String terrainName = terrainNameOf(terrainFile);
-        if (Environment.isBuiltInTerrain(terrainName)) return;
+        if (BuiltInTerrains.includes(terrainName)) return;
 
         boolean confirmed = Popups.confirm("Delete Terrain", "Delete '" + terrainName + "'?",
                 "This permanently deletes the terrain file. Saved games that were played on it still load, "
@@ -699,7 +700,7 @@ public class MainMenuPane extends StackPane {
         boolean nothingSelected = (selectedTerrainFile == null);
         startGameButton.setDisable(nothingSelected);
         setDefaultTerrainButton.setDisable(nothingSelected);
-        boolean selectedIsBuiltIn = !nothingSelected && Environment.isBuiltInTerrain(terrainNameOf(selectedTerrainFile));
+        boolean selectedIsBuiltIn = !nothingSelected && BuiltInTerrains.includes(terrainNameOf(selectedTerrainFile));
         deleteTerrainButton.setDisable(nothingSelected || selectedIsBuiltIn);
         // The tooltip is the only way to tell why a built-in terrain can't be deleted
         deleteTerrainButton.setTooltip(selectedIsBuiltIn
