@@ -9,6 +9,7 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.ui.game.Camera;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.FertilityOverlay;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainBlendOverlay;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
@@ -79,14 +80,6 @@ public class Environment extends Canvas {
      * fastest for a few deaths, but from about this many on, copying them into a set first is faster, and much faster in a die-off.
      */
     private static final int SMALLEST_REMOVAL_WORTH_HASHING = 16;
-    /**
-     * How far out the camera can zoom, as a share of the zoom that fits the whole world in the window.
-     * 0.5 lets the world shrink to half the window, and no further, whatever size it is.
-     */
-    private static final double MIN_ZOOM_AS_SHARE_OF_WORLD_FIT = 0.5;
-    private static final double MAX_ZOOM = 8.0;
-    /** Going to an agent zooms in at least this far, so the agent is actually visible when you arrive. */
-    private static final double GO_TO_AGENT_MIN_SCALE = 0.1;
     private static final long NANOS_PER_SECOND = 1_000_000_000L;
     /**
      * A frame is allowed to come this much sooner than the frame rate limit asks for, since frames don't arrive at
@@ -247,15 +240,11 @@ public class Environment extends Canvas {
     /** Not final, because a new game or a loaded save can have a different size. See {@link #resizeWorld}. */
     private int worldWidth;
     private int worldHeight;
-    private double scale;
-    private double translateX = 0.0;
-    private double translateY = 0.0;
-    private double lastMouseX;
-    private double lastMouseY;
+    /** Where the view is looking, and how far it is zoomed in */
+    private final Camera camera;
 
     private final Consumer<Agent> onAgentSelected;
     private volatile Agent selectedAgent;
-    private boolean followingSelected = false;
 
     /** Told, on the JavaFX thread, when the simulation hits an error and stops itself. Set by the App. */
     private volatile @Nullable Consumer<Throwable> onSimulationFailed = null;
@@ -317,7 +306,7 @@ public class Environment extends Canvas {
         super(viewWidth, viewHeight);
         difficultyController = new LearnedDifficultyController(difficultyControlMode, difficulty);
         gc = getGraphicsContext2D();
-        scale = zoom;
+        camera = new Camera(this, zoom);
         this.onVisualUpdate = onVisualUpdate;
 
         allocateWorld(worldWidth, worldHeight);
@@ -338,8 +327,8 @@ public class Environment extends Canvas {
 
         this.onAgentSelected = (agent) -> {
             onAgentSelected.accept(agent);
-            if (followingSelected) {
-                centerCameraOn(agent);
+            if (camera.isFollowingSelected()) {
+                camera.centerOn(agent);
             }
         };
 
@@ -362,8 +351,7 @@ public class Environment extends Canvas {
         });
 
         setOnMousePressed(e -> {
-            lastMouseX = e.getX();
-            lastMouseY = e.getY();
+            camera.startDrag(e.getX(), e.getY());
             currentMouseX = e.getX();
             currentMouseY = e.getY();
             mouseInside = true;
@@ -377,9 +365,7 @@ public class Environment extends Canvas {
                     handleTerrainPaint(e.getX(), e.getY(), currentBrush);
                 }
             } else if (mode == Mode.SIMULATION && e.isPrimaryButtonDown()) {
-                double worldX = (e.getX() - translateX) / scale;
-                double worldY = (e.getY() - translateY) / scale;
-                Vector clickPosition = new Vector(worldX, worldY);
+                Vector clickPosition = camera.screenToWorld(e.getX(), e.getY());
 
                 for (Entity entity : mobileEntities) {
                     if (entity instanceof Agent agent) {
@@ -403,12 +389,7 @@ public class Environment extends Canvas {
                 }
                 handleTerrainPaint(e.getX(), e.getY(), currentBrush);
             } else {
-                // Normal panning. Moving the camera by hand stops it following an agent
-                followingSelected = false;
-                translateX += e.getX() - lastMouseX;
-                translateY += e.getY() - lastMouseY;
-                lastMouseX = e.getX();
-                lastMouseY = e.getY();
+                camera.dragTo(e.getX(), e.getY());
             }
         });
 
@@ -433,9 +414,7 @@ public class Environment extends Canvas {
                 if (file.exists()) {
                     try {
                         AgentData data = AgentData.loadFromFile(file, foodTypes);
-                        double worldX = (e.getX() - translateX) / scale;
-                        double worldY = (e.getY() - translateY) / scale;
-                        spawnSelectedAgent(data, new Vector(worldX, worldY));
+                        spawnSelectedAgent(data, camera.screenToWorld(e.getX(), e.getY()));
                         success = true;
                     } catch (Exception ex) {
                         ex.printStackTrace();
@@ -447,18 +426,7 @@ public class Environment extends Canvas {
         });
 
         // Zooming controls
-        setOnScroll(e -> {
-            double rawZoomFactor = e.getDeltaY() > 0 ? 1.05 : 1 / 1.05;
-            double newScale = Math.clamp(scale * rawZoomFactor, calculateMinimumZoom(), MAX_ZOOM);
-            double actualZoomFactor = newScale / scale;
-
-            double mouseX = e.getX();
-            double mouseY = e.getY();
-
-            translateX = mouseX - (mouseX - translateX) * actualZoomFactor;
-            translateY = mouseY - (mouseY - translateY) * actualZoomFactor;
-            scale = newScale;
-        });
+        setOnScroll(e -> camera.zoomAt(e.getX(), e.getY(), e.getDeltaY() > 0));
     }
 
     /**
@@ -957,7 +925,7 @@ public class Environment extends Canvas {
                     GameSnapshot.FORMAT_VERSION, System.currentTimeMillis(),
                     worldWidth, worldHeight, terrainWidth, terrainHeight,
                     Agent.getExpectedBrainInputCount(), currentTick, difficulty.getGlobalEnergyLossFactor(),
-                    scale, translateX, translateY,
+                    camera.getScale(), camera.getTranslateX(), camera.getTranslateY(),
                     agentStates.size(), foodStates.size());
             return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(difficulty),
@@ -1016,9 +984,7 @@ public class Environment extends Canvas {
             currentTick = header.tick();
             difficulty.setGlobalEnergyLossFactor(header.energyLossFactor());
             DifficultyKnob.restoreValues(difficulty, snapshot.difficultyKnobValues());
-            scale = header.cameraScale();
-            translateX = header.cameraTranslateX();
-            translateY = header.cameraTranslateY();
+            camera.restore(header.cameraScale(), header.cameraTranslateX(), header.cameraTranslateY());
 
             GameSnapshot.FertilityState fertility = snapshot.fertility();
             fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup, terrainTypes);
@@ -1095,13 +1061,17 @@ public class Environment extends Canvas {
      * Source: Google Gemini
      */
     public void resetCanvas() {
+        double scale = camera.getScale();
+        double translateX = camera.getTranslateX();
+        double translateY = camera.getTranslateY();
+
         // Clear the entire viewport
         gc.setTransform(1, 0, 0, 1, 0, 0);
         gc.setFill(Color.web("#151515"));
         gc.fillRect(0, 0, getWidth(), getHeight());
 
         // Apply camera transforms
-        gc.setTransform(scale, 0, 0, scale, translateX, translateY);
+        camera.applyTo(gc);
 
         // 3. Draw base world background
 //        gc.setFill(Color.web("#1e1e1e"));
@@ -1315,11 +1285,10 @@ public class Environment extends Canvas {
     private void handleTerrainPaint(double screenX, double screenY, TerrainType brushType) {
         if (mode != Mode.EDIT) return;
 
-        double worldX = (screenX - translateX) / scale;
-        double worldY = (screenY - translateY) / scale;
+        Vector worldPosition = camera.screenToWorld(screenX, screenY);
 
-        int currentTerrainX = (int) Math.floor(worldX / TERRAIN_RESOLUTION_RATIO);
-        int currentTerrainY = (int) Math.floor(worldY / TERRAIN_RESOLUTION_RATIO);
+        int currentTerrainX = (int) Math.floor(worldPosition.x() / TERRAIN_RESOLUTION_RATIO);
+        int currentTerrainY = (int) Math.floor(worldPosition.y() / TERRAIN_RESOLUTION_RATIO);
 
         // If this is the start of a stroke, initialize last position to current position
         if (lastTerrainX == NO_TERRAIN_TILE || lastTerrainY == NO_TERRAIN_TILE) {
@@ -1388,10 +1357,9 @@ public class Environment extends Canvas {
     private void handleTerrainFill(double screenX, double screenY, TerrainType fillType) {
         if (mode != Mode.EDIT) return;
 
-        double worldX = (screenX - translateX) / scale;
-        double worldY = (screenY - translateY) / scale;
-        floodFillTerrain((int) Math.floor(worldX / TERRAIN_RESOLUTION_RATIO),
-                (int) Math.floor(worldY / TERRAIN_RESOLUTION_RATIO), fillType);
+        Vector worldPosition = camera.screenToWorld(screenX, screenY);
+        floodFillTerrain((int) Math.floor(worldPosition.x() / TERRAIN_RESOLUTION_RATIO),
+                (int) Math.floor(worldPosition.y() / TERRAIN_RESOLUTION_RATIO), fillType);
 
         resetCanvas();
     }
@@ -1596,17 +1564,11 @@ public class Environment extends Canvas {
      * Zooms and moves the camera so the whole world fits in the view, in the middle of it.
      */
     public void fitWorldInView() {
-        scale = Math.min(getWidth() / worldWidth, getHeight() / worldHeight);
-        translateX = (getWidth() - worldWidth * scale) / 2;
-        translateY = (getHeight() - worldHeight * scale) / 2;
-        followingSelected = false;
+        camera.fitWorldInView();
     }
 
     public void resetCamera(double windowWidth) {
-        scale = windowWidth / worldWidth;
-        translateX = 0;
-        translateY = 0;
-        followingSelected = false;
+        camera.reset(windowWidth);
     }
 
     private void updateStationaryEntityStates() {
@@ -1625,7 +1587,7 @@ public class Environment extends Canvas {
      */
     public void selectAgent(@Nullable Agent agent) {
         selectedAgent = agent;
-        followingSelected = false;
+        camera.stopFollowing();
     }
 
     public void addEntity(Entity entity) {
@@ -1765,20 +1727,17 @@ public class Environment extends Canvas {
     }
 
     /**
-     * @return The point in the world that is at the center of the window right now
-     */
-    /**
      * @return Where in the world a point on the screen (in this canvas's own coordinates) is
      */
     public @NotNull Vector screenToWorld(double screenX, double screenY) {
-        return new Vector((screenX - translateX) / scale, (screenY - translateY) / scale);
+        return camera.screenToWorld(screenX, screenY);
     }
 
     /**
      * @return How many pixels on the screen one unit of the world takes up right now
      */
     public double getZoom() {
-        return scale;
+        return camera.getScale();
     }
 
     /**
@@ -1823,8 +1782,11 @@ public class Environment extends Canvas {
         globallyFrozenTraits = frozenTraits;
     }
 
+    /**
+     * @return The point in the world that is at the center of the window right now
+     */
     public @NotNull Vector getViewCenterWorldPosition() {
-        return new Vector((getWidth() / 2.0 - translateX) / scale, (getHeight() / 2.0 - translateY) / scale);
+        return camera.getViewCenterWorldPosition();
     }
 
     /**
@@ -1832,34 +1794,15 @@ public class Environment extends Canvas {
      * The camera then keeps following the agent until {@link #stopFollowing()} is called or the camera is moved by hand.
      */
     public void goToAgent(@NotNull Agent agent) {
-        scale = Math.clamp(Math.max(scale, GO_TO_AGENT_MIN_SCALE), calculateMinimumZoom(), MAX_ZOOM);
-        centerCameraOn(agent);
-        followingSelected = true;
-    }
-
-    /**
-     * @return The furthest out the camera can zoom. It depends on the world's size, so any world can be seen whole,
-     * but not shrunk to a speck in the middle of the window.
-     */
-    private double calculateMinimumZoom() {
-        double zoomThatFitsWorld = Math.min(getWidth() / worldWidth, getHeight() / worldHeight);
-        return Math.min(zoomThatFitsWorld * MIN_ZOOM_AS_SHARE_OF_WORLD_FIT, MAX_ZOOM);
-    }
-
-    /**
-     * Moves the camera so that {@code agent} is in the middle of the window, without changing the zoom.
-     */
-    private void centerCameraOn(@NotNull Agent agent) {
-        translateX = getWidth() / 2.0 - agent.x() * scale;
-        translateY = getHeight() / 2.0 - agent.y() * scale;
+        camera.goTo(agent);
     }
 
     public boolean isFollowingSelected() {
-        return followingSelected;
+        return camera.isFollowingSelected();
     }
 
     public void stopFollowing() {
-        followingSelected = false;
+        camera.stopFollowing();
     }
 
     public void setBrush(TerrainType newBrush) {
