@@ -13,8 +13,8 @@ import java.util.function.IntSupplier;
 import java.util.function.UnaryOperator;
 
 /**
- * Paints terrain where the player drags the mouse in edit mode: the brush they picked, how big it is, and which terrain
- * it paints. Only used on the JavaFX thread, while the simulation is paused.
+ * Paints terrain where the player drags the mouse: the brush they picked, how big it is, and which terrain it paints.
+ * Used by the game's edit mode and by the terrain editor. Only used on the JavaFX thread, while the simulation is paused.
  */
 public final class TerrainPainter {
     /**
@@ -57,7 +57,7 @@ public final class TerrainPainter {
 
     /**
      * @param terrain       What each tile of the terrain is right now
-     * @param tileSetter    Changes a tile
+     * @param tileSetter    Changes a tile. Is also given tiles just outside the terrain, which it should ignore.
      * @param gameVersionOf Gives the game's own version of a terrain type, which may have been edited
      * @param widthInTiles  How many tiles wide the terrain is right now
      * @param heightInTiles How many tiles high the terrain is right now
@@ -112,14 +112,19 @@ public final class TerrainPainter {
 
     /**
      * Paints from where the stroke last was to {@code worldPosition}, starting a new stroke if there isn't one.
-     * Source: Google Gemini
      * @param worldPosition The place in the world to paint to
      */
     public void paintStrokeTo(@NotNull Vector worldPosition) {
-        if (!isPainting) startStroke();
+        paintStrokeToTile(toTile(worldPosition.x()), toTile(worldPosition.y()));
+    }
 
-        int currentTerrainX = toTile(worldPosition.x());
-        int currentTerrainY = toTile(worldPosition.y());
+    /**
+     * Paints from where the stroke last was to the tile at {@code currentTerrainX}, {@code currentTerrainY}, starting a
+     * new stroke if there isn't one. For callers that already work in tiles.
+     * Source: Google Gemini
+     */
+    public void paintStrokeToTile(int currentTerrainX, int currentTerrainY) {
+        if (!isPainting) startStroke();
 
         // If this is the start of a stroke, initialize last position to current position
         if (lastTerrainX == NO_TERRAIN_TILE || lastTerrainY == NO_TERRAIN_TILE) {
@@ -183,19 +188,29 @@ public final class TerrainPainter {
      * @param worldPosition The place in the world to fill from
      */
     public void fillFrom(@NotNull Vector worldPosition) {
-        floodFillTerrain(toTile(worldPosition.x()), toTile(worldPosition.y()), currentBrush);
+        fillFromTile(toTile(worldPosition.x()), toTile(worldPosition.y()));
+    }
+
+    /**
+     * Fills the area of the clicked terrain around the tile at {@code tileX}, {@code tileY} with the brush's terrain.
+     * For callers that already work in tiles.
+     * @return Whether anything was filled. Nothing is if the tile is outside the terrain, or already the brush's terrain.
+     */
+    public boolean fillFromTile(int tileX, int tileY) {
+        return floodFillTerrain(tileX, tileY, currentBrush);
     }
 
     /**
      * Replaces the area of connected tiles that have the same terrain as the starting tile with {@code fillType}.
      * A tile is changed as soon as it is queued, so no tile is ever queued twice.
+     * @return Whether anything was filled
      */
-    private void floodFillTerrain(int startTerrainX, int startTerrainY, TerrainType fillType) {
-        if (!isInsideTerrain(startTerrainX, startTerrainY)) return;
+    private boolean floodFillTerrain(int startTerrainX, int startTerrainY, TerrainType fillType) {
+        if (!isInsideTerrain(startTerrainX, startTerrainY)) return false;
 
         fillType = gameVersionOf.apply(fillType);
         TerrainType replacedType = terrain.terrainAt(startTerrainX, startTerrainY);
-        if (replacedType == fillType) return;
+        if (replacedType == fillType) return false;
 
         int terrainHeightInTiles = heightInTiles.getAsInt();
         int[] pendingTiles = new int[1024];   // Each is x * height + y
@@ -220,6 +235,7 @@ public final class TerrainPainter {
                 pendingTiles[pendingCount++] = neighbourX * terrainHeightInTiles + neighbourY;
             }
         }
+        return true;
     }
 
     private boolean isInsideTerrain(int terrainX, int terrainY) {

@@ -9,6 +9,7 @@ import edu.msoe.envsim.utilities.apputils.ui.common.CollapsibleSection;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.game.ControlPanel;
 import edu.msoe.envsim.utilities.apputils.ui.menu.MainMenuPane;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter.BrushTool;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
@@ -56,6 +57,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.function.UnaryOperator;
 
 import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createButton;
 import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createButtonRow;
@@ -94,7 +96,6 @@ public class TerrainEditorPane extends StackPane {
     private static final double MIN_VIEW_SCALE = 0.05;
     private static final double MAX_VIEW_SCALE = 40.0;
     private static final double ZOOM_FACTOR_PER_SCROLL = 1.1;
-    private static final int NO_TILE = Integer.MIN_VALUE;
     /**
      * When an undo or redo changes more than this portion of the terrain, the whole image is redrawn at once,
      * which is faster than drawing that many tiles one at a time.
@@ -120,17 +121,6 @@ public class TerrainEditorPane extends StackPane {
     private static final String STATUS_STYLE_ERROR = "-fx-text-fill: #ff8888;";
     private static final String TEXT_FIELD_STYLE = "-fx-control-inner-background: #333; -fx-text-fill: white; -fx-prompt-text-fill: #aaa; -fx-font-size: 14px; -fx-padding: 8;";
 
-    /** The tiles next to a tile, for the fill tool: right, left, down and up. */
-    private static final int[] NEIGHBOUR_X_OFFSETS = {1, -1, 0, 0};
-    private static final int[] NEIGHBOUR_Y_OFFSETS = {0, 0, 1, -1};
-
-    private enum Tool {
-        SQUARE_BRUSH,
-        ROUND_BRUSH,
-        /** Replaces the whole connected area of the clicked terrain. */
-        FILL
-    }
-
     private final StackPane gamePane;
     private final Environment environment;
     /** Called when the editor closes, with the terrain that was last saved in it, or {@code null} if none was. */
@@ -154,7 +144,7 @@ public class TerrainEditorPane extends StackPane {
     private final Map<TerrainType, Button> paletteButtons = new LinkedHashMap<>();
     /** A button to add each of the terrain's terrain types that the terrain library doesn't have to it */
     private final VBox terrainOnlyTypesBox = new VBox(6);
-    private final Map<Tool, Button> toolButtons = new EnumMap<>(Tool.class);
+    private final Map<BrushTool, Button> toolButtons = new EnumMap<>(BrushTool.class);
     private final Slider brushSizeSlider = new Slider(MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, DEFAULT_BRUSH_SIZE);
     private final Label brushSizeLabel = new Label();
     private final Label terrainInfoLabel = new Label();
@@ -183,7 +173,12 @@ public class TerrainEditorPane extends StackPane {
     private boolean unsavedChanges = false;
 
     private TerrainType selectedTerrainType = TerrainType.STANDARD;
-    private Tool selectedTool = Tool.SQUARE_BRUSH;
+    /** The same brushes as the game's edit mode. A tile outside the terrain is skipped, and the terrain's own types are used as they are. */
+    private final TerrainPainter terrainPainter = new TerrainPainter((tileX, tileY) -> terrainGrid.get(tileX, tileY),
+            (tileX, tileY, terrainType) -> {
+                if (terrainGrid.contains(tileX, tileY)) setTile(tileX, tileY, terrainType);
+            },
+            UnaryOperator.identity(), () -> terrainGrid.getWidth(), () -> terrainGrid.getHeight());
 
     /** How many screen pixels each tile takes up. */
     private double viewScale = 1.0;
@@ -199,8 +194,6 @@ public class TerrainEditorPane extends StackPane {
     private double lastPanMouseY;
     private boolean painting = false;
     private boolean panning = false;
-    private int lastPaintedTileX = NO_TILE;
-    private int lastPaintedTileY = NO_TILE;
 
     /**
      * @param gamePane    The pane this editor covers while it is open
@@ -223,7 +216,8 @@ public class TerrainEditorPane extends StackPane {
         getChildren().addAll(setupPage, editorPage);
 
         selectTerrainType(TerrainType.STANDARD);
-        selectTool(Tool.SQUARE_BRUSH);
+        selectTool(BrushTool.SQUARE);
+        terrainPainter.setBrushSize((int) brushSizeSlider.getValue());
         updateBrushSizeLabel();
         updateUndoButtons();
         restylePresetCards();
@@ -580,9 +574,9 @@ public class TerrainEditorPane extends StackPane {
         brushSizeLabel.getStyleClass().add("caption-label");
         configureBrushSizeSlider();
         HBox toolRow = new HBox(8,
-                createToolButton("Square", Tool.SQUARE_BRUSH),
-                createToolButton("Round", Tool.ROUND_BRUSH),
-                createToolButton("Fill", Tool.FILL));
+                createToolButton("Square", BrushTool.SQUARE),
+                createToolButton("Round", BrushTool.ROUND),
+                createToolButton("Fill", BrushTool.FILL));
         stretch(undoButton, redoButton);
         HBox undoRow = new HBox(8, undoButton, redoButton);
         CollapsibleSection toolsSection = new CollapsibleSection("TOOLS", true,
@@ -708,7 +702,7 @@ public class TerrainEditorPane extends StackPane {
         return button;
     }
 
-    private @NotNull Button createToolButton(@NotNull String text, @NotNull Tool tool) {
+    private @NotNull Button createToolButton(@NotNull String text, @NotNull BrushTool tool) {
         Button button = createButton(text, () -> selectTool(tool));
         stretch(button);
         toolButtons.put(tool, button);
@@ -717,18 +711,19 @@ public class TerrainEditorPane extends StackPane {
 
     private void selectTerrainType(@NotNull TerrainType terrainType) {
         selectedTerrainType = terrainType;
+        terrainPainter.setBrush(terrainType);
         for (Map.Entry<TerrainType, Button> entry : paletteButtons.entrySet()) {
             setSelectedStyle(entry.getValue(), entry.getKey().isSameKindAs(terrainType));
         }
     }
 
-    private void selectTool(@NotNull Tool tool) {
-        selectedTool = tool;
-        for (Map.Entry<Tool, Button> entry : toolButtons.entrySet()) {
+    private void selectTool(@NotNull BrushTool tool) {
+        terrainPainter.setBrushTool(tool);
+        for (Map.Entry<BrushTool, Button> entry : toolButtons.entrySet()) {
             setSelectedStyle(entry.getValue(), entry.getKey() == tool);
         }
         // The fill tool fills a whole area, so the brush size means nothing to it
-        brushSizeSlider.setDisable(tool == Tool.FILL);
+        brushSizeSlider.setDisable(tool == BrushTool.FILL);
         redraw();
     }
 
@@ -739,6 +734,7 @@ public class TerrainEditorPane extends StackPane {
         brushSizeSlider.getStyleClass().add("slider-tick-fix");
         brushSizeSlider.setFocusTraversable(false);
         brushSizeSlider.valueProperty().addListener((_, _, _) -> {
+            terrainPainter.setBrushSize((int) brushSizeSlider.getValue());
             updateBrushSizeLabel();
             redraw();
         });
@@ -835,18 +831,17 @@ public class TerrainEditorPane extends StackPane {
             if (terrainGrid == null) return;
 
             if (event.isPrimaryButtonDown()) {
-                if (selectedTool == Tool.FILL) {
+                if (terrainPainter.getBrushTool() == BrushTool.FILL) {
                     // The whole fill is one edit, so one undo takes it all back
                     editHistory.beginEdit();
-                    fillFrom(tileXAt(event.getX()), tileYAt(event.getY()));
+                    if (terrainPainter.fillFromTile(tileXAt(event.getX()), tileYAt(event.getY()))) unsavedChanges = true;
                     editHistory.finishEdit();
                     updateUndoButtons();
                 } else {
                     // The stroke is one edit until the mouse is let go
                     editHistory.beginEdit();
                     painting = true;
-                    lastPaintedTileX = NO_TILE;
-                    lastPaintedTileY = NO_TILE;
+                    terrainPainter.startStroke();
                     paintStrokeTo(tileXAt(event.getX()), tileYAt(event.getY()));
                 }
             } else {
@@ -877,6 +872,7 @@ public class TerrainEditorPane extends StackPane {
                 updateUndoButtons();
             }
             painting = false;
+            terrainPainter.endStroke();
             panning = false;
         });
 
@@ -931,73 +927,7 @@ public class TerrainEditorPane extends StackPane {
      * however fast the mouse moves.
      */
     private void paintStrokeTo(int tileX, int tileY) {
-        if (lastPaintedTileX == NO_TILE) {
-            lastPaintedTileX = tileX;
-            lastPaintedTileY = tileY;
-        }
-
-        int steps = Math.max(Math.abs(tileX - lastPaintedTileX), Math.abs(tileY - lastPaintedTileY));
-        for (int step = 0; step <= steps; step++) {
-            double progress = (steps == 0) ? 0 : (double) step / steps;
-            paintBrushAt((int) Math.round(lastPaintedTileX + (tileX - lastPaintedTileX) * progress),
-                    (int) Math.round(lastPaintedTileY + (tileY - lastPaintedTileY) * progress));
-        }
-
-        lastPaintedTileX = tileX;
-        lastPaintedTileY = tileY;
-        unsavedChanges = true;
-    }
-
-    private void paintBrushAt(int centerTileX, int centerTileY) {
-        int brushRadius = (int) brushSizeSlider.getValue();
-        boolean roundBrush = (selectedTool == Tool.ROUND_BRUSH);
-
-        int firstTileX = Math.max(0, centerTileX - brushRadius);
-        int lastTileX = Math.min(terrainGrid.getWidth() - 1, centerTileX + brushRadius);
-        int firstTileY = Math.max(0, centerTileY - brushRadius);
-        int lastTileY = Math.min(terrainGrid.getHeight() - 1, centerTileY + brushRadius);
-        for (int tileX = firstTileX; tileX <= lastTileX; tileX++) {
-            for (int tileY = firstTileY; tileY <= lastTileY; tileY++) {
-                if (!roundBrush || Math.hypot(tileX - centerTileX, tileY - centerTileY) <= brushRadius + 0.5) {
-                    setTile(tileX, tileY, selectedTerrainType);
-                }
-            }
-        }
-    }
-
-    /**
-     * Replaces the area of connected tiles of the same terrain as the starting tile with the selected terrain.
-     * A tile is changed as soon as it is queued, so no tile is ever queued twice.
-     */
-    private void fillFrom(int startTileX, int startTileY) {
-        if (!terrainGrid.contains(startTileX, startTileY)) return;
-
-        TerrainType replacedType = terrainGrid.get(startTileX, startTileY);
-        if (replacedType == selectedTerrainType) return;
-
-        int terrainHeight = terrainGrid.getHeight();
-        int[] pendingTiles = new int[1024];   // Each is x * height + y
-        int pendingCount = 0;
-
-        setTile(startTileX, startTileY, selectedTerrainType);
-        pendingTiles[pendingCount++] = startTileX * terrainHeight + startTileY;
-        while (pendingCount > 0) {
-            int tileIndex = pendingTiles[--pendingCount];
-            int tileX = tileIndex / terrainHeight;
-            int tileY = tileIndex % terrainHeight;
-
-            for (int neighbourIndex = 0; neighbourIndex < NEIGHBOUR_X_OFFSETS.length; neighbourIndex++) {
-                int neighbourX = tileX + NEIGHBOUR_X_OFFSETS[neighbourIndex];
-                int neighbourY = tileY + NEIGHBOUR_Y_OFFSETS[neighbourIndex];
-                if (!terrainGrid.contains(neighbourX, neighbourY) || terrainGrid.get(neighbourX, neighbourY) != replacedType) continue;
-
-                setTile(neighbourX, neighbourY, selectedTerrainType);
-                if (pendingCount == pendingTiles.length) {
-                    pendingTiles = Arrays.copyOf(pendingTiles, pendingTiles.length * 2);
-                }
-                pendingTiles[pendingCount++] = neighbourX * terrainHeight + neighbourY;
-            }
-        }
+        terrainPainter.paintStrokeToTile(tileX, tileY);
         unsavedChanges = true;
     }
 
@@ -1154,7 +1084,7 @@ public class TerrainEditorPane extends StackPane {
     }
 
     private void drawBrushOutline(@NotNull GraphicsContext gc) {
-        if (!mouseInsideCanvas || selectedTool == Tool.FILL) return;
+        if (!mouseInsideCanvas || terrainPainter.getBrushTool() == BrushTool.FILL) return;
 
         int brushRadius = (int) brushSizeSlider.getValue();
         double outlineX = viewOffsetX + (tileXAt(hoverMouseX) - brushRadius) * viewScale;
@@ -1163,7 +1093,7 @@ public class TerrainEditorPane extends StackPane {
 
         gc.setStroke(BRUSH_OUTLINE_COLOR);
         gc.setLineWidth(1);
-        if (selectedTool == Tool.ROUND_BRUSH) {
+        if (terrainPainter.getBrushTool() == BrushTool.ROUND) {
             gc.strokeOval(outlineX, outlineY, outlineSize, outlineSize);
         } else {
             gc.strokeRect(outlineX, outlineY, outlineSize, outlineSize);
