@@ -753,6 +753,16 @@ public class Agent extends MobileEntity {
     }
 
 
+    /**
+     * Looks along its rays again, so the rays drawn for the selected agent are up to date. They are otherwise only worked
+     * out while the agent decides what to do, which never happens while the simulation is paused.
+     * Must be called on the simulation thread, since it reads the world's spatial grids and the species cache.
+     */
+    public void refreshRays() {
+        if (!alive) return;
+        doRaycasts();
+    }
+
     private RayCaster.RayData @NotNull [] doRaycasts() {
         rayCaster.reset(getPosition(), this.direction);
         environment.visitEntitiesInRange(this, visionRadius, visionRadiusSquared, rayCaster.getStationaryVisitor(), rayCaster.getMobileVisitor());

@@ -1369,6 +1369,9 @@ public class Environment extends Canvas {
     public void selectAgent(@Nullable Agent agent) {
         selectedAgent = agent;
         camera.stopFollowing();
+        // An agent's rays are only worked out while it decides what to do, which never happens while the simulation is
+        // paused, so without this a paused world would show no rays, or old ones, until it was started again
+        if (agent != null) runOnSimulationThread(agent::refreshRays);
     }
 
     public void addEntity(Entity entity) {
