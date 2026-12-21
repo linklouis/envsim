@@ -9,6 +9,7 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.FertilityOverlay;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainBlendOverlay;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
@@ -86,18 +87,6 @@ public class Environment extends Canvas {
         BUILT_IN_TERRAINS.put("Island", TerrainPreset.ISLAND);
         BUILT_IN_TERRAINS.put("Grassland", TerrainPreset.GRASSLAND);
     }
-
-    /* Fertility overlay, drawn over the terrain in debug mode */
-    /** The overlay is worked out again every this many ticks. It looks at every tile, so not every tick. */
-    private static final int FERTILITY_OVERLAY_UPDATE_INTERVAL_TICKS = 200;
-    /** Soil this close to its normal level isn't tinted at all, so only real hotspots and grazed patches stand out. */
-    private static final double FERTILITY_OVERLAY_DEAD_ZONE = 0.05;
-    /** A hotspot this many baselines above normal gets the strongest tint. */
-    private static final double FERTILITY_OVERLAY_FULL_HOTSPOT = 2.0;
-    /** The most opaque the tint gets, from 0 to 1, so the terrain still shows through. */
-    private static final double FERTILITY_OVERLAY_MAX_OPACITY = 0.6;
-    private static final int HOTSPOT_TINT_RGB = 0x3CFF5A;
-    private static final int DEPLETED_TINT_RGB = 0xFF4040;
 
     /**
      * How far out the camera can zoom, as a share of the zoom that fits the whole world in the window.
@@ -200,19 +189,8 @@ public class Environment extends Canvas {
     /** How good the soil was at the last growth step, compared with fresh soil. Shown in the telemetry. */
     private volatile double latestSoilQuality = Double.NaN;
 
-    /**
-     * One ARGB color per tile, row by row, showing how far each tile's soil is from its normal level.
-     * Written by the simulation thread (see {@link #updateFertilityOverlayPixels}), drawn by the JavaFX thread.
-     * {@code null} until debug mode has been on during a game.
-     */
-    private volatile int @Nullable [] fertilityOverlayPixels = null;
-    private volatile int fertilityOverlayWidthInTiles = 0;
-    private volatile int fertilityOverlayHeightInTiles = 0;
-    /** Goes up every time the pixels are rewritten, so the JavaFX thread only copies them into the image when they've changed. */
-    private volatile int fertilityOverlayVersion = 0;
-    /** Only touched by the JavaFX thread. */
-    private @Nullable WritableImage fertilityOverlayImage = null;
-    private int fertilityOverlayVersionDrawn = -1;
+    /** Drawn over the terrain in debug mode, to show where the soil is rich and where it has been grazed out */
+    private final FertilityOverlay fertilityOverlay = new FertilityOverlay();
 
     /** Keeps the history the stats screen draws. Fed by the simulation thread, read by the JavaFX thread. */
     private final StatsRecorder statsRecorder = new StatsRecorder(difficulty);
@@ -941,7 +919,7 @@ public class Environment extends Canvas {
         stationaryEntitiesToRemove.clear();
         plantsOwed = 0;
         latestSoilQuality = Double.NaN;
-        fertilityOverlayPixels = null;   // It was for the old world, and may not even be the right size
+        fertilityOverlay.clear();   // It was for the old world, and may not even be the right size
         staticGridDirty = true;
 //        agentGridCurrent = false;
 
@@ -1150,7 +1128,7 @@ public class Environment extends Canvas {
         gc.setImageSmoothing(false);
 
         if (debugMode) {
-            drawFertilityOverlay();
+            fertilityOverlay.draw(gc, TERRAIN_RESOLUTION_RATIO);
         }
 
         // 5. Draw grid lines overlay
@@ -1329,8 +1307,8 @@ public class Environment extends Canvas {
                 }
             }
 
-            if (debugMode && currentTick % FERTILITY_OVERLAY_UPDATE_INTERVAL_TICKS == 0) {
-                updateFertilityOverlayPixels();
+            if (debugMode && currentTick % FertilityOverlay.UPDATE_INTERVAL_TICKS == 0) {
+                fertilityOverlay.update(fertilityMap);
             }
             currentTick++;
         }
@@ -1829,78 +1807,10 @@ public class Environment extends Canvas {
         // filled in here. The simulation thread is waiting while paused, so taking its lock doesn't hold anything up.
         if (debugMode && !simRunning) {
             synchronized (pauseLock) {
-                updateFertilityOverlayPixels();
+                fertilityOverlay.update(fertilityMap);
             }
             resetCanvas();
         }
-    }
-
-    /**
-     * Colors every tile by how far its soil is from its normal level: green for hotspots, red for grazed-out soil,
-     * and nothing for soil that is about normal. Callers must hold {@link #pauseLock}, since the fertility map isn't thread safe.
-     */
-    private void updateFertilityOverlayPixels() {
-        int widthInTiles = fertilityMap.getWidthInTiles();
-        int heightInTiles = fertilityMap.getHeightInTiles();
-        if (widthInTiles <= 0 || heightInTiles <= 0) return;   // No world has been started yet
-
-        int[] pixels = fertilityOverlayPixels;
-        if (pixels == null || pixels.length != widthInTiles * heightInTiles) {
-            pixels = new int[widthInTiles * heightInTiles];
-        }
-        for (int tileY = 0; tileY < heightInTiles; tileY++) {
-            int rowStart = tileY * widthInTiles;
-            for (int tileX = 0; tileX < widthInTiles; tileX++) {
-                pixels[rowStart + tileX] = calculateFertilityOverlayColor(fertilityMap.getRelativeFertility(tileX, tileY));
-            }
-        }
-
-        fertilityOverlayWidthInTiles = widthInTiles;
-        fertilityOverlayHeightInTiles = heightInTiles;
-        fertilityOverlayPixels = pixels;
-        fertilityOverlayVersion++;
-    }
-
-    /**
-     * @param relativeFertility The tile's soil compared with its normal level, see {@link FertilityMap#getRelativeFertility}
-     * @return The ARGB color to tint the tile with
-     */
-    private static int calculateFertilityOverlayColor(double relativeFertility) {
-        double distanceFromNormal = relativeFertility - 1;
-        if (Math.abs(distanceFromNormal) < FERTILITY_OVERLAY_DEAD_ZONE) return 0;   // Fully transparent
-
-        boolean isHotspot = distanceFromNormal > 0;
-        // Used-up soil can only fall to 0, one baseline below normal, so it reaches the strongest tint there
-        double tintStrength = isHotspot
-                ? Math.min(distanceFromNormal / FERTILITY_OVERLAY_FULL_HOTSPOT, 1.0)
-                : Math.min(-distanceFromNormal, 1.0);
-        int alpha = (int) Math.round(tintStrength * FERTILITY_OVERLAY_MAX_OPACITY * 255);
-        return (alpha << 24) | (isHotspot ? HOTSPOT_TINT_RGB : DEPLETED_TINT_RGB);
-    }
-
-    /**
-     * Draws the fertility overlay over the terrain, copying the newest colors into its image first if they've changed.
-     * Must be called on the JavaFX thread, with the camera transform already set.
-     */
-    private void drawFertilityOverlay() {
-        int[] pixels = fertilityOverlayPixels;
-        int widthInTiles = fertilityOverlayWidthInTiles;
-        int heightInTiles = fertilityOverlayHeightInTiles;
-        // The simulation thread may be partway through switching to a new size, so skip this frame if they disagree
-        if (pixels == null || pixels.length != widthInTiles * heightInTiles) return;
-
-        int version = fertilityOverlayVersion;
-        if (fertilityOverlayImage == null || fertilityOverlayImage.getWidth() != widthInTiles
-                || fertilityOverlayImage.getHeight() != heightInTiles) {
-            fertilityOverlayImage = new WritableImage(widthInTiles, heightInTiles);
-            fertilityOverlayVersionDrawn = -1;
-        }
-        if (version != fertilityOverlayVersionDrawn) {
-            fertilityOverlayImage.getPixelWriter().setPixels(0, 0, widthInTiles, heightInTiles,
-                    PixelFormat.getIntArgbInstance(), pixels, 0, widthInTiles);
-            fertilityOverlayVersionDrawn = version;
-        }
-        gc.drawImage(fertilityOverlayImage, 0, 0, widthInTiles * TERRAIN_RESOLUTION_RATIO, heightInTiles * TERRAIN_RESOLUTION_RATIO);
     }
 
     public void setBrushSize(int brushRadius) {
