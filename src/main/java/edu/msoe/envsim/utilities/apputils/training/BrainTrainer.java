@@ -20,6 +20,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -69,6 +70,8 @@ public final class BrainTrainer {
     private static final double SHARE_THAT_HAS_CHILDREN = 0.35;
     /** How often a trial checks which copies have died, and whether it should stop */
     private static final int TICKS_BETWEEN_CHECKS = 30;
+    /** How long training waits, once it has stopped, for the trials still running to stop too */
+    private static final long TRIAL_STOP_TIMEOUT_SECONDS = 60;
     /** The arenas are only ever resized to their terrain, so they start out tiny */
     private static final int STARTING_ARENA_SIZE = 20 * Environment.TERRAIN_RESOLUTION_RATIO;
     private static final int MOST_WORKERS = 8;
@@ -245,11 +248,28 @@ public final class BrainTrainer {
             }
         } catch (Throwable error) {
             failure = error;
+            // The other trials of this generation may still be running, and they have to stop before the arenas are handed on
+            stopRequested = true;
         } finally {
             workers.shutdownNow();
+            waitForTrialsToStop(workers);
             ARENAS_IN_USE.set(false);
             Throwable finalFailure = failure;
             Platform.runLater(() -> listener.onTrainingStopped(finalFailure));
+        }
+    }
+
+    /**
+     * Waits for the trials that are still running to notice training has stopped, which they do every
+     * {@link #TICKS_BETWEEN_CHECKS} ticks. Otherwise the next training run could be given an arena one of them is still running.
+     */
+    private static void waitForTrialsToStop(@NotNull ExecutorService workers) {
+        try {
+            if (!workers.awaitTermination(TRIAL_STOP_TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
+                System.out.println("[BrainTrainer] A trial didn't stop in time. Its arena is being handed on anyway.");
+            }
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         }
     }
 
