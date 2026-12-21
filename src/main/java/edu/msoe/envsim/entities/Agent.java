@@ -643,7 +643,7 @@ public class Agent extends MobileEntity {
         // preference is. The preference only changes how much the agent gets out of it.
         double energyGained = actualFraction * food.getValue(foodPreference);
         food.getEaten(desiredFraction);
-        // A plant that's eaten down to nothing dies, and new ones grow wherever the soil is good (see Environment#growNewFood)
+        // A plant that's eaten down to nothing dies, and new ones grow wherever the soil is good (see FoodGrower#growNewFood)
         if (food.getRadius() <= 0) environment.removeEntity(food); // TODO: Move this into getEaten()?
 
         if (energyGained > 0) {
