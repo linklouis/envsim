@@ -26,21 +26,6 @@ public class Difficulty {
     private final static double GELF_ANNEALING_RATE = (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF) / TARGET_GLOBAL_ENERGY_LOSS_ANNEALING_TIME;
     private final static int MIN_NUM_AGENTS_WHILE_ANNEALING = 800;
 
-    //    /**
-//     * TODO: Make constants / hyperparameters
-//     * @param numAgents
-//     * @param step
-//     */
-//    public static void updateDifficulty(double numAgents, double step) {
-//        if (step < 50000 && numAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-//        if (GLOBAL_ENERGY_LOSS_FACTOR < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-//            double sizeFactor = Environment.getAverageSize() / TARGET_MEAN_RADIUS_WHILE_ANNEALING;
-//            System.out.println(sizeFactor + ", " + GLOBAL_ENERGY_LOSS_ANNEALING_RATE);
-//            double populationFactor = (Math.min(numAgents * sizeFactor, 5000) - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
-//            double change = (GLOBAL_ENERGY_LOSS_ANNEALING_RATE) * Math.signum(populationFactor) * Math.pow(Math.abs(populationFactor), 0.6);
-//            GLOBAL_ENERGY_LOSS_FACTOR = Math.max(GLOBAL_ENERGY_LOSS_FACTOR + change, INITIAL_GELF);
-//        }
-//    }
     private static final double MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING = 23;
     private static final double TARGET_AVERAGE_SIZE_WHILE_ANNEALING = 15;   // TODO: Make smaller? There's a lot more bugs & rodents than elephants, and this allows for some too big stuff
     private static final double SIZE_DIFFICULTY_CHANGE_SPEED = 10000 * GELF_ANNEALING_RATE;
@@ -49,7 +34,6 @@ public class Difficulty {
     private static final double MAX_SIZE_DIFF_FACTOR = Double.POSITIVE_INFINITY;//2;
     public static final double TARGET_SIZE_DIFFICULTY_FACTOR = 1;
     private double sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
-    private double difficultyVelocity = 0;
     private int ticksUntilUpdateAllowed = 100;
 
     public static final int TICKS_PER_BLOCK = 5000;
@@ -165,75 +149,6 @@ public class Difficulty {
     public double getLevel() {
         return (globalEnergyLossFactor - INITIAL_GELF) / (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF);
     }
-
-//    public static void updateDifficulty(double numAgents, double step) {
-//        if (step < 50000 && numAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-//
-//        if (GLOBAL_ENERGY_LOSS_FACTOR < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-//            double sizeFactor = Environment.getAverageSize() / TARGET_MEAN_RADIUS_WHILE_ANNEALING;
-//            double populationFactor = (Math.min(numAgents, 50000) - MIN_NUM_AGENTS_WHILE_ANNEALING) / TARGET_NUM_AGENTS_WHILE_ANNEALING;
-//
-//            // 1. Your target instantaneous change based on current population
-//            double targetChange = GLOBAL_ENERGY_LOSS_ANNEALING_RATE
-//                    * Math.signum(populationFactor)
-//                    * Math.pow(Math.abs(populationFactor), 0.6)
-//                    * sizeFactor;
-//
-//            // 2. MOMENTUM / SMOOTHING COMPONENT (Exponential Moving Average / Low-Pass Filter)
-//            // Adjust 'smoothingAlpha' to tune how sluggish or responsive it is:
-//            // - 0.005 to 0.02 = Very heavy momentum, ultra-smooth, filters out all population jitter.
-//            // - 0.05 to 0.1 = Faster response, but still dampens sudden spikes.
-//            double smoothingAlpha = 0.02;
-//            difficultyVelocity = (1.0 - smoothingAlpha) * difficultyVelocity + smoothingAlpha * targetChange;
-//
-//            // 3. Apply the smoothed velocity (allowing it to move both forward and backward smoothly)
-//            GLOBAL_ENERGY_LOSS_FACTOR = Math.clamp(
-//                    GLOBAL_ENERGY_LOSS_FACTOR + difficultyVelocity,
-//                    INITIAL_GELF,
-//                    FINAL_GLOBAL_ENERGY_LOSS_FACTOR
-//            );
-//        }
-//    }
-//    public static void updateDifficulty(double numAgents, double step) {
-//        // TODO: Also take into account the size of the largest agents?
-//        // TODO: INSTEAD OF HAVING A TARGET POPULATION, JUST WAIT UNTIL THE POPULATION STABELIZES, THEN INCREASE DIFFICULTY, WAIT UNTIL IT STABELIZES, ETC.
-//        // TODO: Base difficulty also on trying not to kill off a species
-//        if (step < 50000 && numAgents > MIN_NUM_AGENTS_WHILE_ANNEALING) return;
-//
-//        double sizeSizeFactor = (Environment.getAverageSize() - TARGET_AVERAGE_SIZE_WHILE_ANNEALING)/MAX_EXPECTED_AVERAGE_SIZE_WHILE_ANNEALING;
-//        // Always trying to move it towards the intended value
-//        double sizeDifficultyDisplacement = 1 - sizeDifficultyFactor;   // TODO: Should probably scale with the max/min size diff factors and/or their distance from 1.
-//        double sizeDifficultyChange = (sizeSizeFactor + sizeDifficultyDisplacement * 0.1) * SIZE_DIFFICULTY_CHANGE_SPEED;
-//        sizeDifficultyFactor = Math.clamp(sizeDifficultyFactor + sizeDifficultyChange,
-//                MIN_SIZE_DIFF_FACTOR,
-//                MAX_SIZE_DIFF_FACTOR);
-//
-//        if (globalEnergyLossFactor < FINAL_GLOBAL_ENERGY_LOSS_FACTOR) {
-//            double sizeFactor = Environment.getAverageSize() / TARGET_MEAN_RADIUS_WHILE_ANNEALING;
-//
-//            double populationFactor = (Math.min(numAgents/* * sizeFactor*/, 5000) - MIN_NUM_AGENTS_WHILE_ANNEALING)/TARGET_NUM_AGENTS_WHILE_ANNEALING;
-//
-//            // 1. Your target instantaneous change based on current population
-//            double targetChange = GELF_ANNEALING_RATE
-//                    * Math.signum(populationFactor)
-//                    * Math.pow(Math.abs(populationFactor), 0.6);
-//
-//            // TODO: Remove momentum completely? Totally did the opposite of what it was supposed to do
-//            // 2. MOMENTUM / SMOOTHING COMPONENT (Exponential Moving Average / Low-Pass Filter)
-//            // Adjust 'smoothingAlpha' to tune how sluggish or responsive it is:
-//            // - 0.005 to 0.02 = Very heavy momentum, ultra-smooth, filters out all population jitter.
-//            // - 0.05 to 0.1 = Faster response, but still dampens sudden spikes.
-//            double smoothingAlpha = 0.1;
-//            difficultyVelocity = targetChange;//(1.0 - smoothingAlpha) * difficultyVelocity + smoothingAlpha * targetChange;
-//
-//            // 3. Apply the smoothed velocity (allowing it to move both forward and backward smoothly)
-//            globalEnergyLossFactor = Math.clamp(
-//                    globalEnergyLossFactor + difficultyVelocity,
-//                    INITIAL_GELF,
-//                    FINAL_GLOBAL_ENERGY_LOSS_FACTOR
-//            );
-//        }
-//    }
 
     public double getSizeDifficulty() {
         return sizeDifficultyFactor;
