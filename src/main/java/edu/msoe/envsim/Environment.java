@@ -12,6 +12,8 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.ui.game.Camera;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.FertilityOverlay;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainBlendOverlay;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter.BrushTool;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.apputils.stats.StatsRecorder;
 import edu.msoe.envsim.utilities.simutils.TerrainPreset;
@@ -86,9 +88,6 @@ public class Environment extends Canvas {
      * perfectly even intervals, and skipping one that is a hair early would halve the frame rate.
      */
     private static final long FRAME_TIME_TOLERANCE_NANOS = 2_000_000L;
-    /** The tiles next to a tile, for the fill tool: right, left, down and up. */
-    private static final int[] NEIGHBOUR_X_OFFSETS = {1, -1, 0, 0};
-    private static final int[] NEIGHBOUR_Y_OFFSETS = {0, 0, 1, -1};
     /** The agents' average radius as of the last tick, which the size difficulty steers */
     private double averageSize = 0;
     /**
@@ -233,9 +232,9 @@ public class Environment extends Canvas {
     private boolean simPaused = false;
 
     private Mode mode = Mode.EDIT;
-    private TerrainType currentBrush = TerrainType.STANDARD;
-    private int brushSize = 5;
-    private BrushTool brushTool = BrushTool.SQUARE;
+    /** Paints the terrain where the mouse is dragged in edit mode */
+    private final TerrainPainter terrainPainter = new TerrainPainter(terrainLookup, this::setTerrainTile, this::gameVersionOf,
+            () -> terrainWidthInTiles, () -> terrainHeightInTiles);
 
     /** Not final, because a new game or a loaded save can have a different size. See {@link #resizeWorld}. */
     private int worldWidth;
@@ -258,12 +257,6 @@ public class Environment extends Canvas {
     private double currentMouseY;
     private boolean mouseInside = false;
 
-    /** Marks that no tile has been painted yet in this stroke. Tile -1 is a real place just off the edge, so it can't be the marker. */
-    private static final int NO_TERRAIN_TILE = Integer.MIN_VALUE;
-    private int lastTerrainX = NO_TERRAIN_TILE;
-    private int lastTerrainY = NO_TERRAIN_TILE;
-    private boolean isPainting = false;
-
     // STATS
     private final Runnable onVisualUpdate;
     private int currentTick = 0;
@@ -277,16 +270,6 @@ public class Environment extends Canvas {
     private enum Mode {
         SIMULATION,
         EDIT
-    }
-
-    /**
-     * What the mouse does to the terrain in edit mode.
-     */
-    public enum BrushTool {
-        SQUARE,
-        ROUND,
-        /** Replaces the whole connected area of the clicked terrain. */
-        FILL
     }
 
 
@@ -357,12 +340,11 @@ public class Environment extends Canvas {
             mouseInside = true;
 
             if (mode == Mode.EDIT && e.isPrimaryButtonDown()) {
-                if (brushTool == BrushTool.FILL) {
-                    handleTerrainFill(e.getX(), e.getY(), currentBrush);
+                if (terrainPainter.getBrushTool() == BrushTool.FILL) {
+                    handleTerrainFill(e.getX(), e.getY());
                 } else {
-                    isPainting = true;
-                    lastTerrainX = NO_TERRAIN_TILE; // Reset so the first click starts fresh
-                    handleTerrainPaint(e.getX(), e.getY(), currentBrush);
+                    terrainPainter.startStroke(); // Reset so the first click starts fresh
+                    handleTerrainPaint(e.getX(), e.getY());
                 }
             } else if (mode == Mode.SIMULATION && e.isPrimaryButtonDown()) {
                 Vector clickPosition = camera.screenToWorld(e.getX(), e.getY());
@@ -381,23 +363,15 @@ public class Environment extends Canvas {
             currentMouseX = e.getX();
             currentMouseY = e.getY();
             if (mode == Mode.EDIT && e.isPrimaryButtonDown()) {
-                if (brushTool == BrushTool.FILL) return; // A fill only happens once, when the mouse is pressed
+                if (terrainPainter.getBrushTool() == BrushTool.FILL) return; // A fill only happens once, when the mouse is pressed
 
-                if (!isPainting) {
-                    isPainting = true;
-                    lastTerrainX = NO_TERRAIN_TILE;
-                }
-                handleTerrainPaint(e.getX(), e.getY(), currentBrush);
+                handleTerrainPaint(e.getX(), e.getY());
             } else {
                 camera.dragTo(e.getX(), e.getY());
             }
         });
 
-        setOnMouseReleased(_ -> {
-            isPainting = false;
-            lastTerrainX = NO_TERRAIN_TILE;
-            lastTerrainY = NO_TERRAIN_TILE;
-        });
+        setOnMouseReleased(_ -> terrainPainter.endStroke());
 
         setOnDragOver(e -> {
             if (e.getDragboard().hasString()) {
@@ -806,7 +780,7 @@ public class Environment extends Canvas {
     private void useTerrainTypes(@NotNull List<TerrainType> terrainTypes) {
         this.terrainTypes = TerrainType.requireValidList(terrainTypes);
         terrainTypesByOrdinal = this.terrainTypes.toArray(TerrainType[]::new);
-        currentBrush = gameVersionOf(currentBrush);
+        terrainPainter.useGameVersionOfBrush();
         for (int x = 0; x < terrainData.length; x++) {
             for (int y = 0; y < terrainData[x].length; y++) {
                 if (terrainData[x][y] != null) setTerrainTile(x, y, TerrainType.inList(terrainTypes, terrainData[x][y]));
@@ -1110,39 +1084,8 @@ public class Environment extends Canvas {
         gc.strokeRect(0, 0, worldWidth, worldHeight);
 
         // --- DRAW BRUSH OUTLINE IN EDIT MODE ---
-        if (mode == Mode.EDIT && mouseInside && brushTool != BrushTool.FILL) {
-            double worldX = (currentMouseX - translateX) / scale;
-            double worldY = (currentMouseY - translateY) / scale;
-
-            int centerTerrainX = (int) Math.floor(worldX / TERRAIN_RESOLUTION_RATIO);
-            int centerTerrainY = (int) Math.floor(worldY / TERRAIN_RESOLUTION_RATIO);
-
-            // Calculate world coordinates for a square brush
-            double brushWorldX = (centerTerrainX - brushSize) * TERRAIN_RESOLUTION_RATIO;
-            double brushWorldY = (centerTerrainY - brushSize) * TERRAIN_RESOLUTION_RATIO;
-            double brushWorldSize = (2 * brushSize + 1) * TERRAIN_RESOLUTION_RATIO;
-
-            gc.setStroke(Color.WHITE);
-            // Divide by scale so the outline stays 1 pixel wide regardless of zoom level
-            gc.setLineWidth(1.0 / scale);
-
-            if (brushTool == BrushTool.ROUND) {
-                gc.strokeOval(brushWorldX, brushWorldY, brushWorldSize, brushWorldSize);
-            } else {
-                gc.strokeRect(brushWorldX, brushWorldY, brushWorldSize, brushWorldSize);
-            }
-
-            /*
-             * Option B: If you decide to switch to a circular brush later,
-             * use this instead of strokeRect:
-             *
-             * double radiusWorld = (brushSize + 0.5) * TERRAIN_RESOLUTION_RATIO;
-             * gc.strokeOval(
-             *     (centerTerrainX + 0.5) * TERRAIN_RESOLUTION_RATIO - radiusWorld,
-             *     (centerTerrainY + 0.5) * TERRAIN_RESOLUTION_RATIO - radiusWorld,
-             *     radiusWorld * 2, radiusWorld * 2
-             * );
-             */
+        if (mode == Mode.EDIT && mouseInside) {
+            terrainPainter.drawBrushOutline(gc, camera.screenToWorld(currentMouseX, currentMouseY), scale);
         }
 
         // Reset stroke width for entities
@@ -1277,130 +1220,26 @@ public class Environment extends Canvas {
     }
 
     /**
-     * Source: Google Gemini
+     * Paints with the brush from where the stroke last was to where the mouse is now.
      * @param screenX The x position on the screen to paint to
      * @param screenY The y position on the screen to paint to
-     * @param brushType The {@link TerrainType} to paint at the specified location
      */
-    private void handleTerrainPaint(double screenX, double screenY, TerrainType brushType) {
+    private void handleTerrainPaint(double screenX, double screenY) {
         if (mode != Mode.EDIT) return;
 
-        Vector worldPosition = camera.screenToWorld(screenX, screenY);
-
-        int currentTerrainX = (int) Math.floor(worldPosition.x() / TERRAIN_RESOLUTION_RATIO);
-        int currentTerrainY = (int) Math.floor(worldPosition.y() / TERRAIN_RESOLUTION_RATIO);
-
-        // If this is the start of a stroke, initialize last position to current position
-        if (lastTerrainX == NO_TERRAIN_TILE || lastTerrainY == NO_TERRAIN_TILE) {
-            lastTerrainX = currentTerrainX;
-            lastTerrainY = currentTerrainY;
-        }
-
-        // Paint an unbroken line of brush shapes from the last position to the current position
-        paintLine(lastTerrainX, lastTerrainY, currentTerrainX, currentTerrainY, brushType);
-
-        // Update last position
-        lastTerrainX = currentTerrainX;
-        lastTerrainY = currentTerrainY;
-
+        terrainPainter.paintStrokeTo(camera.screenToWorld(screenX, screenY));
         resetCanvas();
-    }
-
-    /**
-     * Bresenham's line algorithm adapted for grid-based terrain painting.
-     * Ensures zero gaps no matter how fast the mouse moves.
-     * Source: Google Gemini
-     */
-    private void paintLine(int x0, int y0, int x1, int y1, TerrainType brushType) {
-        int dx = Math.abs(x1 - x0);
-        int dy = Math.abs(y1 - y0);
-        int sx = x0 < x1 ? 1 : -1;
-        int sy = y0 < y1 ? 1 : -1;
-        int err = dx - dy;
-
-        while (true) {
-            paintBrushAt(x0, y0, brushType);
-            if (x0 == x1 && y0 == y1) break;
-            int e2 = 2 * err;
-            if (e2 > -dy) {
-                err -= dy;
-                x0 += sx;
-            }
-            if (e2 < dx) {
-                err += dx;
-                y0 += sy;
-            }
-        }
-    }
-
-    /**
-     * Source: Google Gemini
-     * @param centerTerrainX The x location on the terrain that the brush stroke should be centered around
-     * @param centerTerrainY The y location on the terrain that the brush stroke should be centered around
-     * @param brushType The {@link TerrainType} to paint
-     */
-    private void paintBrushAt(int centerTerrainX, int centerTerrainY, TerrainType brushType) {
-        for (int x = centerTerrainX - brushSize; x <= centerTerrainX + brushSize; x++) {
-            for (int y = centerTerrainY - brushSize; y <= centerTerrainY + brushSize; y++) {
-                if (brushTool != BrushTool.ROUND || Math.hypot(x - centerTerrainX, y - centerTerrainY) <= brushSize + 0.5) {
-                    setTerrainTile(x, y, brushType);
-                }
-            }
-        }
     }
 
     /**
      * @param screenX The x position on the screen to fill from
      * @param screenY The y position on the screen to fill from
-     * @param fillType The {@link TerrainType} to fill the area with
      */
-    private void handleTerrainFill(double screenX, double screenY, TerrainType fillType) {
+    private void handleTerrainFill(double screenX, double screenY) {
         if (mode != Mode.EDIT) return;
 
-        Vector worldPosition = camera.screenToWorld(screenX, screenY);
-        floodFillTerrain((int) Math.floor(worldPosition.x() / TERRAIN_RESOLUTION_RATIO),
-                (int) Math.floor(worldPosition.y() / TERRAIN_RESOLUTION_RATIO), fillType);
-
+        terrainPainter.fillFrom(camera.screenToWorld(screenX, screenY));
         resetCanvas();
-    }
-
-    /**
-     * Replaces the area of connected tiles that have the same terrain as the starting tile with {@code fillType}.
-     * A tile is changed as soon as it is queued, so no tile is ever queued twice.
-     */
-    private void floodFillTerrain(int startTerrainX, int startTerrainY, TerrainType fillType) {
-        if (!isInsideTerrain(startTerrainX, startTerrainY)) return;
-
-        fillType = gameVersionOf(fillType);
-        TerrainType replacedType = terrainData[startTerrainX][startTerrainY];
-        if (replacedType == fillType) return;
-
-        int[] pendingTiles = new int[1024];   // Each is x * height + y
-        int pendingCount = 0;
-
-        setTerrainTile(startTerrainX, startTerrainY, fillType);
-        pendingTiles[pendingCount++] = startTerrainX * terrainHeightInTiles + startTerrainY;
-        while (pendingCount > 0) {
-            int tileIndex = pendingTiles[--pendingCount];
-            int tileX = tileIndex / terrainHeightInTiles;
-            int tileY = tileIndex % terrainHeightInTiles;
-
-            for (int neighbourIndex = 0; neighbourIndex < NEIGHBOUR_X_OFFSETS.length; neighbourIndex++) {
-                int neighbourX = tileX + NEIGHBOUR_X_OFFSETS[neighbourIndex];
-                int neighbourY = tileY + NEIGHBOUR_Y_OFFSETS[neighbourIndex];
-                if (!isInsideTerrain(neighbourX, neighbourY) || terrainData[neighbourX][neighbourY] != replacedType) continue;
-
-                setTerrainTile(neighbourX, neighbourY, fillType);
-                if (pendingCount == pendingTiles.length) {
-                    pendingTiles = Arrays.copyOf(pendingTiles, pendingTiles.length * 2);
-                }
-                pendingTiles[pendingCount++] = neighbourX * terrainHeightInTiles + neighbourY;
-            }
-        }
-    }
-
-    private boolean isInsideTerrain(int terrainX, int terrainY) {
-        return terrainX >= 0 && terrainX < terrainWidthInTiles && terrainY >= 0 && terrainY < terrainHeightInTiles;
     }
 
     /**
@@ -1715,11 +1554,11 @@ public class Environment extends Canvas {
     }
 
     public void setBrushSize(int brushRadius) {
-        this.brushSize = Math.max(0, brushRadius); // Prevent negative radius
+        terrainPainter.setBrushSize(brushRadius);
     }
 
     public void setBrushTool(@NotNull BrushTool brushTool) {
-        this.brushTool = brushTool;
+        terrainPainter.setBrushTool(brushTool);
     }
 
     public boolean isEditMode() {
@@ -1806,7 +1645,7 @@ public class Environment extends Canvas {
     }
 
     public void setBrush(TerrainType newBrush) {
-        this.currentBrush = gameVersionOf(newBrush);
+        terrainPainter.setBrush(newBrush);
     }
 
     /**

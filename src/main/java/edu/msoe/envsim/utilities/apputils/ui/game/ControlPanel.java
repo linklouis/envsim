@@ -1,7 +1,6 @@
 package edu.msoe.envsim.utilities.apputils.ui.game;
 
 import edu.msoe.envsim.Environment;
-import edu.msoe.envsim.Environment.BrushTool;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
@@ -9,6 +8,7 @@ import edu.msoe.envsim.utilities.apputils.ui.common.CollapsibleSection;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.inspector.FreezeDialog;
 import edu.msoe.envsim.utilities.apputils.ui.lab.LabPane;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter.BrushTool;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
