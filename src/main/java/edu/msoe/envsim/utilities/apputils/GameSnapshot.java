@@ -455,7 +455,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
 
     private static @NotNull Header readHeader(@NotNull DataInputStream in) throws IOException {
         if (in.readInt() != MAGIC_NUMBER) {
-            throw new IOException("Not an EnvSim save file.");
+            throw new IOException("Not a MicroLife save file.");
         }
         int formatVersion = in.readInt();
         if (formatVersion < MIN_SUPPORTED_FORMAT_VERSION || formatVersion > FORMAT_VERSION) {

@@ -93,7 +93,7 @@ public final class FoodLibrary {
 
         Path temporaryPath = Path.of(FOOD_LIBRARY_FILE.getPath() + ".tmp");
         try (Writer writer = Files.newBufferedWriter(temporaryPath, StandardCharsets.UTF_8)) {
-            properties.store(writer, "EnvSim food types. Every new game is played with these.");
+            properties.store(writer, "MicroLife food types. Every new game is played with these.");
         }
         Files.move(temporaryPath, FOOD_LIBRARY_FILE.toPath(), StandardCopyOption.REPLACE_EXISTING);
     }

@@ -438,7 +438,7 @@ public final class AppSettings {
 
     private static void storeProperties(@NotNull Properties properties) throws IOException {
         try (BufferedWriter writer = Files.newBufferedWriter(SETTINGS_FILE.toPath(), StandardCharsets.UTF_8)) {
-            properties.store(writer, "EnvSim settings");
+            properties.store(writer, "MicroLife settings");
         }
     }
 

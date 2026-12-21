@@ -374,7 +374,7 @@ public class SettingsContent extends HBox {
     private @NotNull Node createDifficultyControlSetting() {
         Label descriptionLabel = createSettingsDescription("");
         Runnable updateDescription = () -> descriptionLabel.setText(
-                DIFFICULTY_CONTROL_DESCRIPTIONS.get(AppSettings.getDifficultyControlMode()) + " Takes effect the next time EnvSim starts.");
+                DIFFICULTY_CONTROL_DESCRIPTIONS.get(AppSettings.getDifficultyControlMode()) + " Takes effect the next time MicroLife starts.");
         refreshers.add(updateDescription);
         updateDescription.run();
 

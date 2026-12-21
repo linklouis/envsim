@@ -189,7 +189,7 @@ public class App extends Application {
         environment.widthProperty().bind(scene.widthProperty());
         environment.heightProperty().bind(scene.heightProperty().subtract(
                 Bindings.when(telemetryPanel.managedProperty()).then(telemetryPanel.heightProperty()).otherwise(0)));
-        stage.setTitle("EnvSim");
+        stage.setTitle("MicroLife");
         stage.setOnCloseRequest(event -> {
             event.consume();   // quit() closes the window itself, once it is safe to
             quit();
