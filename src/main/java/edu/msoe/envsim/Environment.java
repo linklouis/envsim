@@ -24,6 +24,7 @@ import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
 import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
+import edu.msoe.envsim.utilities.simutils.fertility.FoodGrower;
 import edu.msoe.envsim.utilities.simutils.fertility.TerrainLookup;
 import javafx.animation.AnimationTimer;
 import javafx.application.Platform;
@@ -66,16 +67,6 @@ public class Environment extends Canvas {
      * At any world size, that is about one and a half times the food a new game starts with.
      */
     private static final double TILES_PER_PLANT_AT_MOST = 400;
-    /**
-     * How many new plants grow each tick in an empty world with fresh soil, as a share of the most food the world can hold.
-     * Growth slows as the world fills up and as the soil gets used up, so an empty world gets most of the way full in a few thousand ticks.
-     */
-    private static final double NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM = 0.0005;
-    /**
-     * A new plant that lands in a region that is too full tries somewhere else, up to this many times in all.
-     * If every try lands somewhere full, nearly the whole world is full, so it gives up.
-     */
-    private static final int MAX_PLANTING_ATTEMPTS = 10;
     /** The biggest any plant can grow. New plants start at nothing, so the static grid has to expect this from the start. */
     /**
      * Removing the dead checks every mobile entity against the ones that died. Checking against the queue they are in is
@@ -163,14 +154,9 @@ public class Environment extends Canvas {
     private final List<StationaryEntity> pendingStationaryEntities = new ArrayList<>();
     /** Food eaten down to nothing this tick. Removed in one go by {@link #removeEatenFood}. */
     private final Queue<StationaryEntity> stationaryEntitiesToRemove = new ConcurrentLinkedQueue<>();
-    /** The most food this world can hold. See {@link #updateFoodLimits}. */
-    private int maximumFoodCount = 0;
-    /** How much room food had to grow when the soil was fresh, which the soil is compared with to see how good it is now. */
-    private double freshSoilSpawnWeight = 0;
-    /** Plants that are due to grow but don't add up to a whole one yet. */
-    private double plantsOwed = 0;
-    /** How good the soil was at the last growth step, compared with fresh soil. Shown in the telemetry. */
-    private volatile double latestSoilQuality = Double.NaN;
+    /** Grows new plants wherever the soil is good, up to the most food this world can hold */
+    private final FoodGrower foodGrower = new FoodGrower(this, () -> fertilityMap,
+            () -> stationaryEntities.size() + pendingStationaryEntities.size());
 
     /** Drawn over the terrain in debug mode, to show where the soil is rich and where it has been grazed out */
     private final FertilityOverlay fertilityOverlay = new FertilityOverlay();
@@ -827,7 +813,7 @@ public class Environment extends Canvas {
     private void populateNewWorld(@NotNull Runnable populateWorld) {
         fertilityMap.startNewWorld(ThreadLocalRandom.current().nextLong(), getTerrainWidth(), getTerrainHeight(), terrainLookup, terrainTypes);
         terrainEditedSinceFertilityUpdate = false;
-        updateFoodLimits();   // Before anything is planted, so the soil it measures is fresh
+        foodGrower.updateFoodLimits();   // Before anything is planted, so the soil it measures is fresh
         populateWorld.run();
         flushPendingStationaryEntities();
         flushPendingMobileEntities();
@@ -850,8 +836,7 @@ public class Environment extends Canvas {
         stationaryEntities.clear();
         pendingStationaryEntities.clear();
         stationaryEntitiesToRemove.clear();
-        plantsOwed = 0;
-        latestSoilQuality = Double.NaN;
+        foodGrower.reset();
         fertilityOverlay.clear();   // It was for the old world, and may not even be the right size
         staticGridDirty = true;
 //        agentGridCurrent = false;
@@ -962,7 +947,7 @@ public class Environment extends Canvas {
 
             GameSnapshot.FertilityState fertility = snapshot.fertility();
             fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup, terrainTypes);
-            updateFoodLimits();   // Before the saved soil is put back, so the soil it measures is fresh
+            foodGrower.updateFoodLimits();   // Before the saved soil is put back, so the soil it measures is fresh
             if (fertility.soilFertility() != null) fertilityMap.restoreSoilFertility(fertility.soilFertility());
             terrainEditedSinceFertilityUpdate = false;   // The fertility map was just built from this terrain
 
@@ -1010,7 +995,7 @@ public class Environment extends Canvas {
         // Before the first game there is no soil yet, and starting a game makes it from the terrain it has then
         if (fertilityMap.getWidthInTiles() > 0) {
             fertilityMap.updateTerrain(terrainLookup, terrainTypes);
-            updateFoodLimits();
+            foodGrower.updateFoodLimits();
         }
         terrainEditedSinceFertilityUpdate = false;
     }
@@ -1199,7 +1184,8 @@ public class Environment extends Canvas {
 
             removeEatenFood();
             fertilityMap.update(currentTick);
-            growNewFood();
+            foodGrower.growNewFood();
+            flushPendingStationaryEntities();
 
             if (!difficultyHeld) {
                 // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
@@ -1304,40 +1290,7 @@ public class Environment extends Canvas {
      * @return false if nothing can grow anywhere, or if every try landed somewhere full
      */
     public boolean plantFoodWhereItGrows() {
-        for (int attempt = 0; attempt < MAX_PLANTING_ATTEMPTS; attempt++) {
-            int foodTypeIndex = fertilityMap.pickFoodTypeToGrow();
-            if (foodTypeIndex < 0) return false;
-            Vector position = fertilityMap.pickGrowthPosition(foodTypeIndex);
-            if (position == null) return false;
-            if (ThreadLocalRandom.current().nextDouble() >= fertilityMap.getRoomLeftAt(position)) continue;   // Turned away, so try again
-
-            Food newFood = new Food(position, foodTypeIndex, this);
-            fertilityMap.useUpFertilityFor(position, newFood.getMaxSize());   // The food is already counted, because every Food registers itself when it is added
-            return true;
-        }
-        return false;
-    }
-
-    /**
-     * Grows new plants at a rate set by how good the soil is right now, slowing down as the world fills up,
-     * and never going past {@link #maximumFoodCount}. Callers must hold {@link #pauseLock}.
-     */
-    private void growNewFood() {
-        if (maximumFoodCount <= 0 || freshSoilSpawnWeight <= 0) return;
-
-        double soilQuality = fertilityMap.getTotalSpawnWeight() / freshSoilSpawnWeight;
-        latestSoilQuality = soilQuality;
-        double roomLeft = Math.max(0, 1.0 - (double) stationaryEntities.size() / maximumFoodCount);
-        plantsOwed += maximumFoodCount * NEW_PLANTS_PER_TICK_AS_SHARE_OF_MAXIMUM * soilQuality * roomLeft;
-
-        while (plantsOwed >= 1 && stationaryEntities.size() + pendingStationaryEntities.size() < maximumFoodCount) {
-            plantsOwed--;
-            if (!plantFoodWhereItGrows()) {
-                plantsOwed = 0;   // Nothing can grow anywhere right now, or everywhere it can is full
-                break;
-            }
-        }
-        flushPendingStationaryEntities();
+        return foodGrower.plantFoodWhereItGrows();
     }
 
     /**
@@ -1367,17 +1320,6 @@ public class Environment extends Canvas {
         stationaryEntities.addAll(pendingStationaryEntities);
         pendingStationaryEntities.clear();
         staticGridDirty = true;
-    }
-
-    /**
-     * Works out the most food this world can hold, and how much room food has to grow on fresh soil.
-     * Call whenever the soil starts over or the terrain changes.
-     * After a terrain edit the soil isn't fresh anymore, so the soil as it is then becomes the new reference.
-     */
-    private void updateFoodLimits() {
-        // Every region's limit added up, so the whole world can't hold more than its regions can between them
-        maximumFoodCount = (int) Math.round(fertilityMap.getTotalFoodCapacity());
-        freshSoilSpawnWeight = fertilityMap.getTotalSpawnWeight();
     }
 
     /**
@@ -1809,16 +1751,16 @@ public class Environment extends Canvas {
     }
 
     /**
-     * @return The most plants this world can hold, see {@link #updateFoodLimits}
+     * @return The most plants this world can hold, see {@link FoodGrower#updateFoodLimits}
      */
     public int getMaximumFoodCount() {
-        return maximumFoodCount;
+        return foodGrower.getMaximumFoodCount();
     }
 
     /**
      * @return How good the soil is right now compared with fresh soil, where 1 is as good, or {@code NaN} before any food has grown
      */
     public double getSoilQuality() {
-        return latestSoilQuality;
+        return foodGrower.getSoilQuality();
     }
 }
