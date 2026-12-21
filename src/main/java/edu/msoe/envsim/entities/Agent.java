@@ -642,12 +642,7 @@ public class Agent extends MobileEntity {
         // The value has to be found before the bite shrinks the food. The bite is the same size whatever the agent's
         // preference is. The preference only changes how much the agent gets out of it.
         double energyGained = actualFraction * food.getValue(foodPreference);
-        try {
-            food.getEaten(desiredFraction);
-        } catch (Exception e) {
-            System.out.println(getRadius());
-            throw e;
-        }
+        food.getEaten(desiredFraction);
         // A plant that's eaten down to nothing dies, and new ones grow wherever the soil is good (see Environment#growNewFood)
         if (food.getRadius() <= 0) environment.removeEntity(food); // TODO: Move this into getEaten()?
 

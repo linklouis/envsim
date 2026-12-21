@@ -617,13 +617,7 @@ public class Food extends StationaryEntity {
         double radiusRemoved = currentRadius * Math.min(1.0, targetConsumptionFraction);
 
         double newRadius = currentRadius - radiusRemoved;
-        try {
-            setRadius(Math.max(0, newRadius));
-        } catch (IllegalArgumentException e) {
-            System.out.println(currentRadius);
-            System.out.println(radiusRemoved);
-            throw e;
-        }
+        setRadius(Math.max(0, newRadius));
     }
 
     @Override
