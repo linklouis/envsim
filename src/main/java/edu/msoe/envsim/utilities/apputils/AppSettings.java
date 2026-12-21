@@ -15,6 +15,8 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -437,8 +439,16 @@ public final class AppSettings {
     }
 
     private static void storeProperties(@NotNull Properties properties) throws IOException {
-        try (BufferedWriter writer = Files.newBufferedWriter(SETTINGS_FILE.toPath(), StandardCharsets.UTF_8)) {
-            properties.store(writer, "MicroLife settings");
+        // Written next to the file first, so a save that fails part of the way through can't wipe the player's settings
+        Path temporaryPath = Path.of(SETTINGS_FILE.getPath() + ".tmp");
+        try {
+            try (BufferedWriter writer = Files.newBufferedWriter(temporaryPath, StandardCharsets.UTF_8)) {
+                properties.store(writer, "MicroLife settings");
+            }
+            Files.move(temporaryPath, SETTINGS_FILE.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException exception) {
+            Files.deleteIfExists(temporaryPath);
+            throw exception;
         }
     }
 

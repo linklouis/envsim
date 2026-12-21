@@ -13,6 +13,9 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
 import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -173,15 +176,23 @@ public record AgentData(Vector position, Color color, double energy, double maxA
      * @throws IOException
      */
     public void saveToFile(@NotNull File file, @NotNull List<Food.FoodType> foodTypes) throws IOException {
-        try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(new FileOutputStream(file)))) {
-            out.writeInt(AGENT_FILE_MAGIC_NUMBER);
-            out.writeInt(FORMAT_VERSION);
-            // The game's foods, which the preferences are in the order of
-            out.writeInt(foodTypes.size());
-            for (Food.FoodType foodType : foodTypes) {
-                out.writeUTF(foodType.getDisplayName());
+        // Written next to the file first, so a save that fails part of the way through can't leave a broken agent file behind
+        Path temporaryPath = Path.of(file.getPath() + ".tmp");
+        try {
+            try (DataOutputStream out = new DataOutputStream(new BufferedOutputStream(Files.newOutputStream(temporaryPath)))) {
+                out.writeInt(AGENT_FILE_MAGIC_NUMBER);
+                out.writeInt(FORMAT_VERSION);
+                // The game's foods, which the preferences are in the order of
+                out.writeInt(foodTypes.size());
+                for (Food.FoodType foodType : foodTypes) {
+                    out.writeUTF(foodType.getDisplayName());
+                }
+                writeTo(out);
             }
-            writeTo(out);
+            Files.move(temporaryPath, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException exception) {
+            Files.deleteIfExists(temporaryPath);
+            throw exception;
         }
     }
 
