@@ -9,7 +9,9 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.game.Camera;
+import edu.msoe.envsim.utilities.apputils.ui.menu.MainMenuPane;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.FertilityOverlay;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainBlendOverlay;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter;
@@ -374,10 +376,13 @@ public class Environment extends Canvas {
                 if (file.exists()) {
                     try {
                         AgentData data = AgentData.loadFromFile(file, foodTypes);
-                        spawnSelectedAgent(data, camera.screenToWorld(e.getX(), e.getY()));
+                        spawnSelectedAgent(data, camera.screenToWorld(e.getX(), e.getY())).whenComplete((_, error) -> {
+                            if (error != null) showAgentDropError(file, error);
+                        });
                         success = true;
                     } catch (Exception ex) {
-                        ex.printStackTrace();
+                        // Shown once the drop has finished, since a dialog in the middle of one can hold it up
+                        Platform.runLater(() -> showAgentDropError(file, ex));
                     }
                 }
             }
@@ -387,6 +392,14 @@ public class Environment extends Canvas {
 
         // Zooming controls
         setOnScroll(e -> camera.zoomAt(e.getX(), e.getY(), e.getDeltaY() > 0));
+    }
+
+    /**
+     * Tells the player why an agent file they dropped on the world couldn't be added to it.
+     */
+    private static void showAgentDropError(@NotNull File agentFile, @NotNull Throwable error) {
+        Popups.showError("Couldn't Add Agent", "Could not add '" + agentFile.getName() + "' to the world.",
+                MainMenuPane.describeError(error));
     }
 
     /**
@@ -419,20 +432,25 @@ public class Environment extends Canvas {
      * Agents the task creates are added to the world, and agents it kills are removed, before the next step uses them.
      * </p>
      *
-     * @return Completes on the JavaFX thread with what {@code task} returned, or fails with what it threw
+     * @return Completes on the JavaFX thread with what {@code task} returned, or fails on the JavaFX thread with what it threw
      */
     public <T> @NotNull CompletableFuture<T> callOnSimulationThread(@NotNull Supplier<T> task) {
         CompletableFuture<T> result = new CompletableFuture<>();
         pendingSimulationTasks.add(() -> {
+            T value;
             try {
-                result.complete(task.get());
+                value = task.get();
             } catch (Throwable error) {
-                result.completeExceptionally(error);
+                // Passed on with runLater too. A failure skips the executor of thenApplyAsync, so it would otherwise reach
+                // the caller on the simulation thread, where an error dialog can't be shown.
+                Platform.runLater(() -> result.completeExceptionally(error));
+                return;
             }
+            Platform.runLater(() -> result.complete(value));
         });
         // Checked after adding, so a task can't get stuck waiting for a step if the simulation was paused in between
         if (!simRunning) runPendingSimulationTasksWhilePaused();
-        return result.thenApplyAsync(value -> value, Platform::runLater);
+        return result;
     }
 
     /**
