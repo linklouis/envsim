@@ -42,3 +42,6 @@ build/
 
 ### Game saves (too large for GitHub) ###
 saves/
+
+### Files made for Claude chats ###
+Claude outputs/
