@@ -260,6 +260,7 @@ public class App extends Application {
                 int initialFoodCount = (int) Math.round(INITIAL_FOOD_COUNT * worldArea / defaultWorldArea * foodGrowingCapacity * setup.foodPercentage() / 100);
 
                 environment.setGloballyFrozenTraits(frozenTraits);
+                environment.getDifficulty().startWithOptions(setup.difficultyOptions());
                 for (int agentIndex = 0; agentIndex < initialAgentCount; agentIndex++) {
                     Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
                     new Agent(setup.pickRandomAgentSize(), randomColor, environment);

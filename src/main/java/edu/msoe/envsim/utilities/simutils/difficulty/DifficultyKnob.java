@@ -55,7 +55,7 @@ public enum DifficultyKnob {
      * @param maximumValue            The largest the knob can ever be
      * @param startingValue           What the knob is at the start of a new game
      * @param finalValue              What the knob must be once the annealing has finished
-     * @param maximumLogChangePerTick The most the natural logarithm of the knob can change in a tick (an action of 1 or -1)
+     * @param maximumLogChangePerTick The most the natural logarithm of the knob can change in a tick (an action of 1 or -1) at normal {@link DifficultyOptions.Speed speed}
      * @param leashedToFinalValue     Whether the room the controller has to move the knob shrinks to nothing as the
      *                                main difficulty reaches its final value, which makes the knob end up at {@code finalValue}
      */
@@ -99,7 +99,8 @@ public enum DifficultyKnob {
      * @param difficultyReached How far the main difficulty has come, from 0 to 1. Decides how much room a leashed knob has.
      */
     public void applyAction(@NotNull Difficulty difficulty, double action, int intervalTicks, double difficultyReached) {
-        double logChange = Math.clamp(action, -1.0, 1.0) * maximumLogChangePerTick * intervalTicks;
+        double logChange = Math.clamp(action, -1.0, 1.0) * maximumLogChangePerTick * intervalTicks
+                * difficulty.getOptions().speed().getMultiplier();
         double movedValue = getValue(difficulty) * Math.exp(logChange);
         setValue(difficulty, Math.clamp(movedValue, getAllowedMinimum(difficultyReached), getAllowedMaximum(difficultyReached)));
     }

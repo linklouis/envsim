@@ -907,7 +907,7 @@ public class Environment extends Canvas {
             return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(difficulty),
                     new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()),
-                    globallyFrozenTraits);
+                    globallyFrozenTraits, difficulty.getOptions());
         }
     }
 
@@ -961,6 +961,7 @@ public class Environment extends Canvas {
             currentTick = header.tick();
             difficulty.setGlobalEnergyLossFactor(header.energyLossFactor());
             DifficultyKnob.restoreValues(difficulty, snapshot.difficultyKnobValues());
+            difficulty.setOptions(snapshot.difficultyOptions());
             camera.restore(header.cameraScale(), header.cameraTranslateX(), header.cameraTranslateY());
 
             GameSnapshot.FertilityState fertility = snapshot.fertility();
@@ -1205,7 +1206,7 @@ public class Environment extends Canvas {
             foodGrower.growNewFood();
             flushPendingStationaryEntities();
 
-            if (!difficultyHeld) {
+            if (!difficultyHeld && !difficulty.getOptions().staysTheSame()) {
                 // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
                 difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
 

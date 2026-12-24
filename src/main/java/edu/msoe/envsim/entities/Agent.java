@@ -1049,7 +1049,7 @@ public class Agent extends MobileEntity {
     }
 
     private double calculateEffectiveEnergyCost(double cost) {
-        return cost * difficulty.getGlobalEnergyLossFactor();
+        return cost * difficulty.getEnergyCostFactor();
     }
 
     private void changeEnergy(double change) {

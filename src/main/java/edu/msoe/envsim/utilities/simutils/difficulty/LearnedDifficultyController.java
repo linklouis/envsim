@@ -51,6 +51,10 @@ import java.util.random.RandomGenerator;
  * like the rule-based annealing does once it is done.
  * </p>
  * <p>
+ * Only games with the default {@link DifficultyOptions} are learned from. In any other game the same decision has a
+ * different effect, so the policy plays it as it is, without exploring, and nothing about it is remembered.
+ * </p>
+ * <p>
  * Everything here must be called from the simulation thread, while holding the simulation lock.
  * Only the getters that feed the telemetry may be called from anywhere.
  * </p>
@@ -131,6 +135,8 @@ public final class LearnedDifficultyController {
     private double smoothedSpeciesCount = Double.NaN;
     private double smoothedSpeciesShare = Double.NaN;
     private int intervalsHeldAtFinalValue = 0;
+    /** Whether the game being played is one the policy explores in and learns from */
+    private boolean learningFromThisGame = false;
 
     // Read by the telemetry on the JavaFX thread
     private volatile double recentQuality = 0.0;
@@ -205,6 +211,7 @@ public final class LearnedDifficultyController {
         smoothedSpeciesCount = Double.NaN;
         smoothedSpeciesShare = Double.NaN;
         recentQuality = 0.0;
+        learningFromThisGame = mode.isTraining() && difficulty.getOptions().equals(DifficultyOptions.DEFAULT);
 
         boolean finished = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue(difficulty);
         phase = (mode.isControlledByPolicy() && !finished) ? Phase.WARMING_UP : Phase.IDLE;
@@ -274,7 +281,7 @@ public final class LearnedDifficultyController {
      */
 
     private void decideAndApply(double @NotNull [] observation, @NotNull WorldSummary summary) {
-        ActorCriticPolicy.Decision decision = policy.decide(observation, mode.isTraining(), random);
+        ActorCriticPolicy.Decision decision = policy.decide(observation, learningFromThisGame, random);
         double[] appliedActions = limitActions(decision.rawActions(), summary);
 
         for (DifficultyKnob knob : DifficultyKnob.values()) {
@@ -283,7 +290,7 @@ public final class LearnedDifficultyController {
         observer.recordActions(appliedActions);
 
         // Only a learning controller needs to remember what it did, to be able to learn from how it turned out
-        pendingDecision = (trainer != null) ? new PendingDecision(observation, decision) : null;
+        pendingDecision = learningFromThisGame ? new PendingDecision(observation, decision) : null;
     }
 
     /**

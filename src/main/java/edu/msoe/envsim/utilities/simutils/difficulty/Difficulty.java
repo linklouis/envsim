@@ -34,6 +34,8 @@ public class Difficulty {
     private static final double MAX_SIZE_DIFF_FACTOR = Double.POSITIVE_INFINITY;//2;
     public static final double TARGET_SIZE_DIFFICULTY_FACTOR = 1;
     private double sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
+    /** How the player wants the difficulty to behave in this game. Read by the simulation, and changed when a game starts or loads. */
+    private @NotNull DifficultyOptions options = DifficultyOptions.DEFAULT;
     private int ticksUntilUpdateAllowed = 100;
 
     public static final int TICKS_PER_BLOCK = 5000;
@@ -61,7 +63,7 @@ public class Difficulty {
     }
 
     private void raiseDifficulty(double speedFraction, @NotNull PopulationTrendTracker tracker) {
-        double growthPerStep = 1.0 + (DIFFICULTY_GROWTH_PER_STEP - 1.0) * speedFraction;
+        double growthPerStep = 1.0 + (DIFFICULTY_GROWTH_PER_STEP - 1.0) * speedFraction * options.speed().getMultiplier();
         globalEnergyLossFactor = Math.clamp(globalEnergyLossFactor * growthPerStep,
                 INITIAL_GELF, FINAL_GLOBAL_ENERGY_LOSS_FACTOR);
         tracker.markDifficultyChanged();
@@ -166,6 +168,36 @@ public class Difficulty {
         globalEnergyLossFactor = INITIAL_GELF;
         sizeDifficultyFactor = TARGET_SIZE_DIFFICULTY_FACTOR;
         lastOverflowIncreaseTick = -OVERFLOW_COOLDOWN_TICKS;
+        options = DifficultyOptions.DEFAULT;
+    }
+
+    public @NotNull DifficultyOptions getOptions() {
+        return options;
+    }
+
+    /**
+     * Sets how the difficulty behaves for the rest of this game. {@link #reset} puts it back to the default.
+     */
+    public void setOptions(@NotNull DifficultyOptions options) {
+        this.options = options;
+    }
+
+    /**
+     * Puts the difficulty where a new game with these options starts. That is the easiest it gets, unless the
+     * difficulty stays the same, which puts it at the highest straight away.
+     */
+    public void startWithOptions(@NotNull DifficultyOptions options) {
+        this.options = options;
+        if (options.staysTheSame()) globalEnergyLossFactor = FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
+    }
+
+    /**
+     * @return What every energy cost is multiplied by: the global energy loss factor, scaled to the highest difficulty the
+     * player picked. Kept apart from {@link #getGlobalEnergyLossFactor()}, so whatever moves the difficulty always works with
+     * the same range, whatever was picked.
+     */
+    public double getEnergyCostFactor() {
+        return globalEnergyLossFactor * options.highestPercentage() / 100.0;
     }
 
     public double getGlobalEnergyLossFactor() {

@@ -5,7 +5,11 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.NewGameSetup;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
+import edu.msoe.envsim.utilities.apputils.ui.common.SegmentedBar;
 import edu.msoe.envsim.utilities.apputils.ui.inspector.FreezeDialog;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyOptions;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyOptions.Progression;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyOptions.Speed;
 import edu.msoe.envsim.utilities.simutils.freezing.FreezableTrait;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import javafx.geometry.Insets;
@@ -32,7 +36,7 @@ import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createSett
 
 /**
  * The choices on the main menu's Set Up Game page: how many agents and how much food a new game starts with, how big the
- * agents are, and which traits are frozen from the start. {@link #getSetup()} is what the player has picked.
+ * agents are, which traits are frozen from the start, and how the difficulty behaves. {@link #getSetup()} is what the player has picked.
  * <p>
  * The look comes from the same {@code settings-} classes in style.css as the Settings page.
  * </p>
@@ -42,6 +46,8 @@ public class GameSetupContent extends VBox {
     /** Wide enough for the longest value, like "200% (24,000 agents)", so the sliders line up and don't move */
     private static final double SLIDER_VALUE_WIDTH = 135;
     private static final int PERCENTAGE_STEP = 5;
+    private static final List<Progression> DIFFICULTY_PROGRESSIONS = List.of(Progression.values());
+    private static final List<Speed> DIFFICULTY_SPEEDS = List.of(Speed.values());
 
     private final Slider agentSlider;
     private final Label agentValueLabel = createValueLabel();
@@ -52,6 +58,13 @@ public class GameSetupContent extends VBox {
     private final Slider largestSizeSlider;
     private final Label largestSizeValueLabel = createValueLabel();
     private final Label frozenTraitsLabel = createSettingsDescription("");
+    private final SegmentedBar difficultyProgressionBar =
+            new SegmentedBar(DIFFICULTY_PROGRESSIONS.stream().map(Progression::getDisplayName).toList(), 0, _ -> updateDifficultyRows());
+    private final Label difficultyProgressionLabel = createSettingsDescription("");
+    private final Slider highestDifficultySlider;
+    private final Label highestDifficultyValueLabel = createValueLabel();
+    private final SegmentedBar difficultySpeedBar =
+            new SegmentedBar(DIFFICULTY_SPEEDS.stream().map(Speed::getDisplayName).toList(), 0, _ -> { });
 
     /** The foods the game will be played with */
     private List<Food.FoodType> foodTypes = Food.BUILT_IN_FOOD_TYPES;
@@ -69,12 +82,14 @@ public class GameSetupContent extends VBox {
         foodSlider = createSlider(NewGameSetup.MIN_FOOD_PERCENTAGE, NewGameSetup.MAX_FOOD_PERCENTAGE, PERCENTAGE_STEP);
         smallestSizeSlider = createSlider(NewGameSetup.MIN_AGENT_SIZE, NewGameSetup.MAX_AGENT_SIZE, 1);
         largestSizeSlider = createSlider(NewGameSetup.MIN_AGENT_SIZE, NewGameSetup.MAX_AGENT_SIZE, 1);
+        highestDifficultySlider = createSlider(DifficultyOptions.MIN_HIGHEST_PERCENTAGE, DifficultyOptions.MAX_HIGHEST_PERCENTAGE, PERCENTAGE_STEP);
 
         showValueOf(agentSlider, agentValueLabel, agentPercentage -> agentPercentage + "% ("
                 + UnitSystem.formatWholeNumber(agentCountByPercentage.applyAsInt(agentPercentage)) + " agents)");
         showValueOf(foodSlider, foodValueLabel, foodPercentage -> foodPercentage == 0 ? "None" : foodPercentage + "%");
         showValueOf(smallestSizeSlider, smallestSizeValueLabel, size -> AppSettings.getUnitSystem().formatLength(size));
         showValueOf(largestSizeSlider, largestSizeValueLabel, size -> AppSettings.getUnitSystem().formatLength(size));
+        showValueOf(highestDifficultySlider, highestDifficultyValueLabel, highestPercentage -> highestPercentage + "%");
         // The smallest size can't be bigger than the largest, so moving one past the other takes it along
         smallestSizeSlider.valueProperty().addListener((_, _, _) -> {
             if (largestSizeSlider.getValue() < smallestSizeSlider.getValue()) largestSizeSlider.setValue(smallestSizeSlider.getValue());
@@ -96,7 +111,12 @@ public class GameSetupContent extends VBox {
                                 createSliderWithValue(smallestSizeSlider, smallestSizeValueLabel)),
                         createSettingsRow("Largest size", "Children can still evolve to be bigger or smaller than this.",
                                 createSliderWithValue(largestSizeSlider, largestSizeValueLabel)),
-                        createSettingsRow("Frozen traits", frozenTraitsLabel, null, createSettingsButton("Choose...", this::chooseFrozenTraits))));
+                        createSettingsRow("Frozen traits", frozenTraitsLabel, null, createSettingsButton("Choose...", this::chooseFrozenTraits))),
+                createGroup("Difficulty",
+                        createSettingsRow("Over the game", difficultyProgressionLabel, null, difficultyProgressionBar),
+                        createSettingsRow("Highest difficulty", "How much energy everything costs agents at its hardest, compared with the usual game.",
+                                createSliderWithValue(highestDifficultySlider, highestDifficultyValueLabel)),
+                        createSettingsRow("Speed", "How quickly it gets there. It still waits for the population to keep up.", difficultySpeedBar)));
         showSetup(initialSetup);
     }
 
@@ -121,7 +141,9 @@ public class GameSetupContent extends VBox {
      */
     public @NotNull NewGameSetup getSetup() {
         return new NewGameSetup(getWholeValue(agentSlider), getWholeValue(foodSlider), getWholeValue(smallestSizeSlider),
-                getWholeValue(largestSizeSlider), frozenTraits, frozenFoodNames);
+                getWholeValue(largestSizeSlider), frozenTraits, frozenFoodNames,
+                new DifficultyOptions(getDifficultyProgression(), getWholeValue(highestDifficultySlider),
+                        DIFFICULTY_SPEEDS.get(difficultySpeedBar.getChoice())));
     }
 
     public void resetToDefaults() {
@@ -135,12 +157,29 @@ public class GameSetupContent extends VBox {
         largestSizeSlider.setValue(setup.largestAgentSize());
         frozenTraits = setup.frozenTraits();
         frozenFoodNames = setup.frozenFoodNames();
+        difficultyProgressionBar.showChoice(DIFFICULTY_PROGRESSIONS.indexOf(setup.difficultyOptions().progression()));
+        highestDifficultySlider.setValue(setup.difficultyOptions().highestPercentage());
+        difficultySpeedBar.showChoice(DIFFICULTY_SPEEDS.indexOf(setup.difficultyOptions().speed()));
 
         // Not only when a slider moves, since the terrain or the unit system can change what the same value is shown as
-        for (Slider slider : List.of(agentSlider, foodSlider, smallestSizeSlider, largestSizeSlider)) {
+        for (Slider slider : List.of(agentSlider, foodSlider, smallestSizeSlider, largestSizeSlider, highestDifficultySlider)) {
             ((Runnable) slider.getUserData()).run();
         }
         updateFrozenTraitsLabel();
+        updateDifficultyRows();
+    }
+
+    private @NotNull Progression getDifficultyProgression() {
+        return DIFFICULTY_PROGRESSIONS.get(difficultyProgressionBar.getChoice());
+    }
+
+    private void updateDifficultyRows() {
+        boolean staysTheSame = getDifficultyProgression() == Progression.STAYS_THE_SAME;
+        difficultyProgressionLabel.setText(staysTheSame
+                ? "The game is at its highest difficulty from the start, which new agents may not survive."
+                : "The game starts out easy and gets harder as long as the agents can take it.");
+        // A difficulty that never moves has no speed
+        difficultySpeedBar.setDisable(staysTheSame);
     }
 
     private void chooseFrozenTraits() {
