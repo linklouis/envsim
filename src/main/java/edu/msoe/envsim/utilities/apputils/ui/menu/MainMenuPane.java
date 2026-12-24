@@ -191,7 +191,7 @@ public class MainMenuPane extends StackPane {
     private final Button editTerrainButton;
     private final Button deleteTerrainButton;
 
-    private final GameSetupContent gameSetupContent = new GameSetupContent(NewGameSetup.DEFAULT);
+    private final GameSetupContent gameSetupContent = new GameSetupContent(AppSettings.getNewGameSetup());
     private final Label gameSetupTerrainLabel = createCaption("");
 
     private final TextField saveNameField = new TextField();
@@ -571,7 +571,9 @@ public class MainMenuPane extends StackPane {
 
     private void startSelectedTerrain() {
         if (selectedTerrainFile != null) {
-            actions.startNewGame(selectedTerrainFile, gameSetupContent.getSetup());
+            NewGameSetup setup = gameSetupContent.getSetup();
+            AppSettings.setNewGameSetup(setup);
+            actions.startNewGame(selectedTerrainFile, setup);
         }
     }
 

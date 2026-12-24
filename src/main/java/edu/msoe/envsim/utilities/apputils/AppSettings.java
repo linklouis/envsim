@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils;
 import edu.msoe.envsim.utilities.simutils.TerrainBlendRadii;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
+import edu.msoe.envsim.utilities.simutils.freezing.FreezableTrait;
 import javafx.beans.property.IntegerProperty;
 import javafx.beans.property.ObjectProperty;
 import javafx.beans.property.SimpleIntegerProperty;
@@ -18,6 +19,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
+import java.util.EnumSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Properties;
@@ -57,6 +59,15 @@ public final class AppSettings {
     private static final String TERRAIN_BLEND_AMOUNT_KEY = "terrainBlendAmount";
     public static final double MAX_TERRAIN_BLEND_AMOUNT = 3;
     public static final double DEFAULT_TERRAIN_BLEND_AMOUNT = 1;
+    /** What the player last picked on the Set Up Game page is saved under these. */
+    private static final String NEW_GAME_AGENT_PERCENTAGE_KEY = "newGame.agentPercentage";
+    private static final String NEW_GAME_FOOD_PERCENTAGE_KEY = "newGame.foodPercentage";
+    private static final String NEW_GAME_SMALLEST_AGENT_SIZE_KEY = "newGame.smallestAgentSize";
+    private static final String NEW_GAME_LARGEST_AGENT_SIZE_KEY = "newGame.largestAgentSize";
+    /** Trait names, separated by commas */
+    private static final String NEW_GAME_FROZEN_TRAITS_KEY = "newGame.frozenTraits";
+    /** Food names, one on each line, since a food's name can have a comma in it */
+    private static final String NEW_GAME_FROZEN_FOODS_KEY = "newGame.frozenFoods";
     /** The radius and roundness of each pair, as the player set them. Kept here because the world checks it every frame, which is too often to read the settings file. */
     private static volatile TerrainBlendRadii terrainBlendRadii = readTerrainBlendRadii();
     private static volatile double terrainBlendAmount = readTerrainBlendAmount();
@@ -365,6 +376,61 @@ public final class AppSettings {
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();
+        }
+    }
+
+    /**
+     * @return How the player last set a new game up, with the default for anything they never picked
+     */
+    public static @NotNull NewGameSetup getNewGameSetup() {
+        Properties properties = loadProperties();
+        NewGameSetup defaults = NewGameSetup.DEFAULT;
+
+        Set<FreezableTrait> frozenTraits = EnumSet.noneOf(FreezableTrait.class);
+        List<String> frozenTraitNames = List.of(properties.getProperty(NEW_GAME_FROZEN_TRAITS_KEY, "").split(","));
+        for (FreezableTrait trait : FreezableTrait.values()) {
+            if (frozenTraitNames.contains(trait.name())) frozenTraits.add(trait);
+        }
+        Set<String> frozenFoodNames = new LinkedHashSet<>();
+        for (String foodName : properties.getProperty(NEW_GAME_FROZEN_FOODS_KEY, "").split("\n")) {
+            if (!foodName.isBlank()) frozenFoodNames.add(foodName);
+        }
+
+        return new NewGameSetup(
+                parseWholeNumber(properties.getProperty(NEW_GAME_AGENT_PERCENTAGE_KEY), defaults.agentPercentage()),
+                parseWholeNumber(properties.getProperty(NEW_GAME_FOOD_PERCENTAGE_KEY), defaults.foodPercentage()),
+                parseWholeNumber(properties.getProperty(NEW_GAME_SMALLEST_AGENT_SIZE_KEY), defaults.smallestAgentSize()),
+                parseWholeNumber(properties.getProperty(NEW_GAME_LARGEST_AGENT_SIZE_KEY), defaults.largestAgentSize()),
+                frozenTraits, frozenFoodNames);
+    }
+
+    /**
+     * Remembers how the player set a new game up. If the file can't be written, it just isn't remembered, like the
+     * other settings that save themselves.
+     */
+    public static void setNewGameSetup(@NotNull NewGameSetup setup) {
+        try {
+            Properties properties = loadProperties();
+            properties.setProperty(NEW_GAME_AGENT_PERCENTAGE_KEY, String.valueOf(setup.agentPercentage()));
+            properties.setProperty(NEW_GAME_FOOD_PERCENTAGE_KEY, String.valueOf(setup.foodPercentage()));
+            properties.setProperty(NEW_GAME_SMALLEST_AGENT_SIZE_KEY, String.valueOf(setup.smallestAgentSize()));
+            properties.setProperty(NEW_GAME_LARGEST_AGENT_SIZE_KEY, String.valueOf(setup.largestAgentSize()));
+            properties.setProperty(NEW_GAME_FROZEN_TRAITS_KEY,
+                    String.join(",", setup.frozenTraits().stream().map(FreezableTrait::name).sorted().toList()));
+            properties.setProperty(NEW_GAME_FROZEN_FOODS_KEY,
+                    String.join("\n", setup.frozenFoodNames().stream().sorted().toList()));
+            storeProperties(properties);
+        } catch (IOException exception) {
+            exception.printStackTrace();
+        }
+    }
+
+    private static int parseWholeNumber(String savedChoice, int defaultValue) {
+        if (savedChoice == null) return defaultValue;
+        try {
+            return Integer.parseInt(savedChoice.trim());
+        } catch (NumberFormatException exception) {
+            return defaultValue;
         }
     }
 
