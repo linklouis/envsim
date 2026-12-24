@@ -66,7 +66,7 @@ public class Environment extends Canvas {
     /**
      * Each region of the world (see {@link FertilityMap}) can hold at most one plant for every this many of its tiles
      * that can fully grow food, so the world as a whole can too.
-     * At any world size, that is about one and a half times the food a new game starts with.
+     * At any world size, that is about two and a half times the food a new game starts with.
      */
     private static final double TILES_PER_PLANT_AT_MOST = 400;
     /** The biggest any plant can grow. New plants start at nothing, so the static grid has to expect this from the start. */
