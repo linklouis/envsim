@@ -5,12 +5,13 @@
 - [ ] The actions buttons don't look great
 - [ ] The key for the food preferences chart makes the whole thing really wide
 - [ ] Dragging a whole group
+- [ ] Should probably h
 
 ### Agent Saving
 - [ ] Generate names?
 
 ### Main Menu
-- [ ] !!! WHEN STARTING A NEW GAME, ADD MENU TO SET IT UP (num agents, food, etc.)
+- [X] !!! WHEN STARTING A NEW GAME, ADD MENU TO SET IT UP (num agents, food, etc.)
 - [X] Convenient way to delete terrains
 
 ### Hamburger Menu
@@ -20,7 +21,7 @@
 - [X] Looks kinda unprofessional right now
 
 ### Terrain Editor
-- [ ] Button to start playing with the designed terrain
+- [X] Button to start playing with the designed terrain
 
 ### MISC.
 - [ ] Make the agents more visually distinct from food
@@ -35,7 +36,8 @@
   - [ ] Should maybe actually just keep it at the same zoom it was before, but adjust it to be relative to the new display size?
 - [ ] Should probably add better error handling in some spots
 - [ ] Are the ui files named well/consistently?
-- [ ] Add entity cramming? (too many entities in one spot start killing some)
+- [ ] Add entity cramming? (too many entities in one spot start killing some (specifically when touching the edge))
+- [ ] Clicking somewhere else when you have a group of agents selected should deselect (If not dragging) (Maybe not cuz shit+click already does?)
 
 ### User Settings
 - [ ] Give the user control over the difficulty annealing
@@ -49,6 +51,7 @@
 - [ ] We already iterate through every agent, why not just do the stats tracking there? Wouldn't that be faster than 2 loops? (Unless we move to a new thread)
 - [ ] Need a way for the y-axis min to come up to meet the range of seen values, so we can see how the size difficulty is changing while still keeping 1 = 100%
 - [ ] Custom chart creation?
+- [ ] Looks kinda messy
 
 
 ### Difficulty
@@ -74,11 +77,12 @@
 - [ ] Should probably be careful to be consistent with the terms "cloning" and "reproducing"
 
 ### Agents
-- [ ] Add way to freeze all traits just like food types
+- [X] Add way to freeze all traits just like food types
 
 ### Terrains
-- [ ] Add deleting terrains
+- [X] Add deleting terrains
 
 ## Bugs
 - [X] Spawn in view & spawn randomly just like goes back and forth between two spots
 - [X] When an agent is touching the edge, its raycasts don't hit the edge?
+- [X] Raycasts don't show up right away if you select an agent while paused
