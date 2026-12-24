@@ -126,6 +126,8 @@ public class Environment extends Canvas {
     private volatile TerrainType[] terrainTypesByOrdinal = terrainTypes.toArray(TerrainType[]::new);
     /** Traits no agent's children get changed, on top of each agent's own freezes. Lifted when a new game starts. */
     private volatile FrozenTraits globallyFrozenTraits = FrozenTraits.NONE;
+    /** Whether agents in too tight a crowd get crushed. Off unless the game turns it on when it starts. */
+    private volatile boolean crowdingHurts = false;
     /** Called on the JavaFX thread whenever the game's terrain types change, so the brushes can follow */
     private @Nullable Runnable onTerrainTypesChanged = null;
 
@@ -844,6 +846,7 @@ public class Environment extends Canvas {
      */
     private void clearWorld() {
         globallyFrozenTraits = FrozenTraits.NONE;
+        crowdingHurts = false;
         mobileEntities.clear();
         // Agents born in the last step before the lock was taken are still waiting to be added, and belong to the old world
         pendingMobileEntities.clear();
@@ -907,7 +910,7 @@ public class Environment extends Canvas {
             return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(difficulty),
                     new GameSnapshot.FertilityState(fertilityMap.getSeed(), fertilityMap.captureSoilFertility()),
-                    globallyFrozenTraits, difficulty.getOptions());
+                    globallyFrozenTraits, difficulty.getOptions(), crowdingHurts);
         }
     }
 
@@ -958,6 +961,7 @@ public class Environment extends Canvas {
             clearWorld();
             useFoodTypes(snapshot.foodTypes());
             globallyFrozenTraits = snapshot.globallyFrozenTraits();
+            crowdingHurts = snapshot.crowdingHurts();
             currentTick = header.tick();
             difficulty.setGlobalEnergyLossFactor(header.energyLossFactor());
             DifficultyKnob.restoreValues(difficulty, snapshot.difficultyKnobValues());
@@ -1583,6 +1587,20 @@ public class Environment extends Canvas {
      */
     public void setGloballyFrozenTraits(@NotNull FrozenTraits frozenTraits) {
         globallyFrozenTraits = frozenTraits;
+    }
+
+    /**
+     * @return Whether agents in too tight a crowd get crushed
+     */
+    public boolean doesCrowdingHurt() {
+        return crowdingHurts;
+    }
+
+    /**
+     * @param crowdingHurts Whether agents in too tight a crowd get crushed from now on, for the rest of this game
+     */
+    public void setCrowdingHurts(boolean crowdingHurts) {
+        this.crowdingHurts = crowdingHurts;
     }
 
     /**

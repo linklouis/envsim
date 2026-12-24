@@ -74,6 +74,15 @@ public class Agent extends MobileEntity {
      */
     private static final double HEALTH_REGEN_COST = 1.3;
     /**
+     * How crowded an agent can be before it starts to get crushed, in agents its own size that it is touching.
+     * Six is as many as fit around an agent without overlapping it. Raise this to let agents pack tighter.
+     */
+    private static final double MAX_COMFORTABLE_CROWDING = 10;
+    /**
+     * The portion of its size a crushed agent loses each tick for every {@link #MAX_COMFORTABLE_CROWDING} it is over the limit.
+     */
+    private static final double CROWDING_DAMAGE = 0.002;
+    /**
      * The amount of energy cost per time step per pixel of vision radius
      */
     private static final double PASSIVE_VISION_QUALITY_COST = 0.0002;
@@ -248,6 +257,8 @@ public class Agent extends MobileEntity {
     private double jitterRequested = 0;
     private double currentWanderOffset = 0;
     private int biteCooldown = 0;
+    /** How much the agents this one is touching crowd it, see {@link #calculateCrowding} */
+    private double crowding = 0;
     /** How the agent acts on top of what its brain decides. Only the Lab changes it. Not saved with the agent. */
     private @NotNull AgentBehavior behavior = AgentBehavior.OWN_BRAIN;
 
@@ -519,7 +530,8 @@ public class Agent extends MobileEntity {
         }
 
         // TODO: Health regen could instead be something the NN can decide to consume energy to do.
-        if (energy > HEALTH_REGENERATION_THRESHOLD * calculateReproductionThreshold() && getRadius() < size) {
+        // An agent being crushed can't heal, or fast healers wouldn't notice
+        if (energy > HEALTH_REGENERATION_THRESHOLD * calculateReproductionThreshold() && getRadius() < size && !isBeingCrushed()) {
             // TODO: Have passive health regen speed be partially based on how low health is?
             double newRadius = getRadius() + (ThreadLocalRandom.current().nextDouble() * healthRegenSpeed); // TODO: Should this really even be random?
             setRadius(Math.min(newRadius, size));
@@ -531,6 +543,38 @@ public class Agent extends MobileEntity {
     public void findCollisions() {
         collisions.clear();
         environment.collectCollisions(this, STILL_PRESENT, collisions, other -> isSameSpecies((Agent) other));
+        crowding = environment.doesCrowdingHurt() ? calculateCrowding() : 0;
+    }
+
+    /**
+     * @return How many agents its own size this agent is touching. A smaller agent counts for less, by how much of this
+     * agent's area it could cover, so a big agent isn't bothered by a few small ones. A bigger one counts as one.
+     */
+    private double calculateCrowding() {
+        double totalCrowding = 0;
+        for (Entity entity : collisions) {
+            if (!(entity instanceof Agent other)) continue;
+            double relativeRadius = other.getRadius() / getRadius();
+            totalCrowding += Math.min(1, relativeRadius * relativeRadius);
+        }
+        return totalCrowding;
+    }
+
+    private boolean isBeingCrushed() {
+        return crowding > MAX_COMFORTABLE_CROWDING;
+    }
+
+    /**
+     * Takes health for being in too tight a crowd. The tighter it is, the more it takes.
+     */
+    private void getCrushed() {
+        double howFarOverLimit = crowding / MAX_COMFORTABLE_CROWDING - 1;
+        double healthLost = size * CROWDING_DAMAGE * howFarOverLimit;
+        if (healthLost >= getRadius()) {
+            die(CauseOfDeath.CRUSHED);
+        } else {
+            setRadius(getRadius() - healthLost);
+        }
     }
 
     @Override
@@ -538,6 +582,11 @@ public class Agent extends MobileEntity {
         if (!alive) return;
         // A target dummy doesn't eat or attack. Agents that attack it do so in their own steps.
         if (behavior == AgentBehavior.TARGET_DUMMY) return;
+
+        if (isBeingCrushed()) {
+            getCrushed();
+            if (!alive) return;
+        }
 
         if (biteCooldown > 0) biteCooldown--;
 
@@ -937,7 +986,7 @@ public class Agent extends MobileEntity {
     public void setRadius(double radius) {
         double oldRadius = getRadius();
         super.setRadius(radius);
-        // Outside of a fight, the only way to lose all of its health is to eat poison
+        // Outside of a fight or a crowd, the only way to lose all of its health is to eat poison
         if (getRadius() <= 0) die(CauseOfDeath.POISONED); // TODO: Could this cause issues with parallel stuff?
 
         // The reproduction threshold shrinks with the agent, so losing health (being bitten or poisoned) could leave it with

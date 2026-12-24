@@ -36,7 +36,7 @@ import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createSett
 
 /**
  * The choices on the main menu's Set Up Game page: how many agents and how much food a new game starts with, how big the
- * agents are, which traits are frozen from the start, and how the difficulty behaves. {@link #getSetup()} is what the player has picked.
+ * agents are, which traits are frozen from the start, whether crowds crush them, and how the difficulty behaves. {@link #getSetup()} is what the player has picked.
  * <p>
  * The look comes from the same {@code settings-} classes in style.css as the Settings page.
  * </p>
@@ -46,6 +46,8 @@ public class GameSetupContent extends VBox {
     /** Wide enough for the longest value, like "200% (24,000 agents)", so the sliders line up and don't move */
     private static final double SLIDER_VALUE_WIDTH = 135;
     private static final int PERCENTAGE_STEP = 5;
+    private static final int CROWDING_ON_CHOICE = 0;
+    private static final int CROWDING_OFF_CHOICE = 1;
     private static final List<Progression> DIFFICULTY_PROGRESSIONS = List.of(Progression.values());
     private static final List<Speed> DIFFICULTY_SPEEDS = List.of(Speed.values());
 
@@ -58,6 +60,7 @@ public class GameSetupContent extends VBox {
     private final Slider largestSizeSlider;
     private final Label largestSizeValueLabel = createValueLabel();
     private final Label frozenTraitsLabel = createSettingsDescription("");
+    private final SegmentedBar crowdingBar = new SegmentedBar(List.of("On", "Off"), CROWDING_ON_CHOICE, _ -> { });
     private final SegmentedBar difficultyProgressionBar =
             new SegmentedBar(DIFFICULTY_PROGRESSIONS.stream().map(Progression::getDisplayName).toList(), 0, _ -> updateDifficultyRows());
     private final Label difficultyProgressionLabel = createSettingsDescription("");
@@ -111,7 +114,9 @@ public class GameSetupContent extends VBox {
                                 createSliderWithValue(smallestSizeSlider, smallestSizeValueLabel)),
                         createSettingsRow("Largest size", "Children can still evolve to be bigger or smaller than this.",
                                 createSliderWithValue(largestSizeSlider, largestSizeValueLabel)),
-                        createSettingsRow("Frozen traits", frozenTraitsLabel, null, createSettingsButton("Choose...", this::chooseFrozenTraits))),
+                        createSettingsRow("Frozen traits", frozenTraitsLabel, null, createSettingsButton("Choose...", this::chooseFrozenTraits)),
+                        createSettingsRow("Crushing", "Agents packed too tightly lose health and can die, so they can't all pile up in one spot.",
+                                crowdingBar)),
                 createGroup("Difficulty",
                         createSettingsRow("Over the game", difficultyProgressionLabel, null, difficultyProgressionBar),
                         createSettingsRow("Highest difficulty", "How much energy everything costs agents at its hardest, compared with the usual game.",
@@ -143,7 +148,8 @@ public class GameSetupContent extends VBox {
         return new NewGameSetup(getWholeValue(agentSlider), getWholeValue(foodSlider), getWholeValue(smallestSizeSlider),
                 getWholeValue(largestSizeSlider), frozenTraits, frozenFoodNames,
                 new DifficultyOptions(getDifficultyProgression(), getWholeValue(highestDifficultySlider),
-                        DIFFICULTY_SPEEDS.get(difficultySpeedBar.getChoice())));
+                        DIFFICULTY_SPEEDS.get(difficultySpeedBar.getChoice())),
+                crowdingBar.getChoice() == CROWDING_ON_CHOICE);
     }
 
     public void resetToDefaults() {
@@ -157,6 +163,7 @@ public class GameSetupContent extends VBox {
         largestSizeSlider.setValue(setup.largestAgentSize());
         frozenTraits = setup.frozenTraits();
         frozenFoodNames = setup.frozenFoodNames();
+        crowdingBar.showChoice(setup.crowdingHurts() ? CROWDING_ON_CHOICE : CROWDING_OFF_CHOICE);
         difficultyProgressionBar.showChoice(DIFFICULTY_PROGRESSIONS.indexOf(setup.difficultyOptions().progression()));
         highestDifficultySlider.setValue(setup.difficultyOptions().highestPercentage());
         difficultySpeedBar.showChoice(DIFFICULTY_SPEEDS.indexOf(setup.difficultyOptions().speed()));

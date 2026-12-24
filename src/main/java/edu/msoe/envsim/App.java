@@ -261,6 +261,7 @@ public class App extends Application {
 
                 environment.setGloballyFrozenTraits(frozenTraits);
                 environment.getDifficulty().startWithOptions(setup.difficultyOptions());
+                environment.setCrowdingHurts(setup.crowdingHurts());
                 for (int agentIndex = 0; agentIndex < initialAgentCount; agentIndex++) {
                     Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
                     new Agent(setup.pickRandomAgentSize(), randomColor, environment);

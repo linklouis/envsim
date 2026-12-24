@@ -54,6 +54,7 @@ import java.util.concurrent.ThreadLocalRandom;
  *     <li>Difficulty knobs: how many, then each knob's name and value</li>
  *     <li>Fertility: the seed of the ground, then the number of tiles (or -1 for no soil) and one float of soil per tile (version 4 and later)</li>
  *     <li>Difficulty options: how the player wants the difficulty to behave (version 14 and later). Older saves have the default ones.</li>
+ *     <li>Whether crowding hurts agents (version 15 and later). It never does in older saves.</li>
  * </ol>
  * <p>
  * Bump {@link #FORMAT_VERSION} whenever the layout changes. Versions from {@link #MIN_SUPPORTED_FORMAT_VERSION} up can still
@@ -72,14 +73,15 @@ import java.util.concurrent.ThreadLocalRandom;
  *                        and the header is read on its own to list saves.
  * @param globallyFrozenTraits Traits frozen for every agent in the game
  * @param difficultyOptions How the player wants the difficulty to behave
+ * @param crowdingHurts   Whether agents in too tight a crowd get crushed
  */
 public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> terrainTypes, byte @NotNull [] terrainOrdinals,
                            @NotNull List<Food.FoodType> foodTypes,
                            @NotNull List<FoodState> foods, @NotNull List<AgentState> agents,
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility, @NotNull FrozenTraits globallyFrozenTraits,
-                           @NotNull DifficultyOptions difficultyOptions) {
-    public static final int FORMAT_VERSION = 14;
+                           @NotNull DifficultyOptions difficultyOptions, boolean crowdingHurts) {
+    public static final int FORMAT_VERSION = 15;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
@@ -102,6 +104,8 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
     private static final int FIRST_FORMAT_VERSION_WITH_FREEZES = 13;
     /** Older saves were played before the difficulty had options */
     private static final int FIRST_FORMAT_VERSION_WITH_DIFFICULTY_OPTIONS = 14;
+    /** Older saves have agents packed far too tightly to survive it, so crowding stays harmless in them */
+    private static final int FIRST_FORMAT_VERSION_WITH_CROWDING = 15;
     /** More lineages than this means the save is corrupt */
     private static final int MAX_LINEAGE_COUNT = 100_000_000;
     /** More food types than this means the save is corrupt */
@@ -256,6 +260,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                 }
 
                 snapshot.difficultyOptions().writeTo(out);
+                out.writeBoolean(snapshot.crowdingHurts());
             }
             Files.move(temporaryPath, file.toPath(), StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException exception) {
@@ -374,9 +379,10 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
 
             DifficultyOptions difficultyOptions = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_DIFFICULTY_OPTIONS)
                     ? DifficultyOptions.readFrom(in) : DifficultyOptions.DEFAULT;
+            boolean crowdingHurts = header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_CROWDING && in.readBoolean();
 
             return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foods, agents, stats, difficultyKnobValues,
-                    fertility, globallyFrozenTraits, difficultyOptions);
+                    fertility, globallyFrozenTraits, difficultyOptions, crowdingHurts);
         }
     }
 

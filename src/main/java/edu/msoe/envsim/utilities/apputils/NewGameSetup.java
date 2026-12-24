@@ -23,10 +23,11 @@ import java.util.TreeSet;
  * @param frozenFoodNames   The foods whose preference is frozen for the whole game from the start. By name, since a
  *                          food's place in the food library can change between games.
  * @param difficultyOptions How the difficulty behaves
+ * @param crowdingHurts     Whether agents in too tight a crowd get crushed
  */
 public record NewGameSetup(int agentPercentage, int foodPercentage, int smallestAgentSize, int largestAgentSize,
                            @NotNull Set<FreezableTrait> frozenTraits, @NotNull Set<String> frozenFoodNames,
-                           @NotNull DifficultyOptions difficultyOptions) {
+                           @NotNull DifficultyOptions difficultyOptions, boolean crowdingHurts) {
     public static final int MIN_AGENT_PERCENTAGE = 10;
     public static final int MAX_AGENT_PERCENTAGE = 200;
     public static final int MIN_FOOD_PERCENTAGE = 0;
@@ -35,7 +36,7 @@ public record NewGameSetup(int agentPercentage, int foodPercentage, int smallest
     public static final int MAX_AGENT_SIZE = 60;
 
     /** What a game starts with if the player doesn't change anything */
-    public static final NewGameSetup DEFAULT = new NewGameSetup(100, 100, 3, 33, Set.of(), Set.of(), DifficultyOptions.DEFAULT);
+    public static final NewGameSetup DEFAULT = new NewGameSetup(100, 100, 3, 33, Set.of(), Set.of(), DifficultyOptions.DEFAULT, true);
 
     public NewGameSetup {
         agentPercentage = Math.clamp(agentPercentage, MIN_AGENT_PERCENTAGE, MAX_AGENT_PERCENTAGE);

@@ -11,6 +11,7 @@ public enum CauseOfDeath {
     EATEN("was eaten by another agent"),
     POISONED("was poisoned by food"),
     KILLED_IN_FIGHT("was killed in a fight"),
+    CRUSHED("was crushed in a crowd"),
     KILLED_BY_PLAYER("was killed by you"),
     REPLACED_BY_EDITED_COPY("was replaced by your edited copy of it");
 

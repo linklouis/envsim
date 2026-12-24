@@ -72,6 +72,7 @@ public final class AppSettings {
     private static final String NEW_GAME_DIFFICULTY_PROGRESSION_KEY = "newGame.difficultyProgression";
     private static final String NEW_GAME_HIGHEST_DIFFICULTY_PERCENTAGE_KEY = "newGame.highestDifficultyPercentage";
     private static final String NEW_GAME_DIFFICULTY_SPEED_KEY = "newGame.difficultySpeed";
+    private static final String NEW_GAME_CROWDING_HURTS_KEY = "newGame.crowdingHurts";
     /** The radius and roundness of each pair, as the player set them. Kept here because the world checks it every frame, which is too often to read the settings file. */
     private static volatile TerrainBlendRadii terrainBlendRadii = readTerrainBlendRadii();
     private static volatile double terrainBlendAmount = readTerrainBlendAmount();
@@ -410,7 +411,8 @@ public final class AppSettings {
                 parseWholeNumber(properties.getProperty(NEW_GAME_FOOD_PERCENTAGE_KEY), defaults.foodPercentage()),
                 parseWholeNumber(properties.getProperty(NEW_GAME_SMALLEST_AGENT_SIZE_KEY), defaults.smallestAgentSize()),
                 parseWholeNumber(properties.getProperty(NEW_GAME_LARGEST_AGENT_SIZE_KEY), defaults.largestAgentSize()),
-                frozenTraits, frozenFoodNames, difficultyOptions);
+                frozenTraits, frozenFoodNames, difficultyOptions,
+                Boolean.parseBoolean(properties.getProperty(NEW_GAME_CROWDING_HURTS_KEY, String.valueOf(defaults.crowdingHurts()))));
     }
 
     /**
@@ -432,6 +434,7 @@ public final class AppSettings {
             properties.setProperty(NEW_GAME_DIFFICULTY_PROGRESSION_KEY, difficultyOptions.progression().name());
             properties.setProperty(NEW_GAME_HIGHEST_DIFFICULTY_PERCENTAGE_KEY, String.valueOf(difficultyOptions.highestPercentage()));
             properties.setProperty(NEW_GAME_DIFFICULTY_SPEED_KEY, difficultyOptions.speed().name());
+            properties.setProperty(NEW_GAME_CROWDING_HURTS_KEY, String.valueOf(setup.crowdingHurts()));
             storeProperties(properties);
         } catch (IOException exception) {
             exception.printStackTrace();
