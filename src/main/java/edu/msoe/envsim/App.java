@@ -5,6 +5,7 @@ import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
+import edu.msoe.envsim.utilities.apputils.NewGameSetup;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.ui.common.*;
 import edu.msoe.envsim.utilities.apputils.ui.game.*;
@@ -13,7 +14,9 @@ import edu.msoe.envsim.utilities.apputils.ui.lab.*;
 import edu.msoe.envsim.utilities.apputils.ui.menu.*;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.*;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
+import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
+import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import edu.msoe.envsim.utilities.other.Vector;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -124,8 +127,15 @@ public class App extends Application {
         // The world is only populated once the player starts a new game. Until then the menu covers everything.
         mainMenuPane = new MainMenuPane(gamePane, environment, new MainMenuPane.Actions() {
             @Override
-            public void startNewGame(@NotNull File terrainFile) {
-                App.this.startNewGame(terrainFile);
+            public void startNewGame(@NotNull File terrainFile, @NotNull NewGameSetup setup) {
+                App.this.startNewGame(terrainFile, setup);
+            }
+
+            @Override
+            public int countStartingAgents(@NotNull TerrainGrid.Size terrainSize, int agentPercentage) {
+                double worldArea = (double) terrainSize.width() * terrainSize.height()
+                        * Environment.TERRAIN_RESOLUTION_RATIO * Environment.TERRAIN_RESOLUTION_RATIO;
+                return App.this.countStartingAgents(worldArea, agentPercentage);
             }
 
             @Override
@@ -215,8 +225,10 @@ public class App extends Application {
     /**
      * Replaces the current world with a fresh one on the given terrain and starts the simulation.
      * The agents and food are created in the background behind a loading screen, so the window doesn't freeze.
+     *
+     * @param setup How many agents and how much food the player wants it to start with, and so on
      */
-    private void startNewGame(@NotNull File terrainFile) {
+    private void startNewGame(@NotNull File terrainFile, @NotNull NewGameSetup setup) {
         // Before the library is read, so terrain types added from this terrain are the library's for this game
         TerrainTypeImports.offerToAddToLibrary(terrainFile);
         List<Food.FoodType> foodTypes;
@@ -236,20 +248,22 @@ public class App extends Application {
             terrainTypes = TerrainType.BUILT_IN_TERRAIN_TYPES;
         }
 
+        FrozenTraits frozenTraits = setup.getFrozenTraitsFor(foodTypes);
         CompletableFuture<Void> worldCreation;
         try {
             worldCreation = environment.startNewWorldInBackground(terrainFile, foodTypes, terrainTypes, () -> {
                 // The starting counts are for the default world, so a bigger or smaller world gets proportionally more or fewer
                 Vector worldSize = environment.getSize();
-                double worldAreaRatio = worldSize.x() * worldSize.y() / defaultWorldArea;
-                int initialAgentCount = Math.max(1, (int) Math.round(INITIAL_AGENT_COUNT * worldAreaRatio));
+                double worldArea = worldSize.x() * worldSize.y();
+                int initialAgentCount = countStartingAgents(worldArea, setup.agentPercentage());
                 // Poor ground starts with less food, so an all-desert world isn't handed a feast
                 double foodGrowingCapacity = environment.calculateFoodGrowingCapacityShare(Environment.FULL_FOOD_TILE_HABITAT_WEIGHT);
-                int initialFoodCount = Math.max(1, (int) Math.round(INITIAL_FOOD_COUNT * worldAreaRatio * foodGrowingCapacity));
+                int initialFoodCount = (int) Math.round(INITIAL_FOOD_COUNT * worldArea / defaultWorldArea * foodGrowingCapacity * setup.foodPercentage() / 100);
 
+                environment.setGloballyFrozenTraits(frozenTraits);
                 for (int agentIndex = 0; agentIndex < initialAgentCount; agentIndex++) {
                     Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
-                    new Agent(Math.random() * 30 + 3, randomColor, environment);
+                    new Agent(setup.pickRandomAgentSize(), randomColor, environment);
                 }
 
                 plantStartingFood(initialFoodCount);
@@ -278,6 +292,15 @@ public class App extends Application {
             environment.resetCamera(environment.getWidth());
             environment.startSimulation();
         }, Platform::runLater);
+    }
+
+    /**
+     * @param worldArea       How big the world is, in square world units
+     * @param agentPercentage How many agents the player wants, as a percentage of the usual number
+     * @return How many agents a new game starts with, which is always at least one
+     */
+    private int countStartingAgents(double worldArea, int agentPercentage) {
+        return Math.max(1, (int) Math.round(INITIAL_AGENT_COUNT * worldArea / defaultWorldArea * agentPercentage / 100));
     }
 
     /**

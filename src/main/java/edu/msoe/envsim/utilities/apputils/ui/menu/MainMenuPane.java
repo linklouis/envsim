@@ -6,7 +6,9 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
+import edu.msoe.envsim.utilities.apputils.NewGameSetup;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
+import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.game.EnvironmentManagerDialog;
 import edu.msoe.envsim.utilities.apputils.ui.lab.LabPane;
@@ -68,7 +70,7 @@ import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.markAsDang
  * so the single {@link Environment} and its simulation thread keep living underneath it.
  * <p>
  * Pages: home (Resume / New Game / Save Game / Load Game / Go to Lab / Settings / Quit), New Game
- * (pick the starting terrain, or delete one), Settings,
+ * (pick the starting terrain, or delete one), Set Up Game (how many agents, how much food and so on), Settings,
  * Save Game (name a save or overwrite one), and Load Game (pick a save). Agents, foods, terrain types and terrains are
  * made in the Lab (see {@link LabPane}).
  * </p>
@@ -78,8 +80,11 @@ public class MainMenuPane extends StackPane {
      * What the menu asks the rest of the app to do.
      */
     public interface Actions {
-        /** Replaces the world with a fresh one on {@code terrainFile} and starts it. */
-        void startNewGame(@NotNull File terrainFile);
+        /** Replaces the world with a fresh one on {@code terrainFile}, started the way {@code setup} says, and starts it. */
+        void startNewGame(@NotNull File terrainFile, @NotNull NewGameSetup setup);
+
+        /** How many agents a new game starts with on a terrain this size, for a {@link NewGameSetup#agentPercentage()}. */
+        int countStartingAgents(@NotNull TerrainGrid.Size terrainSize, int agentPercentage);
 
         /**
          * Opens the terrain editor on top of the menu. It edits {@code terrainFile}, or starts on its
@@ -170,6 +175,7 @@ public class MainMenuPane extends StackPane {
     private final List<VBox> pages = new ArrayList<>();
     private final VBox homePage;
     private final VBox newGamePage;
+    private final VBox gameSetupPage;
     private final VBox savePage;
     private final VBox loadPage;
     private final VBox settingsPage;
@@ -180,10 +186,13 @@ public class MainMenuPane extends StackPane {
 
     private final TilePane terrainTilePane = new TilePane();
     private final List<TerrainCard> terrainCards = new ArrayList<>();
-    private final Button startGameButton;
+    private final Button setUpGameButton;
     private final Button setDefaultTerrainButton;
     private final Button editTerrainButton;
     private final Button deleteTerrainButton;
+
+    private final GameSetupContent gameSetupContent = new GameSetupContent(NewGameSetup.DEFAULT);
+    private final Label gameSetupTerrainLabel = createCaption("");
 
     private final TextField saveNameField = new TextField();
     private final SaveList saveList = new SaveList(this::onSavePageCardClicked, _ -> { });
@@ -260,13 +269,24 @@ public class MainMenuPane extends StackPane {
         Button newTerrainButton = createMediumButton("New Terrain", () -> actions.openTerrainEditor(null));
         editTerrainButton = createMediumButton("Edit Terrain", this::editSelectedTerrain);
         setDefaultTerrainButton = createMediumButton("Set as Default", this::saveSelectedTerrainAsDefault);
-        startGameButton = createMediumButton("Start", this::startSelectedTerrain);
-        markAsPrimary(startGameButton);
+        setUpGameButton = createMediumButton("Next", this::showGameSetupPage);
+        markAsPrimary(setUpGameButton);
         deleteTerrainButton = createMediumButton("Delete", this::deleteSelectedTerrain);
         markAsDanger(deleteTerrainButton);
 
         newGamePage = createDialogPage(newGameTitleLabel, terrainPromptLabel, terrainScrollPane,
-                createButtonRow(newGameBackButton, deleteTerrainButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, startGameButton));
+                createButtonRow(newGameBackButton, deleteTerrainButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, setUpGameButton));
+
+        // ---- Set Up Game page ----
+        Label gameSetupTitleLabel = createPageTitle("Set Up Game");
+
+        Button gameSetupBackButton = createMediumButton("Back", this::showNewGamePage);
+        Button resetSetupButton = createMediumButton("Reset to Defaults", gameSetupContent::resetToDefaults);
+        Button startGameButton = createMediumButton("Start", this::startSelectedTerrain);
+        markAsPrimary(startGameButton);
+
+        gameSetupPage = createDialogPage(gameSetupTitleLabel, gameSetupTerrainLabel, createScrollPane(gameSetupContent),
+                createButtonRow(gameSetupBackButton, resetSetupButton, startGameButton));
 
         // ---- Save Game page ----
         Label saveTitleLabel = createPageTitle("Save Game");
@@ -306,7 +326,7 @@ public class MainMenuPane extends StackPane {
 
         setupBackground();
 
-        pages.addAll(List.of(homePage, newGamePage, savePage, loadPage, settingsPage));
+        pages.addAll(List.of(homePage, newGamePage, gameSetupPage, savePage, loadPage, settingsPage));
         getChildren().addAll(pages);
         showHomePage();
     }
@@ -455,6 +475,8 @@ public class MainMenuPane extends StackPane {
             if (gameInProgress) resume();
         } else if (savePage.isVisible()) {
             goBackFromSavePage();
+        } else if (gameSetupPage.isVisible()) {
+            showNewGamePage();
         } else {
             showHomePage();
         }
@@ -501,6 +523,26 @@ public class MainMenuPane extends StackPane {
         refreshTerrainCards();
     }
 
+    /**
+     * Shows the page for setting up a game on the selected terrain.
+     */
+    private void showGameSetupPage() {
+        if (selectedTerrainFile == null) return;
+
+        TerrainGrid.Size terrainSize;
+        try {
+            terrainSize = TerrainGrid.readSize(selectedTerrainFile);
+        } catch (IOException exception) {
+            Popups.showError("Could Not Read Terrain", "Could not read '" + terrainNameOf(selectedTerrainFile) + "'.", exception.getMessage());
+            return;
+        }
+
+        gameSetupTerrainLabel.setText(terrainNameOf(selectedTerrainFile) + ", " + UnitSystem.formatWholeNumber(terrainSize.width())
+                + " by " + UnitSystem.formatWholeNumber(terrainSize.height()) + " tiles");
+        gameSetupContent.refresh(agentPercentage -> actions.countStartingAgents(terrainSize, agentPercentage));
+        showPage(gameSetupPage);
+    }
+
     private void showSavePage() {
         showPage(savePage);
         saveStatusLabel.setText("");
@@ -524,12 +566,12 @@ public class MainMenuPane extends StackPane {
 
 
     /*
-     * New Game page:
+     * New Game and Set Up Game pages:
      */
 
     private void startSelectedTerrain() {
         if (selectedTerrainFile != null) {
-            actions.startNewGame(selectedTerrainFile);
+            actions.startNewGame(selectedTerrainFile, gameSetupContent.getSetup());
         }
     }
 
@@ -698,7 +740,7 @@ public class MainMenuPane extends StackPane {
 
     private void updateTerrainButtonStates() {
         boolean nothingSelected = (selectedTerrainFile == null);
-        startGameButton.setDisable(nothingSelected);
+        setUpGameButton.setDisable(nothingSelected);
         setDefaultTerrainButton.setDisable(nothingSelected);
         boolean selectedIsBuiltIn = !nothingSelected && BuiltInTerrains.includes(terrainNameOf(selectedTerrainFile));
         deleteTerrainButton.setDisable(nothingSelected || selectedIsBuiltIn);
