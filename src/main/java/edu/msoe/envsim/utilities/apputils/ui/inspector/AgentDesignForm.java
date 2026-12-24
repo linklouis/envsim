@@ -77,6 +77,9 @@ public final class AgentDesignForm extends HBox {
     private List<Food.FoodType> foodTypes = Food.BUILT_IN_FOOD_TYPES;
     private final GridPane foodGrid;
     private final CheckBox freezeAllFoodsCheckBox = new CheckBox("Freeze all food preferences");
+    /** The body editors that have a freeze box, which is all of them but energy, since it isn't passed down */
+    private final List<TraitEditor> freezableBodyEditors;
+    private final CheckBox freezeAllBodyTraitsCheckBox = new CheckBox("Freeze all body traits");
 
     /** The share of its full size the agent's health is at. Its energy is shown as a share of what it needs to reproduce, which depends on its health. */
     private double healthShare = 1;
@@ -107,12 +110,17 @@ public final class AgentDesignForm extends HBox {
         defenseEditor = new TraitEditor("Defense", 0, 10, 10_000, 2, FreezableTrait.DEFENSE, null);
         bodyEditors = List.of(sizeEditor, energyEditor, maxAccelerationEditor, turnSpeedEditor, visionRadiusEditor,
                 fieldOfViewEditor, healthRegenEditor, swimSkillEditor, attackEditor, defenseEditor);
+        freezableBodyEditors = bodyEditors.stream().filter(editor -> editor.freezableTrait != null).toList();
         int firstEditorRow = addFreezeHeader(bodyGrid);
         for (int editorIndex = 0; editorIndex < bodyEditors.size(); editorIndex++) {
             bodyEditors.get(editorIndex).addToGrid(bodyGrid, firstEditorRow + editorIndex);
         }
         Label visionHintLabel = createHint("An agent can't see less far than its own size, so vision is kept at least as big as size.");
         VBox bodyCard = createCard("BODY", bodyGrid, visionHintLabel);
+        if (showFreezeControls) {
+            setUpFreezeAllCheckBox(freezeAllBodyTraitsCheckBox, freezableBodyEditors);
+            bodyCard.getChildren().add(1, freezeAllBodyTraitsCheckBox);
+        }
 
         // ---- Food preferences ----
         foodGrid = createEditorGrid();
@@ -120,18 +128,7 @@ public final class AgentDesignForm extends HBox {
                 + String.format(Locale.US, "%.2f", findPoisonThreshold()) + " the food poisons it instead, and its line on the chart turns red.");
         VBox foodCard = createCard("FOOD PREFERENCES", foodRadarChart, foodGrid, foodHintLabel);
         if (showFreezeControls) {
-            freezeAllFoodsCheckBox.getStyleClass().add("value-label");
-            freezeAllFoodsCheckBox.setFocusTraversable(false);
-            freezeAllFoodsCheckBox.selectedProperty().addListener((_, _, isSelected) -> {
-                if (updatingFreezeBoxes) return;
-                updatingFreezeBoxes = true;
-                freezeAllFoodsCheckBox.setIndeterminate(false);
-                for (TraitEditor foodPreferenceEditor : foodPreferenceEditors) {
-                    foodPreferenceEditor.freezeCheckBox.setSelected(isSelected);
-                }
-                updatingFreezeBoxes = false;
-                if (onChanged != null) onChanged.run();
-            });
+            setUpFreezeAllCheckBox(freezeAllFoodsCheckBox, foodPreferenceEditors);
             foodCard.getChildren().add(2, freezeAllFoodsCheckBox);
         }
 
@@ -194,7 +191,8 @@ public final class AgentDesignForm extends HBox {
             foodPreferenceEditors.get(foodTypeIndex).freezeCheckBox.setSelected(frozenTraits.isFoodFrozen(foodTypeIndex));
         }
         updatingFreezeBoxes = false;
-        showWhetherAllFoodsAreFrozen();
+        showWhetherAllAreFrozen(freezeAllBodyTraitsCheckBox, freezableBodyEditors);
+        showWhetherAllAreFrozen(freezeAllFoodsCheckBox, foodPreferenceEditors);
 
         fillingInEditors = false;
         onAnyValueChanged();
@@ -257,7 +255,7 @@ public final class AgentDesignForm extends HBox {
             foodPreferenceEditor.showFreezeBox(true);
             foodPreferenceEditor.freezeCheckBox.selectedProperty().addListener((_, _, _) -> {
                 if (updatingFreezeBoxes) return;
-                showWhetherAllFoodsAreFrozen();
+                showWhetherAllAreFrozen(freezeAllFoodsCheckBox, foodPreferenceEditors);
                 if (onChanged != null) onChanged.run();
             });
             foodPreferenceEditor.addToGrid(foodGrid, firstEditorRow + foodTypeIndex);
@@ -265,11 +263,34 @@ public final class AgentDesignForm extends HBox {
         }
     }
 
-    private void showWhetherAllFoodsAreFrozen() {
-        long frozenCount = foodPreferenceEditors.stream().filter(editor -> editor.freezeCheckBox.isSelected()).count();
+    /**
+     * Makes {@code freezeAllCheckBox} tick or untick the freeze boxes of all of {@code editors} at once.
+     *
+     * @param editors The rows it covers, as they are whenever it is ticked, since the food rows are made again for each agent
+     */
+    private void setUpFreezeAllCheckBox(@NotNull CheckBox freezeAllCheckBox, @NotNull List<TraitEditor> editors) {
+        freezeAllCheckBox.getStyleClass().add("value-label");
+        freezeAllCheckBox.setFocusTraversable(false);
+        freezeAllCheckBox.selectedProperty().addListener((_, _, isSelected) -> {
+            if (updatingFreezeBoxes) return;
+            updatingFreezeBoxes = true;
+            freezeAllCheckBox.setIndeterminate(false);
+            for (TraitEditor editor : editors) {
+                editor.freezeCheckBox.setSelected(isSelected);
+            }
+            updatingFreezeBoxes = false;
+            if (onChanged != null) onChanged.run();
+        });
+    }
+
+    /**
+     * Ticks {@code freezeAllCheckBox} if all of {@code editors} are frozen, and half ticks it if only some are.
+     */
+    private void showWhetherAllAreFrozen(@NotNull CheckBox freezeAllCheckBox, @NotNull List<TraitEditor> editors) {
+        long frozenCount = editors.stream().filter(editor -> editor.freezeCheckBox.isSelected()).count();
         updatingFreezeBoxes = true;
-        freezeAllFoodsCheckBox.setIndeterminate(frozenCount > 0 && frozenCount < foodPreferenceEditors.size());
-        freezeAllFoodsCheckBox.setSelected(frozenCount > 0 && frozenCount == foodPreferenceEditors.size());
+        freezeAllCheckBox.setIndeterminate(frozenCount > 0 && frozenCount < editors.size());
+        freezeAllCheckBox.setSelected(frozenCount > 0 && frozenCount == editors.size());
         updatingFreezeBoxes = false;
     }
 
@@ -385,7 +406,9 @@ public final class AgentDesignForm extends HBox {
             showFreezeBox(freezableTrait != null);
             if (freezableTrait != null) {
                 freezeCheckBox.selectedProperty().addListener((_, _, _) -> {
-                    if (!updatingFreezeBoxes && onChanged != null) onChanged.run();
+                    if (updatingFreezeBoxes) return;
+                    showWhetherAllAreFrozen(freezeAllBodyTraitsCheckBox, freezableBodyEditors);
+                    if (onChanged != null) onChanged.run();
                 });
             }
         }
