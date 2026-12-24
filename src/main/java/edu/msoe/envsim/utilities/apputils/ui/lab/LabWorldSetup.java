@@ -74,8 +74,8 @@ final class LabWorldSetup extends VBox {
     private static final List<Integer> PRESET_WIDTHS_IN_TILES = List.of(240, 480, 720);
     private static final List<Integer> PRESET_HEIGHTS_IN_TILES = List.of(135, 270, 405);
     private static final List<String> STARTING_FOOD_NAMES = List.of("None", "Some", "Like a New Game");
-    /** How much of the most food the world can hold it starts with, for each choice. A new game starts with about two thirds. */
-    private static final List<Double> STARTING_FOOD_SHARES = List.of(0.0, 1.0 / 3.0, 2.0 / 3.0);
+    /** How much of the most food the world can hold it starts with, for each choice. A new game starts with about 41%, and Some is half of that. */
+    private static final List<Double> STARTING_FOOD_SHARES = List.of(0.0, 0.205, 0.41);
 
     private static final String GROUP_ROW_STYLE = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-background-radius: 6; "
             + "-fx-border-color: #555; -fx-border-radius: 6; -fx-padding: 6 8;";

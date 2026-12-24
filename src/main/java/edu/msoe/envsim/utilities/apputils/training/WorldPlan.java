@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.training;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
+import edu.msoe.envsim.utilities.apputils.StartingFood;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.AgentBehavior;
 import edu.msoe.envsim.utilities.simutils.AgentData;
@@ -66,9 +67,7 @@ public record WorldPlan(@NotNull TerrainGrid terrain, @NotNull List<Food.FoodTyp
      */
     public void populate(@NotNull Environment world) {
         int foodToPlant = (int) Math.round(world.getMaximumFoodCount() * startingFoodShare);
-        for (int foodIndex = 0; foodIndex < foodToPlant; foodIndex++) {
-            if (!world.plantFoodWhereItGrows()) break;   // Nothing can grow anywhere
-        }
+        StartingFood.plant(world, foodToPlant);
         Vector worldSize = world.getSize();
         for (PlannedAgent plannedAgent : agents) {
             // Each gets a copy of the brain, since a brain can only think for one agent at a time

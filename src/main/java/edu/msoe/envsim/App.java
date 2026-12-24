@@ -6,6 +6,7 @@ import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.NewGameSetup;
+import edu.msoe.envsim.utilities.apputils.StartingFood;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.ui.common.*;
 import edu.msoe.envsim.utilities.apputils.ui.game.*;
@@ -49,11 +50,6 @@ import java.util.concurrent.CompletableFuture;
 public class App extends Application {
     private static final int INITIAL_AGENT_COUNT = 12000;
     private static final int INITIAL_FOOD_COUNT = 5500;
-    /**
-     * How many plants in a row can fail to find room before the starting food stops being planted. A single failure is
-     * only bad luck, since plants keep landing in regions that are getting full, but this many means there is no room left.
-     */
-    private static final int MAX_PLANTING_FAILURES_IN_A_ROW = 100;
     /** Ctrl on Windows and Linux, Cmd on Mac. */
     private static final KeyCombination QUICK_SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
 
@@ -269,7 +265,7 @@ public class App extends Application {
                     new Agent(setup.pickRandomAgentSize(), randomColor, environment);
                 }
 
-                plantStartingFood(initialFoodCount);
+                StartingFood.plant(environment, initialFoodCount);
             });
         } catch (Exception exception) {
             showErrorPopup("Could Not Start Game", "Could not load the selected terrain.", exception.getMessage());
@@ -304,22 +300,6 @@ public class App extends Application {
      */
     private int countStartingAgents(double worldArea, int agentPercentage) {
         return Math.max(1, (int) Math.round(INITIAL_AGENT_COUNT * worldArea / defaultWorldArea * agentPercentage / 100));
-    }
-
-    /**
-     * Plants {@code foodCount} pieces of food, or as many as the world has room for. For populating a new world.
-     */
-    private void plantStartingFood(int foodCount) {
-        int plantedFoodCount = 0;
-        int failuresInARow = 0;
-        while (plantedFoodCount < foodCount && failuresInARow < MAX_PLANTING_FAILURES_IN_A_ROW) {
-            if (environment.plantFoodWhereItGrows()) {
-                plantedFoodCount++;
-                failuresInARow = 0;
-            } else {
-                failuresInARow++;   // Never anything else if nothing can grow anywhere, such as an all-desert map with no desert food
-            }
-        }
     }
 
     /**
