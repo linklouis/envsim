@@ -1,5 +1,6 @@
 package edu.msoe.envsim.utilities.apputils.ui.lab;
 
+import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.ui.common.UiControls;
 import edu.msoe.envsim.utilities.apputils.ui.menu.MainMenuPane;
 import javafx.geometry.Pos;
@@ -23,8 +24,8 @@ import java.util.List;
 import java.util.function.Consumer;
 
 /**
- * The Lab's Terrains page: every terrain in the {@code environments} folder, to open in the terrain editor, and a button
- * to start a new one. Games are started on these from the New Game page of the main menu.
+ * The Lab's Terrains page: every terrain in the {@code environments} folder, to open in the terrain editor or delete, and a
+ * button to start a new one. Games are started on these from the New Game page of the main menu.
  */
 final class LabTerrainsContent extends VBox {
     private static final int THUMBNAIL_WIDTH = 200;
@@ -40,6 +41,7 @@ final class LabTerrainsContent extends VBox {
     private final TilePane terrainTilePane = new TilePane();
     private final List<TerrainCard> terrainCards = new ArrayList<>();
     private final Button editTerrainButton;
+    private final Button deleteTerrainButton;
     private @Nullable File selectedTerrainFile = null;
 
     /**
@@ -52,7 +54,7 @@ final class LabTerrainsContent extends VBox {
         Label titleLabel = new Label("Terrains");
         titleLabel.getStyleClass().add("settings-page-title");
         Label descriptionLabel = UiControls.createHint("The maps games are played on. Open one in the terrain editor to paint it, "
-                + "or start a new one. New games are started on them from the main menu.");
+                + "or start a new one. New games are started on them from the main menu. The built-in terrains can't be deleted.");
         descriptionLabel.setStyle("-fx-font-size: 12px; -fx-font-weight: normal;");
 
         terrainTilePane.setHgap(16);
@@ -68,9 +70,11 @@ final class LabTerrainsContent extends VBox {
 
         Button newTerrainButton = UiControls.createMediumButton("New Terrain...", () -> openTerrainEditor.accept(null));
         editTerrainButton = UiControls.createPrimaryButton("Open in Terrain Editor", this::editSelectedTerrain);
+        deleteTerrainButton = UiControls.createMediumButton("Delete", this::deleteSelectedTerrain);
+        UiControls.markAsDanger(deleteTerrainButton);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
-        HBox buttonRow = new HBox(10, spacer, newTerrainButton, editTerrainButton);
+        HBox buttonRow = new HBox(10, deleteTerrainButton, spacer, newTerrainButton, editTerrainButton);
         buttonRow.setAlignment(Pos.CENTER_RIGHT);
 
         getChildren().addAll(titleLabel, descriptionLabel, terrainScrollPane, buttonRow);
@@ -116,8 +120,7 @@ final class LabTerrainsContent extends VBox {
         thumbnailView.setFitHeight(THUMBNAIL_HEIGHT);
         thumbnailView.setPreserveRatio(true);
 
-        String fileName = terrainFile.getName();
-        Label nameLabel = new Label(fileName.substring(0, fileName.length() - MainMenuPane.TERRAIN_EXTENSION.length()));
+        Label nameLabel = new Label(MainMenuPane.terrainNameOf(terrainFile));
         nameLabel.getStyleClass().add("title-label");
         nameLabel.setStyle("-fx-font-size: 13px;");
 
@@ -138,9 +141,15 @@ final class LabTerrainsContent extends VBox {
             card.node().setStyle(CARD_SHAPE + (isSelected ? CARD_COLORS_SELECTED : CARD_COLORS_NORMAL));
         }
         editTerrainButton.setDisable(selectedTerrainFile == null);
+        deleteTerrainButton.setDisable(selectedTerrainFile == null
+                || BuiltInTerrains.includes(MainMenuPane.terrainNameOf(selectedTerrainFile)));
     }
 
     private void editSelectedTerrain() {
         if (selectedTerrainFile != null) openTerrainEditor.accept(selectedTerrainFile);
+    }
+
+    private void deleteSelectedTerrain() {
+        if (selectedTerrainFile != null && MainMenuPane.deleteTerrainAfterAsking(selectedTerrainFile)) refresh(null);
     }
 }

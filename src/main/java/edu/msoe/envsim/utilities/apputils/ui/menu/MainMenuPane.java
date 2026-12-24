@@ -608,26 +608,37 @@ public class MainMenuPane extends StackPane {
         refreshTerrainCards();
     }
 
-    /**
-     * Deletes the selected terrain's file, after asking. The built-in terrains can't be deleted, since they are written
-     * again every time the app starts. Deleting the default terrain makes Standard the default again.
-     */
     private void deleteSelectedTerrain() {
         if (selectedTerrainFile == null) return;
-        File terrainFile = selectedTerrainFile;
+        String terrainName = terrainNameOf(selectedTerrainFile);
+        if (!deleteTerrainAfterAsking(selectedTerrainFile)) return;
+
+        selectedTerrainFile = null;
+        refreshTerrainCards();
+        actions.showMessage("Deleted '" + terrainName + "'");
+    }
+
+    /**
+     * Deletes a terrain's file, after asking. The built-in terrains can't be deleted, since they are written
+     * again every time the app starts. Deleting the default terrain makes Standard the default again.
+     * Also used by the Lab.
+     *
+     * @return Whether the terrain was deleted. If it couldn't be, the player has been told why.
+     */
+    public static boolean deleteTerrainAfterAsking(@NotNull File terrainFile) {
         String terrainName = terrainNameOf(terrainFile);
-        if (BuiltInTerrains.includes(terrainName)) return;
+        if (BuiltInTerrains.includes(terrainName)) return false;
 
         boolean confirmed = Popups.confirm("Delete Terrain", "Delete '" + terrainName + "'?",
                 "This permanently deletes the terrain file. Saved games that were played on it still load, "
                         + "since each save keeps its own copy of the terrain. This can't be undone.");
-        if (!confirmed) return;
+        if (!confirmed) return false;
 
         try {
             Files.deleteIfExists(terrainFile.toPath());
         } catch (IOException exception) {
             Popups.showError("Delete Failed", "Could not delete '" + terrainName + "'.", exception.getMessage());
-            return;
+            return false;
         }
 
         if (terrainName.equals(AppSettings.getDefaultTerrainName())) {
@@ -637,9 +648,7 @@ public class MainMenuPane extends StackPane {
                 Popups.showError("Save Failed", "Could not change the default terrain", exception.getMessage());
             }
         }
-        selectedTerrainFile = null;
-        refreshTerrainCards();
-        actions.showMessage("Deleted '" + terrainName + "'");
+        return true;
     }
 
     private void saveSelectedTerrainAsDefault() {
@@ -776,7 +785,10 @@ public class MainMenuPane extends StackPane {
         }
     }
 
-    private static @NotNull String terrainNameOf(@NotNull File terrainFile) {
+    /**
+     * @return The terrain's name, which is its file's name without the extension
+     */
+    public static @NotNull String terrainNameOf(@NotNull File terrainFile) {
         return stripExtension(terrainFile, TERRAIN_EXTENSION);
     }
 
