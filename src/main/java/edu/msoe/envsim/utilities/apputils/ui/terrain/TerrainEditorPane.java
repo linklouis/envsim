@@ -24,6 +24,7 @@ import javafx.scene.control.Slider;
 import javafx.scene.control.TextField;
 import javafx.scene.control.TextFormatter;
 import javafx.scene.control.TextInputControl;
+import javafx.scene.control.Tooltip;
 import javafx.scene.image.ImageView;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.PixelWriter;
@@ -125,6 +126,7 @@ public class TerrainEditorPane extends StackPane {
     private final Environment environment;
     /** Called when the editor closes, with the terrain that was last saved in it, or {@code null} if none was. */
     private final Consumer<File> onClosed;
+    private final Consumer<File> onPlayTerrain;
 
     private final VBox setupPage = new VBox(16);
     private final VBox editorPage = new VBox(10);
@@ -196,14 +198,17 @@ public class TerrainEditorPane extends StackPane {
     private boolean panning = false;
 
     /**
-     * @param gamePane    The pane this editor covers while it is open
-     * @param environment Where the size of the current world comes from, as a starting point for a new terrain's size
-     * @param onClosed    Called when the editor closes, with the terrain that was last saved in it ({@code null} if none was)
+     * @param gamePane      The pane this editor covers while it is open
+     * @param environment   Where the size of the current world comes from, as a starting point for a new terrain's size
+     * @param onClosed      Called when the editor closes, with the terrain that was last saved in it ({@code null} if none was)
+     * @param onPlayTerrain Called after the editor has closed because the player wants to play the terrain they had open
      */
-    public TerrainEditorPane(@NotNull StackPane gamePane, @NotNull Environment environment, @NotNull Consumer<File> onClosed) {
+    public TerrainEditorPane(@NotNull StackPane gamePane, @NotNull Environment environment, @NotNull Consumer<File> onClosed,
+                             @NotNull Consumer<File> onPlayTerrain) {
         this.gamePane = gamePane;
         this.environment = environment;
         this.onClosed = onClosed;
+        this.onPlayTerrain = onPlayTerrain;
 
         // Opaque on purpose, since it covers the menu and the world
         setStyle("-fx-background-color: #151515;");
@@ -330,6 +335,19 @@ public class TerrainEditorPane extends StackPane {
     private void requestClose() {
         if (unsavedChanges && !confirmDiscardChanges()) return;
         closeEditor();
+    }
+
+    /**
+     * Saves the terrain if it has changes, then closes the editor and hands the terrain over to be played. If it can't
+     * be saved, the editor stays open and says why.
+     */
+    private void playTerrain() {
+        if (terrainGrid == null) return;
+        if ((unsavedChanges || terrainFile == null) && !saveTerrain()) return;
+
+        File terrainToPlay = terrainFile;   // Closing the editor forgets it
+        closeEditor();
+        onPlayTerrain.accept(terrainToPlay);
     }
 
     private void closeEditor() {
@@ -551,8 +569,11 @@ public class TerrainEditorPane extends StackPane {
         terrainInfoLabel.getStyleClass().add("telemetry-category-label");
         HBox headerSpacer = new HBox();
         HBox.setHgrow(headerSpacer, Priority.ALWAYS);
+        Button playButton = createMediumButton("Play This Terrain", this::playTerrain);
+        playButton.setTooltip(new Tooltip("Saves any changes, then sets up a new game on this terrain"));
+        markAsPrimary(playButton);
         Button closeButton = createMediumButton("Close", this::requestClose);
-        HBox headerRow = new HBox(12, titleLabel, headerSpacer, terrainInfoLabel, closeButton);
+        HBox headerRow = new HBox(12, titleLabel, headerSpacer, terrainInfoLabel, playButton, closeButton);
         headerRow.setAlignment(Pos.CENTER_LEFT);
 
         // ---- File section ----
@@ -1105,24 +1126,27 @@ public class TerrainEditorPane extends StackPane {
      * Saving:
      */
 
-    private void saveTerrain() {
-        if (terrainGrid == null) return;
+    /**
+     * @return Whether the terrain was saved. If not, the status label says why, unless the player chose not to overwrite another terrain.
+     */
+    private boolean saveTerrain() {
+        if (terrainGrid == null) return false;
 
         String terrainName = sanitizeTerrainName(nameField.getText());
         if (terrainName.isEmpty()) {
             showStatus(statusLabel, "Enter a name for the terrain.", true);
-            return;
+            return false;
         }
 
         File targetFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
         boolean overwritingAnotherTerrain = targetFile.exists() && !targetFile.equals(terrainFile);
-        if (overwritingAnotherTerrain && !confirmOverwrite(terrainName)) return;
+        if (overwritingAnotherTerrain && !confirmOverwrite(terrainName)) return false;
 
         try {
             terrainGrid.save(targetFile);
         } catch (IOException | RuntimeException exception) {
             showStatus(statusLabel, "Could not save: " + MainMenuPane.describeError(exception), true);
-            return;
+            return false;
         }
 
         terrainFile = targetFile;
@@ -1130,6 +1154,7 @@ public class TerrainEditorPane extends StackPane {
         unsavedChanges = false;
         nameField.setText(terrainName);
         showStatus(statusLabel, "Saved '" + terrainName + "'", false);
+        return true;
     }
 
     private boolean confirmOverwrite(@NotNull String terrainName) {

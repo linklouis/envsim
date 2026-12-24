@@ -189,6 +189,9 @@ public class App extends Application {
         terrainEditorPane = new TerrainEditorPane(gamePane, environment, savedTerrainFile -> {
             mainMenuPane.onTerrainEditorClosed(savedTerrainFile);
             labPane.onTerrainEditorClosed(savedTerrainFile);
+        }, terrainToPlay -> {
+            labPane.close();   // The editor can be opened from the Lab too, which would cover the menu
+            mainMenuPane.openGameSetupPage(terrainToPlay, gameStarted);
         });
         mainMenuPane.open(false);
 

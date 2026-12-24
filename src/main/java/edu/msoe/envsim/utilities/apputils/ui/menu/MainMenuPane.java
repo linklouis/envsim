@@ -457,6 +457,17 @@ public class MainMenuPane extends StackPane {
         showSavePage();
     }
 
+    /**
+     * Shows the menu on its Set Up Game page, for starting a game on {@code terrainFile}. Works whether or not the menu is already open.
+     *
+     * @param gameInProgress Whether a game has been started, see {@link #open}
+     */
+    public void openGameSetupPage(@NotNull File terrainFile, boolean gameInProgress) {
+        open(gameInProgress);
+        selectedTerrainFile = terrainFile;
+        showGameSetupPage();
+    }
+
     public void close() {
         gamePane.getChildren().remove(this);
     }
