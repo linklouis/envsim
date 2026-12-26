@@ -36,11 +36,11 @@
   - [ ] Should maybe actually just keep it at the same zoom it was before, but adjust it to be relative to the new display size?
 - [ ] Should probably add better error handling in some spots
 - [ ] Are the ui files named well/consistently?
-- [ ] Add entity cramming? (too many entities in one spot start killing some (specifically when touching the edge))
+- [X] Add entity cramming? (too many entities in one spot start killing some (specifically when touching the edge))
 - [ ] Clicking somewhere else when you have a group of agents selected should deselect (If not dragging) (Maybe not cuz shit+click already does?)
 
 ### User Settings
-- [ ] Give the user control over the difficulty annealing
+- [X] Give the user control over the difficulty annealing
 - [X] Freezing stats for a run or just species?
 - [X] Player custom food types
 
