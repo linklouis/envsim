@@ -13,6 +13,7 @@ import javafx.scene.text.TextAlignment;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -51,6 +52,10 @@ public class TimeSeriesChart extends Region {
                               @NotNull String unitSuffix) {
         public SeriesStyle(@NotNull String name, @NotNull Color color, boolean onSecondaryAxis) {
             this(name, color, onSecondaryAxis, "");
+        }
+
+        private @NotNull SeriesStyle withUnitSuffix(@NotNull String newUnitSuffix) {
+            return new SeriesStyle(name, color, onSecondaryAxis, newUnitSuffix);
         }
     }
 
@@ -176,7 +181,7 @@ public class TimeSeriesChart extends Region {
      */
     public TimeSeriesChart(@NotNull List<SeriesStyle> seriesStyles, boolean logarithmicByDefault) {
         this.logarithmicPrimaryAxis = logarithmicByDefault;
-        this.seriesStyles = List.copyOf(seriesStyles);
+        this.seriesStyles = new ArrayList<>(seriesStyles);
         this.hasSecondaryAxis = seriesStyles.stream().anyMatch(SeriesStyle::onSecondaryAxis);
         this.seriesValues = new double[seriesStyles.size()][0];
         this.rangeMinimums = new double[seriesStyles.size()][];
@@ -233,6 +238,15 @@ public class TimeSeriesChart extends Region {
             hoverMouseX = Double.NaN;
             redraw();
         });
+    }
+
+    /**
+     * Changes what is added after a series' values. Call it before {@link #setData} with values in the new unit.
+     *
+     * @param seriesIndex The series, in the order they were given to the constructor
+     */
+    public void setUnitSuffix(int seriesIndex, @NotNull String unitSuffix) {
+        seriesStyles.set(seriesIndex, seriesStyles.get(seriesIndex).withUnitSuffix(unitSuffix));
     }
 
     /**
@@ -825,6 +839,10 @@ public class TimeSeriesChart extends Region {
         }
         if (magnitude > 0 && magnitude < 0.01) {
             return String.format(Locale.US, "%.0e", value);
+        }
+        // Lengths in meters are often this small, and steps like 0.025 would be rounded to uneven ones
+        if (magnitude < 1) {
+            return trimTrailingZeros(String.format(Locale.US, "%.3f", value));
         }
         return trimTrailingZeros(String.format(Locale.US, "%.2f", value));
     }

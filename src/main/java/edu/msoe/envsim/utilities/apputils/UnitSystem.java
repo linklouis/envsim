@@ -72,7 +72,10 @@ public enum UnitSystem {
         return lengthValue(pixels) + " " + lengthUnit();
     }
 
-    private double convertLength(double pixels) {
+    /**
+     * @return {@code pixels} as a number of this system's length units, for numbers that are shown some other way than as text
+     */
+    public double convertLength(double pixels) {
         return switch (this) {
             case PIXELS -> pixels;
             case METRIC -> pixels / PhysicsMath.PIXELS_PER_METER;

@@ -244,13 +244,13 @@ public class StatsPane extends StackPane {
 //                new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%"),
                 new SeriesStyle("Size Difficulty", DIFFICULTY_COLOR, true, "%")));
         visionRadiusChart = new TimeSeriesChart(List.of(
-                new SeriesStyle("VisionRadius", SIZE_COLOR, false), // TODO: Different Color?
+                new SeriesStyle("Vision radius", SIZE_COLOR, false), // TODO: Different Color?
                 new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
         fovChart = new TimeSeriesChart(List.of(
-                new SeriesStyle("FOV", SIZE_COLOR, false), // TODO: Different Color?
+                new SeriesStyle("FOV", SIZE_COLOR, false, "°"), // TODO: Different Color?
                 new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
         foodDistributionChart = new TimeSeriesChart(List.of(
-                new SeriesStyle("Food Preference Distribution", SIZE_COLOR, false), // TODO: Different Color?
+                new SeriesStyle("Concentration", SIZE_COLOR, false), // TODO: Different Color?
                 new SeriesStyle("Difficulty", DIFFICULTY_COLOR, true, "%")));
         swimSkillChart = new TimeSeriesChart(List.of(
                 new SeriesStyle("Swim skill", SWIM_SKILL_COLOR, false, "%"),
@@ -332,8 +332,9 @@ public class StatsPane extends StackPane {
         refreshTimeline = new Timeline(new KeyFrame(Duration.millis(REFRESH_INTERVAL_MILLIS), _ -> refreshDisplays()));
         refreshTimeline.setCycleCount(Animation.INDEFINITE);
 
-        // Ages are shown in the app-wide unit system
+        // Ages, sizes and vision are shown in the app-wide unit system
         AppSettings.unitSystemProperty().addListener((_, _, _) -> {
+            samplesLastDrawn = null;   // The charts have to be drawn again even if there are no new samples
             if (isShowing()) refreshDisplays();
         });
     }
@@ -435,19 +436,23 @@ public class StatsPane extends StackPane {
         double[] population = extract(samples, StatsSample::population);
 
         populationChart.setData(ticks, population, extract(samples, sample -> sample.difficulty() * 100.0));
+        // The simulation's lengths are in pixels, and its angles in radians
+        UnitSystem unitSystem = AppSettings.getUnitSystem();
+        sizeChart.setUnitSuffix(0, " " + unitSystem.lengthUnit());
         sizeChart.setData(ticks,
-                extract(samples, StatsSample::averageSize),
+                extract(samples, sample -> unitSystem.convertLength(sample.averageSize())),
 //                extract(samples, sample -> sample.difficulty() * 100.0),
                 extract(samples, sample -> sample.sizeDifficulty() * 100.0));
-        setRanges(sizeChart, 0, samples, StatsSample::sizeRange);
+        setRanges(sizeChart, 0, samples, sample -> sample.sizeRange().convertedBy(unitSystem::convertLength));
+        visionRadiusChart.setUnitSuffix(0, " " + unitSystem.lengthUnit());
         visionRadiusChart.setData(ticks,
-                extract(samples, StatsSample::averageVisionRadius),
+                extract(samples, sample -> unitSystem.convertLength(sample.averageVisionRadius())),
                 extract(samples, sample -> sample.difficulty() * 100.0));
-        setRanges(visionRadiusChart, 0, samples, StatsSample::visionRadiusRange);
+        setRanges(visionRadiusChart, 0, samples, sample -> sample.visionRadiusRange().convertedBy(unitSystem::convertLength));
         fovChart.setData(ticks,
-                extract(samples, StatsSample::averageFOV),
+                extract(samples, sample -> Math.toDegrees(sample.averageFOV())),
                 extract(samples, sample -> sample.difficulty() * 100.0));
-        setRanges(fovChart, 0, samples, StatsSample::fovRange);
+        setRanges(fovChart, 0, samples, sample -> sample.fovRange().convertedBy(Math::toDegrees));
         foodDistributionChart.setData(ticks,
                 extract(samples, StatsSample::averageFoodPrefConcentration),
                 extract(samples, sample -> sample.difficulty() * 100.0));

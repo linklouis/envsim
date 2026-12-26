@@ -5,6 +5,7 @@ import org.jetbrains.annotations.NotNull;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
+import java.util.function.DoubleUnaryOperator;
 
 /**
  * One point in the history of a run, taken by the {@link StatsRecorder}.
@@ -66,6 +67,13 @@ public record StatsSample(int tick, int windowTicks, double population, double d
      */
     public record ValueRange(double minimum, double maximum) {
         public static final ValueRange UNKNOWN = new ValueRange(Double.NaN, Double.NaN);
+
+        /**
+         * @return This range in another unit
+         */
+        public @NotNull ValueRange convertedBy(@NotNull DoubleUnaryOperator converter) {
+            return new ValueRange(converter.applyAsDouble(minimum), converter.applyAsDouble(maximum));
+        }
 
         private @NotNull ValueRange mergedWith(@NotNull ValueRange later, double earlierWeight, double laterWeight) {
             return new ValueRange(weightedAverageOfKnownValues(minimum, later.minimum, earlierWeight, laterWeight),
