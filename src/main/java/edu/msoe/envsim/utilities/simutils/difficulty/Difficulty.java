@@ -152,6 +152,14 @@ public class Difficulty {
         return (globalEnergyLossFactor - INITIAL_GELF) / (FINAL_GLOBAL_ENERGY_LOSS_FACTOR - INITIAL_GELF);
     }
 
+    /**
+     * @return How hard the game is compared with the hardest a usual game gets, which is 1. The same as
+     * {@link #getLevel()}, unless the player picked another highest difficulty for this game.
+     */
+    public double getLevelComparedToUsual() {
+        return getLevel() * options.highestPercentage() / 100.0;
+    }
+
     public double getSizeDifficulty() {
         return sizeDifficultyFactor;
     }

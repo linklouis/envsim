@@ -17,7 +17,7 @@ import java.io.IOException;
  * @param tick                  The simulation tick the sample was taken on
  * @param windowTicks           How many ticks the counts cover. 0 for the very first sample of a history.
  * @param population            Living agents
- * @param difficulty            How far the energy loss has been ramped up, from 0 to 1
+ * @param difficulty            How far the energy loss has been ramped up, where 1 is the hardest a usual game gets
  * @param birthCount            Agents created during the window, including any the player spawned
  * @param deathCount            Agents that died during the window
  * @param predationCount        Successful predations during the window

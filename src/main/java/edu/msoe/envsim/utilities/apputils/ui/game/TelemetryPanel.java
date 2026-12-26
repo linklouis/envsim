@@ -35,7 +35,7 @@ public class TelemetryPanel extends HBox {
                 createGroup("POPULATION & STATS",
                         createMetric("Agents", environment::getNumAgents, "%,d"),
                         createMetric("Predations", environment::getNumPredations, "%,d"),
-                        createMetric("Difficulty", environment.getDifficulty()::getLevel, "%,.3f"),
+                        createMetric("Difficulty", environment.getDifficulty()::getLevelComparedToUsual, "%,.3f"),
                         createMetric("Size Diff", environment.getDifficulty()::getSizeDifficulty, "%,.3f"),
                         createMetric("AI Quality", environment.getDifficultyController()::getRecentQuality, "%,.3f")
                 ),

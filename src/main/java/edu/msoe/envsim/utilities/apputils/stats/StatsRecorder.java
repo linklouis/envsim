@@ -185,7 +185,7 @@ public class StatsRecorder {
 
         StatsSample sample = new StatsSample(
                 tick, tick - lastSampleTick, scan.population(),
-                difficulty.getLevel(), difficulty.getSizeDifficulty(),
+                difficulty.getLevelComparedToUsual(), difficulty.getSizeDifficulty(),
                 (int) birthCounter.sumThenReset(),
                 (int) deathCounter.sumThenReset(),
                 (int) predationCounter.sumThenReset(),
