@@ -10,6 +10,8 @@ import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.common.SegmentedBar;
+import edu.msoe.envsim.utilities.apputils.ui.common.SideBySideCards;
+import edu.msoe.envsim.utilities.apputils.ui.common.SplitButtonRow;
 import edu.msoe.envsim.utilities.apputils.ui.common.UiControls;
 import edu.msoe.envsim.utilities.apputils.ui.game.AgentSpawnerPane;
 import edu.msoe.envsim.utilities.apputils.ui.inspector.AgentDesignForm;
@@ -212,11 +214,10 @@ final class LabAgentsContent extends HBox {
                         + "attacking or healing. Games start out much easier, and get harder as they go."));
         readoutsCard.setAlignment(Pos.TOP_LEFT);
 
-        HBox lowerCardsRow = new HBox(12, brainCard, readoutsCard);
-        HBox.setHgrow(brainCard, Priority.ALWAYS);
-        HBox.setHgrow(readoutsCard, Priority.ALWAYS);
-        brainCard.setPrefWidth(0);
-        readoutsCard.setPrefWidth(0);
+        // Otherwise the brain buttons' text would be cut off to fit beside the other card, instead of the card moving under it
+        brainButtonRow.setMinWidth(Region.USE_PREF_SIZE);
+        SideBySideCards lowerCardsRow = new SideBySideCards(12);
+        lowerCardsRow.setCards(brainCard, readoutsCard);
 
         VBox designContent = new VBox(12, designForm, lowerCardsRow);
         designContent.setPadding(new Insets(0, 6, 0, 0));
@@ -250,10 +251,11 @@ final class LabAgentsContent extends HBox {
 
         Button saveButton = createSmallPrimaryButton("Save to Library", this::saveToLibrary);
 
-        Region actionSpacer = new Region();
-        HBox.setHgrow(actionSpacer, Priority.ALWAYS);
-        HBox actionRow = new HBox(10, deleteButton, resetButton, randomizeButton, actionSpacer, tryInTestWorldButton, spawnRow, saveButton);
-        actionRow.setAlignment(Pos.CENTER_LEFT);
+        HBox editingButtons = new HBox(10, deleteButton, resetButton, randomizeButton);
+        HBox usingButtons = new HBox(10, tryInTestWorldButton, spawnRow, saveButton);
+        editingButtons.setAlignment(Pos.CENTER_LEFT);
+        usingButtons.setAlignment(Pos.CENTER_LEFT);
+        SplitButtonRow actionRow = new SplitButtonRow(10, editingButtons, usingButtons);
 
         VBox designerColumn = new VBox(12, nameRow, designScrollPane, statusLabel, actionRow);
         HBox.setHgrow(designerColumn, Priority.ALWAYS);

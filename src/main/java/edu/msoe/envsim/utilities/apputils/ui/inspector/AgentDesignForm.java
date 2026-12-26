@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui.inspector;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.ui.common.SideBySideCards;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.simutils.freezing.FreezableTrait;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
@@ -14,7 +15,6 @@ import javafx.scene.control.TextField;
 import javafx.scene.control.Tooltip;
 import javafx.scene.layout.ColumnConstraints;
 import javafx.scene.layout.GridPane;
-import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
@@ -34,7 +34,8 @@ import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createCard
 import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createHint;
 
 /**
- * The stats and food preferences of one agent, laid out as two cards side by side, each stat with a slider and a box to
+ * The stats and food preferences of one agent, laid out as two cards side by side (or one above the other when there isn't
+ * room), each stat with a slider and a box to
  * type an exact number into. Used by the {@link AgentEditorPane agent editor} and by the Lab's agent designer.
  * <p>
  * Typing a number past the end of a slider stretches the slider to fit, since agents can evolve well past the usual ranges.
@@ -44,7 +45,7 @@ import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createHint
  * it exactly. The brain can be frozen too, but it has no row here, so whoever shows the form adds that themselves.
  * </p>
  */
-public final class AgentDesignForm extends HBox {
+public final class AgentDesignForm extends SideBySideCards {
     private static final double VALUE_FIELD_WIDTH = 72;
     private static final double NAME_COLUMN_WIDTH = 95;
     private static final double READOUT_COLUMN_WIDTH = 70;
@@ -132,11 +133,7 @@ public final class AgentDesignForm extends HBox {
             foodCard.getChildren().add(2, freezeAllFoodsCheckBox);
         }
 
-        getChildren().addAll(bodyCard, foodCard);
-        HBox.setHgrow(bodyCard, Priority.ALWAYS);
-        HBox.setHgrow(foodCard, Priority.ALWAYS);
-        bodyCard.setPrefWidth(0);
-        foodCard.setPrefWidth(0);
+        setCards(bodyCard, foodCard);
 
         // The lengths and speeds next to the stats follow the unit setting
         AppSettings.unitSystemProperty().addListener((_, _, _) -> refreshReadouts());

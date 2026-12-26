@@ -35,6 +35,8 @@ import java.util.function.Consumer;
 public class AgentInspectorPane extends VBox {
     private static final int MAX_AGENT_NAME_LENGTH = 80;
     private static final File AGENT_DIRECTORY = new File("agents");
+    /** Fixed, so long text like the food key wraps instead of widening the inspector over the world */
+    private static final double INSPECTOR_WIDTH = 330;
 
     /**
      * What the buttons in the Actions section do. The inspector only shows the buttons, and the game decides what they do.
@@ -151,7 +153,7 @@ public class AgentInspectorPane extends VBox {
         setupFoodLegend(Food.BUILT_IN_FOOD_TYPES);
         setupUnitsButton();
 
-        setPrefWidth(USE_COMPUTED_SIZE);
+        setPrefWidth(INSPECTOR_WIDTH);
         setMaxWidth(USE_PREF_SIZE);
         setMaxHeight(USE_PREF_SIZE);
         setMinHeight(USE_PREF_SIZE);

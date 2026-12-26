@@ -50,10 +50,10 @@ import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createMedi
 public class StatsPane extends StackPane {
     private static final double REFRESH_INTERVAL_MILLIS = 500;
     /** Cards share the row's width evenly, but never get narrower than this. A row that can't fit them all wraps. */
-    private static final double MIN_CARD_WIDTH = 180;
+    private static final double MIN_CARD_WIDTH = 125;
     private static final double CARD_GAP = 10;
     private static final String CARD_STYLE = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555; "
-            + "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 10 14;";
+            + "-fx-background-radius: 8; -fx-border-radius: 8; -fx-padding: 10;";
 
     private static final Color POPULATION_COLOR = Color.web("#88c0d0");
     private static final Color SIZE_COLOR = Color.web("#88c0d0");   // TODO: Should this be something else?
@@ -135,7 +135,7 @@ public class StatsPane extends StackPane {
             captionLabel.setWrapText(true);
 
             valueLabel.getStyleClass().add("title-label");
-            valueLabel.setStyle("-fx-font-size: 22px;");
+            valueLabel.setStyle("-fx-font-size: 20px;");
 
             detailLabel.getStyleClass().add("caption-label");
             detailLabel.setStyle("-fx-font-size: 11px;");
@@ -224,6 +224,8 @@ public class StatsPane extends StackPane {
         GridPane cardsRow = new GridPane();
         cardsRow.setHgap(CARD_GAP);
         cardsRow.setVgap(CARD_GAP);
+        // The charts want more height than there is, and without this the cards would shrink to make room, cutting off their text
+        cardsRow.setMinHeight(USE_PREF_SIZE);
         cardsRow.getChildren().addAll(populationCard.node(), sizeCard.node(), earliestGenerationCard.node(), latestGenerationCard.node(),
                 oldestAgentCard.node(), speciesCard.node(), genomeSpaceCard.node());
         for (Node card : cardsRow.getChildren()) {
@@ -399,24 +401,24 @@ public class StatsPane extends StackPane {
 
         populationCard.show(formatRounded(current.population()), describeTurnover(samples.getLast()), null);
         sizeCard.show(AppSettings.getUnitSystem().formatLength(current.averageSize()),
-                "Half the width of the average living agent", null);
+                "Half the average agent's width", null);
         earliestGenerationCard.show("Gen " + formatRounded(current.earliestGeneration()),
-                "The oldest bloodline still alive", census.earliestGenerationAgent());
+                "The oldest line still alive", census.earliestGenerationAgent());
         latestGenerationCard.show("Gen " + formatRounded(current.latestGeneration()),
-                "The furthest-evolved agent alive", census.latestGenerationAgent());
+                "The most evolved agent", census.latestGenerationAgent());
 
         Agent oldestAgent = census.oldestAgent();
         String oldestAgentDetail = (oldestAgent != null) ? "Generation " + UnitSystem.formatWholeNumber(oldestAgent.getGeneration()) : "";
         oldestAgentCard.show(AppSettings.getUnitSystem().formatDuration(current.oldestAge()), oldestAgentDetail, oldestAgent);
 
         speciesCard.show(formatRounded(current.speciesCount()),
-                String.format(Locale.US, "The largest holds %.0f%% of agents", current.largestSpeciesShare() * 100.0), null);
+                String.format(Locale.US, "The largest has %.0f%% of agents", current.largestSpeciesShare() * 100.0), null);
 
         if (Double.isNaN(current.genomeSpaceUsedShare())) {
             genomeSpaceCard.clear();
         } else {
             genomeSpaceCard.show(String.format(Locale.US, "%.0f%%", current.genomeSpaceUsedShare() * 100.0),
-                    String.format(Locale.US, "Two random agents are typically %.2fx the species limit apart", current.geneticSpread()), null);
+                    String.format(Locale.US, "Two agents are usually %.2fx the species limit apart", current.geneticSpread()), null);
         }
     }
 
@@ -425,7 +427,7 @@ public class StatsPane extends StackPane {
         if (Double.isNaN(turnover)) {
             return "Turnover not measured yet";
         }
-        return UnitSystem.formatNumber(turnover) + "% of agents die every 1,000 ticks";
+        return UnitSystem.formatNumber(turnover) + "% die every 1,000 ticks";
     }
 
     private void updateCharts(@NotNull List<StatsSample> samples) {
