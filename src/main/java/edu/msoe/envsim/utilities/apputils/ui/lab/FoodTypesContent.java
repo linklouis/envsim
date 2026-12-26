@@ -5,6 +5,7 @@ import edu.msoe.envsim.entities.Food.FoodType;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
+import edu.msoe.envsim.utilities.apputils.ui.common.EscapableColorPicker;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.fertility.FoodHabitat;
@@ -12,7 +13,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ColorPicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
@@ -85,7 +85,9 @@ public class FoodTypesContent extends HBox {
     private final ScrollPane editorScrollPane = new ScrollPane();
 
     private final TextField nameField = new TextField();
-    private final ColorPicker colorPicker = new ColorPicker();
+    private final EscapableColorPicker colorPicker = new EscapableColorPicker();
+    /** What the selected food was called before the player started typing. It goes back to this if the typed name can't be used. */
+    private String nameBeforeTyping = "";
     /** The terrain types in the terrain library, which get a row each in "Where it grows" */
     private List<TerrainType> terrainTypes = List.of();
     /** Holds a row for each terrain type, which are made again when the terrain library changes */
@@ -128,6 +130,9 @@ public class FoodTypesContent extends HBox {
         nameField.setFocusTraversable(false);
         colorPicker.setFocusTraversable(false);
         nameField.setPrefWidth(WIDE_CONTROL_WIDTH);
+        nameField.focusedProperty().addListener((_, _, focused) -> {
+            if (focused) nameBeforeTyping = foodTypes.get(selectedIndex).getDisplayName();
+        });
         nameField.textProperty().addListener((_, _, _) -> onControlsChanged());
         colorPicker.setOnAction(_ -> onControlsChanged());
         Button duplicateButton = createSettingsButton("Duplicate", this::duplicateSelectedFood);
@@ -206,6 +211,15 @@ public class FoodTypesContent extends HBox {
 
         // The sizes and times are shown in the chosen units
         AppSettings.unitSystemProperty().addListener((_, _, _) -> refreshValueLabels());
+    }
+
+    /**
+     * Call when Escape is pressed.
+     *
+     * @return Whether it was used, to close the colors
+     */
+    public boolean onEscapePressed() {
+        return colorPicker.onEscapePressed();
     }
 
     /**
@@ -369,6 +383,7 @@ public class FoodTypesContent extends HBox {
         FoodType foodType = foodTypes.get(selectedIndex);
         FoodHabitat habitat = foodType.getFoodHabitat();
         fillingInControls = true;
+        nameBeforeTyping = foodType.getDisplayName();
         nameField.setText(foodType.getDisplayName());
         colorPicker.setValue(foodType.getColor());
         for (TerrainType terrainType : terrainTypes) {
@@ -409,10 +424,12 @@ public class FoodTypesContent extends HBox {
         } else {
             int foodWithThisName = Food.indexOfFoodNamed(foodTypes, name);
             if (foodWithThisName >= 0 && foodWithThisName != selectedIndex) {
-                nameProblem = "Another food is already called '" + name + "'. Nothing is saved until the name is different.";
+                nameProblem = "Another food is already called '" + name + "', so this one is still '" + nameBeforeTyping
+                        + "'. Nothing is saved until the name is different.";
             }
         }
         if (nameProblem != null) {
+            goBackToNameBeforeTyping();
             showProblems(nameProblem, null);
             return;
         }
@@ -440,6 +457,20 @@ public class FoodTypesContent extends HBox {
 
         // Writing the file at every step of a drag would be wasteful, so sliders save once they are let go
         if (!isAnySliderBeingDragged()) saveLibrary();
+    }
+
+    /**
+     * Every letter typed is saved, so on the way to a name that can't be used, the start of it is saved as the food's name.
+     * This puts the name back to what it was.
+     */
+    private void goBackToNameBeforeTyping() {
+        FoodType foodType = foodTypes.get(selectedIndex);
+        if (foodType.getDisplayName().equals(nameBeforeTyping)) return;
+
+        foodTypes.set(selectedIndex, new FoodType(nameBeforeTyping, foodType.getColor(), foodType.getFoodHabitat(),
+                foodType.getTicksToGrowHalfway(), foodType.getSmallestMaxSize(), foodType.getLargestMaxSize()));
+        rebuildFoodList();
+        saveLibrary();
     }
 
     private void showProblems(@Nullable String nameProblem, @Nullable FoodType foodType) {

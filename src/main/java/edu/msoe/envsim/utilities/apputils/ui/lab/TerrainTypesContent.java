@@ -1,6 +1,7 @@
 package edu.msoe.envsim.utilities.apputils.ui.lab;
 
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
+import edu.msoe.envsim.utilities.apputils.ui.common.EscapableColorPicker;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.common.SegmentedBar;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainTypeImports;
@@ -10,7 +11,6 @@ import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Node;
 import javafx.scene.control.Button;
-import javafx.scene.control.ColorPicker;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
@@ -76,7 +76,9 @@ public class TerrainTypesContent extends HBox {
     private final ScrollPane editorScrollPane = new ScrollPane();
 
     private final TextField nameField = new TextField();
-    private final ColorPicker colorPicker = new ColorPicker();
+    private final EscapableColorPicker colorPicker = new EscapableColorPicker();
+    /** What the selected terrain was called before the player started typing. It goes back to this if the typed name can't be used. */
+    private String nameBeforeTyping = "";
     private final NumberControl lateralGripControl;
     private final NumberControl turningResistanceControl;
     private final NumberControl walkingResistanceControl;
@@ -115,6 +117,9 @@ public class TerrainTypesContent extends HBox {
         nameField.setFocusTraversable(false);
         colorPicker.setFocusTraversable(false);
         nameField.setPrefWidth(WIDE_CONTROL_WIDTH);
+        nameField.focusedProperty().addListener((_, _, focused) -> {
+            if (focused) nameBeforeTyping = terrainTypes.get(selectedIndex).getDisplayName();
+        });
         nameField.textProperty().addListener((_, _, _) -> onControlsChanged());
         colorPicker.setOnAction(_ -> onControlsChanged());
         Button duplicateButton = createSettingsButton("Duplicate", this::duplicateSelectedTerrainType);
@@ -182,6 +187,15 @@ public class TerrainTypesContent extends HBox {
         HBox.setHgrow(editorScrollPane, Priority.ALWAYS);
 
         getChildren().addAll(listColumn, editorScrollPane);
+    }
+
+    /**
+     * Call when Escape is pressed.
+     *
+     * @return Whether it was used, to close the colors
+     */
+    public boolean onEscapePressed() {
+        return colorPicker.onEscapePressed();
     }
 
     /**
@@ -351,6 +365,7 @@ public class TerrainTypesContent extends HBox {
     private void fillInControls() {
         TerrainType terrainType = terrainTypes.get(selectedIndex);
         fillingInControls = true;
+        nameBeforeTyping = terrainType.getDisplayName();
         nameField.setText(terrainType.getDisplayName());
         colorPicker.setValue(terrainType.getColor());
         lateralGripControl.setValue(terrainType.getLateralGrip());
@@ -373,12 +388,15 @@ public class TerrainTypesContent extends HBox {
 
         String name = nameField.getText().strip();
         if (name.isEmpty()) {
+            goBackToNameBeforeTyping();
             showProblem("The terrain needs a name. Nothing is saved until it has one.");
             return;
         }
         int terrainWithThisName = indexOfTerrainNamed(name);
         if (terrainWithThisName >= 0 && terrainWithThisName != selectedIndex) {
-            showProblem("Another terrain is already called '" + name + "'. Nothing is saved until the name is different.");
+            goBackToNameBeforeTyping();
+            showProblem("Another terrain is already called '" + name + "', so this one is still '" + nameBeforeTyping
+                    + "'. Nothing is saved until the name is different.");
             return;
         }
 
@@ -402,6 +420,22 @@ public class TerrainTypesContent extends HBox {
 
         // Writing the file at every step of a drag would be wasteful, so sliders save once they are let go
         if (!isAnySliderBeingDragged()) saveLibrary();
+    }
+
+    /**
+     * Every letter typed is saved, so on the way to a name that can't be used, the start of it is saved as the terrain's name.
+     * This puts the name back to what it was.
+     */
+    private void goBackToNameBeforeTyping() {
+        TerrainType terrainType = terrainTypes.get(selectedIndex);
+        if (terrainType.getDisplayName().equals(nameBeforeTyping)) return;
+
+        terrainTypes.set(selectedIndex, new TerrainType(terrainType.ordinal(), terrainType.getId(), nameBeforeTyping,
+                terrainType.getColor(), terrainType.getTurningResistance(), terrainType.getLateralGrip(),
+                terrainType.getWalkingResistance(), terrainType.getSwimSkillRequired(), terrainType.getFluidDensity(),
+                terrainType.getFoodValue(), terrainType.countsAsWater()));
+        rebuildTerrainList();
+        saveLibrary();
     }
 
     private void showProblem(@Nullable String problem) {

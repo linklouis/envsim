@@ -44,6 +44,8 @@ public class FoodRadarChart extends Canvas {
     private static final double EDGE_MARGIN = 3;
     private static final double VERTEX_DOT_RADIUS = 3.5;
     private static final Font LABEL_FONT = Font.font(11);
+    /** Longer names than this are cut short with dots, since a long label would leave the chart itself no room. */
+    private static final double LONGEST_LABEL_WIDTH = 72;
 
     /** Labels this close to straight up or down are centered on their axis, and the rest are pushed out to the side. */
     private static final double CENTERED_LABEL_COSINE_LIMIT = 0.3;
@@ -57,6 +59,8 @@ public class FoodRadarChart extends Canvas {
     private int axisCount;
     /** Evenly spaced, starting straight up and going clockwise. */
     private double[] axisAngles;
+    /** The foods' names, cut short where they are too long */
+    private String[] labelTexts;
     private double[] labelWidths;
     private final double labelHeight;
     /** The last preferences drawn, so the chart can draw itself again when it is resized. */
@@ -91,15 +95,34 @@ public class FoodRadarChart extends Canvas {
         axesFoodTypes = foodTypes;
         axisCount = foodTypes.size();
         axisAngles = new double[axisCount];
+        labelTexts = new String[axisCount];
         labelWidths = new double[axisCount];
         Text measuringText = new Text();
         measuringText.setFont(LABEL_FONT);
         for (int axis = 0; axis < axisCount; axis++) {
             axisAngles[axis] = -Math.PI / 2.0 + 2.0 * Math.PI * axis / axisCount;
-            measuringText.setText(foodTypes.get(axis).getDisplayName());
-            labelWidths[axis] = measuringText.getLayoutBounds().getWidth();
+            labelTexts[axis] = shortenToFit(foodTypes.get(axis).getDisplayName(), measuringText);
+            labelWidths[axis] = measureWidth(labelTexts[axis], measuringText);
         }
         return true;
+    }
+
+    /**
+     * @return {@code name}, or if that is wider than {@link #LONGEST_LABEL_WIDTH}, as much of the start of it as fits and then dots
+     */
+    private static @NotNull String shortenToFit(@NotNull String name, @NotNull Text measuringText) {
+        String shortenedName = name;
+        int charactersKept = name.length();
+        while (charactersKept > 1 && measureWidth(shortenedName, measuringText) > LONGEST_LABEL_WIDTH) {
+            charactersKept--;
+            shortenedName = name.substring(0, charactersKept).strip() + "…";
+        }
+        return shortenedName;
+    }
+
+    private static double measureWidth(@NotNull String text, @NotNull Text measuringText) {
+        measuringText.setText(text);
+        return measuringText.getLayoutBounds().getWidth();
     }
 
     /**
@@ -204,7 +227,7 @@ public class FoodRadarChart extends Canvas {
         }
 
         gc.setFill(labelColor);
-        gc.fillText(axesFoodTypes.get(axis).getDisplayName(), labelX, labelY);
+        gc.fillText(labelTexts[axis], labelX, labelY);
     }
 
     private boolean isLabelCentered(int axis) {

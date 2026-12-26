@@ -279,7 +279,6 @@ final class LabAgentsContent extends HBox {
         spawnRow.setVisible(gameInProgress);
         spawnRow.setManaged(gameInProgress);
         catchUpWithFoodsAndTerrains();
-        refreshLibrary();
         // The agent being designed stays between visits, so the first visit starts one
         if (startingData == null) startNewAgent();
     }
@@ -311,10 +310,12 @@ final class LabAgentsContent extends HBox {
     }
 
     /**
-     * Called whenever the Agents page is shown again, since the foods may have been changed on the Food Types page.
+     * Called whenever the Agents page is shown, since the foods may have been changed on the Food Types page, and
+     * agents may have been saved to the library from Training or the test world.
      */
     void onShown() {
         catchUpWithFoodsAndTerrains();
+        refreshLibrary();
     }
 
     /**
@@ -378,7 +379,6 @@ final class LabAgentsContent extends HBox {
             hasUnsavedChanges = hadUnsavedChanges;
         }
         refreshReadouts();
-        if (!sameFoods) refreshLibrary();
     }
 
     private static @NotNull List<Food.FoodType> loadLibraryFoodTypes() {

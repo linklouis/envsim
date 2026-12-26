@@ -231,17 +231,18 @@ public class LabPane extends StackPane {
 
     /**
      * In the test world or training, Escape first closes whatever is open in its world, then goes back to the editors.
-     * Otherwise it closes the Lab.
+     * Otherwise it closes the colors of the food or terrain being edited if they are open, or else the Lab.
      */
     public void onEscapePressed() {
         boolean usedInView = switch (shownView) {
-            case EDITORS -> false;
+            case EDITORS -> foodTypesContent.onEscapePressed() || terrainTypesContent.onEscapePressed();
             case TEST_WORLD -> testWorldContent.onEscapePressed();
             case TRAINING -> trainingContent.onEscapePressed();
         };
+        if (usedInView) return;
         if (shownView == LabView.EDITORS) {
             close();
-        } else if (!usedInView) {
+        } else {
             showEditors();
         }
     }
