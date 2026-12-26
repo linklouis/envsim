@@ -1304,6 +1304,25 @@ public class Agent extends MobileEntity {
     }
 
     /**
+     * Gives this agent {@code original}'s place in its family: its children, and who its parent is. For the edited copy the
+     * player replaces an agent with. Call it while {@code original} is still alive, or its place is already gone.
+     */
+    public void takeFamilyPlaceOf(@NotNull Agent original) {
+        childCount = original.childCount;
+        parentReference = original.parentReference;
+        mostRecentChildReference = original.mostRecentChildReference;
+
+        Agent parent = (parentReference != null) ? parentReference.get() : null;
+        WeakReference<Agent> parentsMostRecentChildReference = (parent != null) ? parent.mostRecentChildReference : null;
+        if (parentsMostRecentChildReference != null && parentsMostRecentChildReference.get() == original) {
+            parent.mostRecentChildReference = new WeakReference<>(this);
+        }
+        WeakReference<Agent> myMostRecentChildReference = mostRecentChildReference;
+        Agent myMostRecentChild = (myMostRecentChildReference != null) ? myMostRecentChildReference.get() : null;
+        if (myMostRecentChild != null) myMostRecentChild.parentReference = new WeakReference<>(this);
+    }
+
+    /**
      * Takes the agent out of the world because the player has replaced it with an edited copy of itself.
      */
     public void removeAfterEditing() {
@@ -1315,6 +1334,8 @@ public class Agent extends MobileEntity {
      * so while the simulation runs this has to be called by the simulation thread (see {@link Environment#killAgent}).
      */
     public void killByPlayer() {
+        if (!alive) return;
+        environment.recordPlayerPopulationChange(1);
         die(CauseOfDeath.KILLED_BY_PLAYER);
     }
 

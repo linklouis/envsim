@@ -163,6 +163,7 @@ public class AgentInteractions {
                 Vector randomPosition = Vector.random(Vector.ZERO, environment.getSize());
                 copies.add(new Agent(new AgentData(agentData, randomPosition), environment));
             }
+            environment.recordPlayerPopulationChange(copyCount);
             return copies;
         });
     }
@@ -181,12 +182,13 @@ public class AgentInteractions {
             Vector positionInsideWorld = new Vector(Math.clamp(position.x(), 0, worldSize.x()), Math.clamp(position.y(), 0, worldSize.y()));
             copies.add(new Agent(new AgentData(agentData, positionInsideWorld), environment));
         }
+        environment.recordPlayerPopulationChange(copyCount);
         return copies;
     }
 
     /**
-     * Swaps the agent for one made from {@code editedData}. It keeps the agent's place, heading, speed, age and share
-     * of its health, and is selected in its place if the agent was selected.
+     * Swaps the agent for one made from {@code editedData}. It keeps the agent's place, heading, speed, age, family and
+     * share of its health, and is selected in its place if the agent was selected.
      *
      * @return Completes on the JavaFX thread with the edited agent
      */
@@ -201,8 +203,9 @@ public class AgentInteractions {
                     originalState.wanderOffset(), originalState.birthTick(), originalState.lineage());
 
             boolean agentWasSelected = environment.getSelectedAgent() == agent;
-            agent.removeAfterEditing();
             Agent editedAgent = Agent.restore(editedState, environment);
+            editedAgent.takeFamilyPlaceOf(agent);
+            agent.removeAfterEditing();
             if (agentWasSelected) environment.selectAgent(editedAgent);
             return editedAgent;
         });

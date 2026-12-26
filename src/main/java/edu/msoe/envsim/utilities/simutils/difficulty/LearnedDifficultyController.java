@@ -52,7 +52,8 @@ import java.util.random.RandomGenerator;
  * </p>
  * <p>
  * Only games with the default {@link DifficultyOptions} are learned from. In any other game the same decision has a
- * different effect, so the policy plays it as it is, without exploring, and nothing about it is remembered.
+ * different effect, so the policy plays it as it is, without exploring, and nothing about it is remembered. The same goes
+ * for the rest of a game once the player has killed or added a good part of the population (see {@link #recordPlayerChange}).
  * </p>
  * <p>
  * Everything here must be called from the simulation thread, while holding the simulation lock.
@@ -73,6 +74,12 @@ public final class LearnedDifficultyController {
      * How many intervals in a row the energy loss must be at its final value, with the population healthy, for the game to count as won.
      */
     public static final int FINAL_HOLD_INTERVALS = 50;
+
+    /**
+     * Once the player has killed or added more agents than this share of the population, how the population does says more
+     * about the player than about the policy's decisions, so the policy stops learning from the game.
+     */
+    private static final double LARGEST_PLAYER_CHANGE_SHARE = 0.05;
 
     private static final File DEFAULT_POLICY_FILE = new File("controllers", "difficulty.policy");
 
@@ -137,6 +144,8 @@ public final class LearnedDifficultyController {
     private int intervalsHeldAtFinalValue = 0;
     /** Whether the game being played is one the policy explores in and learns from */
     private boolean learningFromThisGame = false;
+    /** How many agents the player has killed or added in this game */
+    private int agentsChangedByPlayer = 0;
 
     // Read by the telemetry on the JavaFX thread
     private volatile double recentQuality = 0.0;
@@ -211,10 +220,38 @@ public final class LearnedDifficultyController {
         smoothedSpeciesCount = Double.NaN;
         smoothedSpeciesShare = Double.NaN;
         recentQuality = 0.0;
+        agentsChangedByPlayer = 0;
         learningFromThisGame = mode.isTraining() && difficulty.getOptions().equals(DifficultyOptions.DEFAULT);
 
         boolean finished = DifficultyKnob.ENERGY_LOSS_FACTOR.isAtFinalValue(difficulty);
         phase = (mode.isControlledByPolicy() && !finished) ? Phase.WARMING_UP : Phase.IDLE;
+    }
+
+    /**
+     * Call when the player kills or adds agents, so the policy isn't rewarded or penalized for it.
+     */
+    public void recordPlayerChange(int agentCount) {
+        agentsChangedByPlayer += agentCount;
+    }
+
+    private void stopLearningIfPlayerInterfered(int population) {
+        if (!learningFromThisGame || agentsChangedByPlayer <= population * LARGEST_PLAYER_CHANGE_SHARE) return;
+
+        learningFromThisGame = false;
+        if (trainer != null && pendingDecision != null) {
+            trainer.truncateNewestTransition(pendingDecision.decision().value());
+        }
+        pendingDecision = null;
+        System.out.println("[DifficultyController] The player changed the population, so the policy isn't learning from the rest of this game.");
+    }
+
+    /**
+     * Call the moment the last agent has died. The game is lost, even if the player adds new agents before the next decision.
+     */
+    public void onEveryAgentDied() {
+        if (phase == Phase.IDLE || policy == null) return;
+        stopLearningIfPlayerInterfered(0);
+        endEpisodeByExtinction();
     }
 
     /**
@@ -239,6 +276,7 @@ public final class LearnedDifficultyController {
     public void updateFromSummary(int currentTick, @NotNull WorldSummary summary) {
         if (phase == Phase.IDLE || policy == null) return;
 
+        stopLearningIfPlayerInterfered(summary.population());
         if (summary.population() == 0) {
             endEpisodeByExtinction();
             return;
@@ -464,7 +502,7 @@ public final class LearnedDifficultyController {
         double collapsedQuality = -LOW_POPULATION_PENALTY_WEIGHT;
         recordTransition(collapsedQuality - previousQuality - EXTINCTION_PENALTY, Ending.TERMINATED, 0.0, null);
         phase = Phase.IDLE;
-        System.out.println("[DifficultyController] Every agent died. The policy was penalized for it.");
+        System.out.println("[DifficultyController] Every agent died." + (learningFromThisGame ? " The policy was penalized for it." : ""));
     }
 
 

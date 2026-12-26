@@ -25,6 +25,7 @@ import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import edu.msoe.envsim.utilities.simutils.difficulty.Difficulty;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
+import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyOptions;
 import edu.msoe.envsim.utilities.simutils.difficulty.LearnedDifficultyController;
 import edu.msoe.envsim.utilities.simutils.fertility.FertilityMap;
 import edu.msoe.envsim.utilities.simutils.fertility.FoodGrower;
@@ -50,6 +51,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiPredicate;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
 
@@ -240,6 +242,10 @@ public class Environment extends Canvas {
     private final Consumer<Agent> onAgentSelected;
     private volatile Agent selectedAgent;
 
+    /** Told, on the JavaFX thread, the tick the last agent died on. Set by the App. */
+    private volatile @Nullable IntConsumer onEveryAgentDied = null;
+    /** Whether it has already been noticed that nobody is alive, so it is only announced once. Only used by whichever thread is stepping. */
+    private boolean extinctionNoticed = false;
     /** Told, on the JavaFX thread, when the simulation hits an error and stops itself. Set by the App. */
     private volatile @Nullable Consumer<Throwable> onSimulationFailed = null;
 
@@ -427,6 +433,7 @@ public class Environment extends Canvas {
         // it here could let the simulation thread pick it up half built. Instead, the simulation thread builds it.
         return callOnSimulationThread(() -> {
             Agent spawnedAgent = new Agent(spawnedData, this);
+            recordPlayerPopulationChange(1);
             selectAgent(spawnedAgent);
             return spawnedAgent;
         });
@@ -888,6 +895,26 @@ public class Environment extends Canvas {
         numPredations.set(0);
         numPredationsCounter = 0;
         difficulty.reset();
+        extinctionNoticed = false;
+    }
+
+    /**
+     * Gives a world whose agents have all died new ones, on the soil and with the plants it has now. The difficulty starts
+     * over, since new agents have none of what the old ones evolved to survive it. The world must not be running. Can be
+     * called from any thread.
+     *
+     * @param createAgents Creates the new agents. Runs while the lock is held.
+     */
+    public void startLifeOver(@NotNull Runnable createAgents) {
+        synchronized (pauseLock) {
+            DifficultyOptions difficultyOptions = difficulty.getOptions();
+            difficulty.reset();
+            difficulty.startWithOptions(difficultyOptions);
+            numAgents = new PopulationTrendTracker(Difficulty.TICKS_PER_BLOCK, Difficulty.MAX_BLOCKS_PER_TREND);
+            createAgents.run();
+            flushPendingMobileEntities();
+            difficultyController.startNewEpisode(currentTick);
+        }
     }
 
     /**
@@ -1188,6 +1215,7 @@ public class Environment extends Canvas {
                 mobileEntitiesToRemove.clear();
 //                agentGridCurrent = false;
             }
+            noticeIfEveryAgentDied();
 
 //            // Positions only change in the move pass, and the grid is rebuilt right after it,
 //            // so the grid is still valid here unless agents were added or removed above.
@@ -1232,7 +1260,7 @@ public class Environment extends Canvas {
             foodGrower.growNewFood();
             flushPendingStationaryEntities();
 
-            if (!difficultyHeld && !difficulty.getOptions().staysTheSame()) {
+            if (isDifficultyChanging()) {
                 // Inside the lock, so starting or loading a game can't reset the controller while it is deciding
                 difficultyController.update(currentTick, mobileEntities, stationaryEntities, speciesCountSupplier, largestSpeciesShareSupplier);
 
@@ -1248,6 +1276,27 @@ public class Environment extends Canvas {
             currentTick++;
         }
         simClock.update();
+    }
+
+    /**
+     * Announces it when the last agent has died, once, until there are agents again. Callers must hold {@link #pauseLock}.
+     */
+    private void noticeIfEveryAgentDied() {
+        boolean everyAgentDied = mobileEntities.isEmpty();
+        if (everyAgentDied && !extinctionNoticed) {
+            if (isDifficultyChanging()) difficultyController.onEveryAgentDied();
+            IntConsumer extinctionListener = onEveryAgentDied;
+            int extinctionTick = currentTick;
+            if (extinctionListener != null) Platform.runLater(() -> extinctionListener.accept(extinctionTick));
+        }
+        extinctionNoticed = everyAgentDied;
+    }
+
+    /**
+     * @return Whether anything is allowed to move the difficulty as the game goes on
+     */
+    private boolean isDifficultyChanging() {
+        return !difficultyHeld && !difficulty.getOptions().staysTheSame();
     }
 
     /**
@@ -1702,6 +1751,21 @@ public class Environment extends Canvas {
      */
     public void setOnTerrainTypesChanged(@Nullable Runnable onTerrainTypesChanged) {
         this.onTerrainTypesChanged = onTerrainTypesChanged;
+    }
+
+    /**
+     * @param onEveryAgentDied Called on the JavaFX thread when the last agent has died, with the tick it happened on
+     */
+    public void setOnEveryAgentDied(@NotNull IntConsumer onEveryAgentDied) {
+        this.onEveryAgentDied = onEveryAgentDied;
+    }
+
+    /**
+     * Call when the player kills or adds agents, so the learned difficulty controller isn't rewarded or penalized for it.
+     * Must be called where the world can be changed safely, see {@link #callOnSimulationThread}.
+     */
+    public void recordPlayerPopulationChange(int agentCount) {
+        difficultyController.recordPlayerChange(agentCount);
     }
 
     public void setOnSimulationFailed(@NotNull Consumer<Throwable> onSimulationFailed) {

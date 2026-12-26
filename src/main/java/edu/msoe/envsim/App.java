@@ -3,6 +3,7 @@ package edu.msoe.envsim;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.entities.Food;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
+import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.FoodLibrary;
 import edu.msoe.envsim.utilities.apputils.NewGameSetup;
@@ -82,6 +83,9 @@ public class App extends Application {
     private TerrainEditorPane terrainEditorPane;
     private LabPane labPane;
 
+    /** Shown when the last agent has died. */
+    private ExtinctionPane extinctionPane;
+
     /** Confirms things that have no window of their own, such as a quick save. */
     private ToastLabel toastLabel;
 
@@ -118,7 +122,9 @@ public class App extends Application {
 
         StackPane.setAlignment(environment, Pos.TOP_LEFT);
         toastLabel = new ToastLabel();
-        gamePane.getChildren().addAll(environment, controlPanel, inspectorPane, groupSelectionPane, speciesHighlightBanner, toastLabel);
+        extinctionPane = new ExtinctionPane(createExtinctionActions());
+        environment.setOnEveryAgentDied(this::showExtinction);
+        gamePane.getChildren().addAll(environment, controlPanel, inspectorPane, groupSelectionPane, speciesHighlightBanner, extinctionPane, toastLabel);
         loadingPane = new LoadingPane(gamePane);
 
         // The world is only populated once the player starts a new game. Until then the menu covers everything.
@@ -182,6 +188,10 @@ public class App extends Application {
             public void onAgentLibraryChanged() {
                 controlPanel.refreshAgentLibrary();
             }
+        });
+        // Agents can be spawned from the Lab, which brings a world whose agents had all died back to life
+        labPane.parentProperty().addListener((_, _, parent) -> {
+            if (parent == null && !environment.getMobileEntities().isEmpty()) extinctionPane.hide();
         });
         terrainEditorPane = new TerrainEditorPane(gamePane, environment, savedTerrainFile -> {
             mainMenuPane.onTerrainEditorClosed(savedTerrainFile);
@@ -263,11 +273,7 @@ public class App extends Application {
                 environment.setGloballyFrozenTraits(frozenTraits);
                 environment.getDifficulty().startWithOptions(setup.difficultyOptions());
                 environment.setCrowdingHurts(setup.crowdingHurts());
-                for (int agentIndex = 0; agentIndex < initialAgentCount; agentIndex++) {
-                    Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
-                    new Agent(setup.pickRandomAgentSize(), randomColor, environment);
-                }
-
+                createRandomAgents(initialAgentCount, setup);
                 StartingFood.plant(environment, initialFoodCount);
             });
         } catch (Exception exception) {
@@ -289,11 +295,19 @@ public class App extends Application {
             gameStarted = true;
             currentSaveFile = null;
             agentInteractions.reset();
+            extinctionPane.hide();
             controlPanel.setOpen(false);
             mainMenuPane.close();
             environment.fitWorldInView();
             environment.startSimulation();
         }, Platform::runLater);
+    }
+
+    private void createRandomAgents(int agentCount, @NotNull NewGameSetup setup) {
+        for (int agentIndex = 0; agentIndex < agentCount; agentIndex++) {
+            Color randomColor = Color.color(Math.random(), Math.random(), Math.random());
+            new Agent(setup.pickRandomAgentSize(), randomColor, environment);
+        }
     }
 
     /**
@@ -368,6 +382,7 @@ public class App extends Application {
                 .thenAcceptAsync(snapshot -> {
                     environment.loadSnapshot(snapshot);
                     agentInteractions.reset();
+                    extinctionPane.hide();
                     gameStarted = true;
                     currentSaveFile = saveFile;
                     controlPanel.setOpen(false);
@@ -428,6 +443,63 @@ public class App extends Application {
     private void goToAgentFromInspector(@NotNull Agent agent) {
         environment.selectAgent(agent);
         environment.goToAgent(agent);
+    }
+
+    /**
+     * Tells the player that nobody is left, with the world paused behind it.
+     */
+    private void showExtinction(int extinctionTick) {
+        // A new game can have been started, or an agent spawned, since the simulation thread noticed
+        if (!environment.getMobileEntities().isEmpty()) return;
+        environment.pauseSimulation();
+        extinctionPane.show(extinctionTick, environment.getStatsRecorder().getSamples());
+    }
+
+    private @NotNull ExtinctionPane.Actions createExtinctionActions() {
+        return new ExtinctionPane.Actions() {
+            @Override
+            public void addNewAgents() {
+                App.this.addNewAgents();
+            }
+
+            @Override
+            public void keepWatching() {
+                extinctionPane.hide();
+                environment.startSimulation();
+            }
+
+            @Override
+            public void openStats() {
+                showStats();
+            }
+
+            @Override
+            public void openMainMenu() {
+                showMainMenu();
+            }
+        };
+    }
+
+    /**
+     * Puts new random agents into a world whose agents have all died, with the numbers and sizes last picked for a new game.
+     */
+    private void addNewAgents() {
+        NewGameSetup setup = AppSettings.getNewGameSetup();
+        Vector worldSize = environment.getSize();
+        int agentCount = countStartingAgents(worldSize.x() * worldSize.y(), setup.agentPercentage());
+        environment.clearSelectedAgent();
+        loadingPane.show("Adding new agents...");
+        CompletableFuture
+                .runAsync(() -> environment.startLifeOver(() -> createRandomAgents(agentCount, setup)))
+                .whenCompleteAsync((_, error) -> {
+                    loadingPane.hide();
+                    if (error != null) {
+                        showErrorPopup("Could Not Add Agents", "Something went wrong while making the new agents.", MainMenuPane.describeError(error));
+                        return;
+                    }
+                    extinctionPane.hide();
+                    environment.startSimulation();
+                }, Platform::runLater);
     }
 
     private void quit() {
@@ -573,6 +645,19 @@ public class App extends Application {
                     event.consume();
                 } else if (event.getCode() == KeyCode.SPACE) {
                     environment.toggleSimulation();
+                    event.consume();
+                }
+                return;
+            }
+
+            // This covers the world too. Space carries on without agents, and Escape opens the menu like it always does.
+            if (extinctionPane.isShowing()) {
+                if (event.getCode() == KeyCode.SPACE) {
+                    extinctionPane.hide();
+                    environment.startSimulation();
+                    event.consume();
+                } else if (event.getCode() == KeyCode.S) {
+                    showStats();
                     event.consume();
                 }
                 return;
