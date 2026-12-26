@@ -47,10 +47,10 @@ public final class BuiltInTerrains {
 
     /**
      * @return Whether the terrain with this name is one of the built-in terrains, which are written again every time
-     * the app starts, so deleting one wouldn't last
+     * the app starts, so deleting one wouldn't last. Capitals don't matter, since they don't in Windows file names.
      */
     public static boolean includes(@NotNull String terrainName) {
-        return BUILT_IN_TERRAINS.containsKey(terrainName);
+        return BUILT_IN_TERRAINS.keySet().stream().anyMatch(terrainName::equalsIgnoreCase);
     }
 
     /**

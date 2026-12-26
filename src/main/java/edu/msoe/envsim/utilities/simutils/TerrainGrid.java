@@ -262,47 +262,67 @@ public final class TerrainGrid {
      *
      * @param preferredTypes Terrain types whose colors are used in place of the file's own for the same kinds of terrain,
      *                       like the player's terrain library, so the picture looks like the terrain will in a game
-     * @return One ARGB color per pixel, row by row, or {@code null} if the file can't be read or is corrupt
+     * @return One ARGB color per pixel, row by row, or {@code null} if the file can't be read or is corrupt. The picture keeps
+     * the terrain's shape, so pixels beside or above and below it are left transparent.
      */
     public static int @Nullable [] loadThumbnailPixels(@NotNull File file, int thumbnailWidth, int thumbnailHeight,
                                                       @NotNull List<TerrainType> preferredTypes) {
         try (FileChannel channel = FileChannel.open(file.toPath(), StandardOpenOption.READ)) {
             // Not buffered, so the channel's position is exactly where the header ends
             Header header = readHeader(new DataInputStream(Channels.newInputStream(channel)));
-            long tilesStart = channel.position();
-            int width = header.width();
-            int height = header.height();
-            int bytesPerTile = header.oneIntPerTile() ? Integer.BYTES : 1;
             List<TerrainType> terrainTypes = header.terrainTypes();
             int[] colorByOrdinal = new int[terrainTypes.size()];
             for (int ordinal = 0; ordinal < colorByOrdinal.length; ordinal++) {
                 int preferredIndex = TerrainType.indexOfId(preferredTypes, terrainTypes.get(ordinal).getId());
                 colorByOrdinal[ordinal] = (preferredIndex >= 0 ? preferredTypes.get(preferredIndex) : terrainTypes.get(ordinal)).getArgbColor();
             }
-
-            int[] pixels = new int[thumbnailWidth * thumbnailHeight];
-            // Byte buffers read big-endian, the same as DataOutputStream writes
-            ByteBuffer columnBuffer = ByteBuffer.allocate(height * bytesPerTile);
-            int columnInBuffer = -1;
-            for (int thumbnailX = 0; thumbnailX < thumbnailWidth; thumbnailX++) {
-                int tileX = Math.min((int) ((double) thumbnailX / thumbnailWidth * width), width - 1);
-                if (tileX != columnInBuffer) {
-                    // The file holds all of column 0, then all of column 1, and so on, after the header
-                    long columnStart = tilesStart + (long) tileX * height * bytesPerTile;
-                    readFully(channel, columnBuffer.clear(), columnStart);
-                    columnInBuffer = tileX;
-                }
-                for (int thumbnailY = 0; thumbnailY < thumbnailHeight; thumbnailY++) {
-                    int tileY = Math.min((int) ((double) thumbnailY / thumbnailHeight * height), height - 1);
-                    int ordinal = header.oneIntPerTile() ? columnBuffer.getInt(tileY * Integer.BYTES) : columnBuffer.get(tileY);
-                    if (ordinal < 0 || ordinal >= terrainTypes.size()) return null;
-                    pixels[thumbnailY * thumbnailWidth + thumbnailX] = colorByOrdinal[ordinal];
-                }
-            }
-            return pixels;
+            return readThumbnailPixels(channel, header.width(), header.height(), header.oneIntPerTile(), colorByOrdinal,
+                    thumbnailWidth, thumbnailHeight);
         } catch (IOException exception) {
             return null;
         }
+    }
+
+    /**
+     * Draws a small picture of the tiles that start where {@code channel} is, reading only the columns the picture needs.
+     * The tiles are all of column 0, then all of column 1, and so on, which is how both terrain files and saves hold them.
+     *
+     * @param width          How many tiles wide the terrain is
+     * @param height         How many tiles high the terrain is
+     * @param oneIntPerTile  Whether each tile is an {@code int} instead of a byte
+     * @param colorByOrdinal The ARGB color of each terrain type, by ordinal
+     * @return The same as {@link #loadThumbnailPixels}
+     */
+    public static int @Nullable [] readThumbnailPixels(@NotNull FileChannel channel, int width, int height, boolean oneIntPerTile,
+                                                       int @NotNull [] colorByOrdinal, int thumbnailWidth, int thumbnailHeight) throws IOException {
+        long tilesStart = channel.position();
+        int bytesPerTile = oneIntPerTile ? Integer.BYTES : 1;
+
+        // As big as fits without stretching the terrain, in the middle of the picture
+        double pixelsPerTile = Math.min((double) thumbnailWidth / width, (double) thumbnailHeight / height);
+        int shownWidth = Math.clamp(Math.round(width * pixelsPerTile), 1, thumbnailWidth);
+        int shownHeight = Math.clamp(Math.round(height * pixelsPerTile), 1, thumbnailHeight);
+        int leftEdge = (thumbnailWidth - shownWidth) / 2;
+        int topEdge = (thumbnailHeight - shownHeight) / 2;
+
+        int[] pixels = new int[thumbnailWidth * thumbnailHeight];
+        // Byte buffers read big-endian, the same as DataOutputStream writes
+        ByteBuffer columnBuffer = ByteBuffer.allocate(height * bytesPerTile);
+        int columnInBuffer = -1;
+        for (int shownX = 0; shownX < shownWidth; shownX++) {
+            int tileX = Math.min((int) ((double) shownX / shownWidth * width), width - 1);
+            if (tileX != columnInBuffer) {
+                readFully(channel, columnBuffer.clear(), tilesStart + (long) tileX * height * bytesPerTile);
+                columnInBuffer = tileX;
+            }
+            for (int shownY = 0; shownY < shownHeight; shownY++) {
+                int tileY = Math.min((int) ((double) shownY / shownHeight * height), height - 1);
+                int ordinal = oneIntPerTile ? columnBuffer.getInt(tileY * Integer.BYTES) : columnBuffer.get(tileY);
+                if (ordinal < 0 || ordinal >= colorByOrdinal.length) return null;
+                pixels[(topEdge + shownY) * thumbnailWidth + leftEdge + shownX] = colorByOrdinal[ordinal];
+            }
+        }
+        return pixels;
     }
 
     /**

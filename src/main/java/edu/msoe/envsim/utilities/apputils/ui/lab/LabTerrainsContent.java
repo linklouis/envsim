@@ -1,6 +1,6 @@
 package edu.msoe.envsim.utilities.apputils.ui.lab;
 
-import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
+import edu.msoe.envsim.utilities.apputils.ui.common.ExplainedButton;
 import edu.msoe.envsim.utilities.apputils.ui.common.UiControls;
 import edu.msoe.envsim.utilities.apputils.ui.menu.MainMenuPane;
 import javafx.geometry.Pos;
@@ -41,7 +41,7 @@ final class LabTerrainsContent extends VBox {
     private final TilePane terrainTilePane = new TilePane();
     private final List<TerrainCard> terrainCards = new ArrayList<>();
     private final Button editTerrainButton;
-    private final Button deleteTerrainButton;
+    private final ExplainedButton deleteTerrainButton;
     private @Nullable File selectedTerrainFile = null;
 
     /**
@@ -70,8 +70,9 @@ final class LabTerrainsContent extends VBox {
 
         Button newTerrainButton = UiControls.createMediumButton("New Terrain...", () -> openTerrainEditor.accept(null));
         editTerrainButton = UiControls.createPrimaryButton("Open in Terrain Editor", this::editSelectedTerrain);
-        deleteTerrainButton = UiControls.createMediumButton("Delete", this::deleteSelectedTerrain);
-        UiControls.markAsDanger(deleteTerrainButton);
+        Button deleteButton = UiControls.createMediumButton("Delete", this::deleteSelectedTerrain);
+        UiControls.markAsDanger(deleteButton);
+        deleteTerrainButton = new ExplainedButton(deleteButton);
         Region spacer = new Region();
         HBox.setHgrow(spacer, Priority.ALWAYS);
         HBox buttonRow = new HBox(10, deleteTerrainButton, spacer, newTerrainButton, editTerrainButton);
@@ -141,8 +142,7 @@ final class LabTerrainsContent extends VBox {
             card.node().setStyle(CARD_SHAPE + (isSelected ? CARD_COLORS_SELECTED : CARD_COLORS_NORMAL));
         }
         editTerrainButton.setDisable(selectedTerrainFile == null);
-        deleteTerrainButton.setDisable(selectedTerrainFile == null
-                || BuiltInTerrains.includes(MainMenuPane.terrainNameOf(selectedTerrainFile)));
+        deleteTerrainButton.setReasonDisabled(MainMenuPane.describeWhyNotDeletable(selectedTerrainFile));
     }
 
     private void editSelectedTerrain() {

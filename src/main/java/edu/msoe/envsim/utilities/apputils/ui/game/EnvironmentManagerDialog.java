@@ -3,8 +3,10 @@ package edu.msoe.envsim.utilities.apputils.ui.game;
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
+import edu.msoe.envsim.utilities.apputils.ui.common.ExplainedButton;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.menu.MainMenuPane;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainSaving;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -17,13 +19,17 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.util.Arrays;
-import java.util.function.BiConsumer;
 
 public class EnvironmentManagerDialog extends StackPane {
     private final StackPane gamePane;
+    private final Environment environment;
+    private final TextField nameField = new TextField();
+    /** Reads the environments folder again and makes a card for each terrain in it */
+    private final Runnable refreshThumbnails;
 
     public EnvironmentManagerDialog(@NotNull StackPane gamePane, @NotNull Environment environment) {
         this.gamePane = gamePane;
+        this.environment = environment;
         getStyleClass().add("dialog-backdrop");
         setAlignment(Pos.CENTER);
         setMaxWidth(Double.MAX_VALUE);
@@ -51,24 +57,11 @@ public class EnvironmentManagerDialog extends StackPane {
         tilePane.setPrefColumns(3);
         tilePane.setAlignment(Pos.TOP_CENTER);
 
-        TextField nameField = new TextField();
         nameField.setPromptText("Enter or select environment name...");
         nameField.setStyle("-fx-control-inner-background: #333; -fx-text-fill: white; -fx-prompt-text-fill: #aaa; -fx-font-size: 14px; -fx-padding: 8;");
         nameField.setFocusTraversable(false);
 
-        BiConsumer<File, String> confirmAndSave = (targetFile, textName) -> {
-            boolean confirmed = Popups.confirm("Overwrite Environment", "Environment Already Exists",
-                    "An environment named '" + textName + "' already exists. Do you want to overwrite it?");
-            if (confirmed) {
-                try {
-                    environment.saveTerrain(targetFile);
-                } catch (Exception ex) {
-                    showErrorPopup("Save Failed", "Could not overwrite environment file.", ex.getMessage());
-                }
-            }
-        };
-
-        Runnable refreshThumbnails = () -> {
+        refreshThumbnails = () -> {
             tilePane.getChildren().clear();
             File dir = new File("environments");
             if (dir.exists() && dir.isDirectory()) {
@@ -117,23 +110,27 @@ public class EnvironmentManagerDialog extends StackPane {
                             }
                         });
 
-                        Button overrideCardBtn = new Button("Override");
-                        overrideCardBtn.getStyleClass().add("danger-button");
-                        overrideCardBtn.setStyle("-fx-font-size: 12px;");
-                        overrideCardBtn.setFocusTraversable(false);
-                        overrideCardBtn.setOnAction(_ -> {
+                        boolean isBuiltIn = BuiltInTerrains.includes(name);
+                        Button overwriteCardBtn = new Button("Overwrite");
+                        overwriteCardBtn.getStyleClass().add("danger-button");
+                        overwriteCardBtn.setStyle("-fx-font-size: 12px;");
+                        overwriteCardBtn.setFocusTraversable(false);
+                        overwriteCardBtn.setOnAction(_ -> {
                             nameField.setText(name);
-                            confirmAndSave.accept(file, name);
+                            saveCurrentTerrain();
                         });
+                        ExplainedButton explainedOverwriteBtn = new ExplainedButton(overwriteCardBtn);
+                        explainedOverwriteBtn.setReasonDisabled(isBuiltIn ? "Built-in terrains can't be saved over." : null);
 
                         // Built-in terrains are written again every time the app starts, so deleting one wouldn't last
                         Button deleteCardBtn = new Button("Delete");
                         deleteCardBtn.getStyleClass().add("danger-button");
                         deleteCardBtn.setStyle("-fx-font-size: 12px;");
                         deleteCardBtn.setFocusTraversable(false);
-                        deleteCardBtn.setDisable(BuiltInTerrains.includes(name));
+                        ExplainedButton explainedDeleteBtn = new ExplainedButton(deleteCardBtn);
+                        explainedDeleteBtn.setReasonDisabled(isBuiltIn ? MainMenuPane.WHY_BUILT_IN_TERRAINS_STAY : null);
 
-                        HBox cardActions = new HBox(8, loadCardBtn, overrideCardBtn, deleteCardBtn);
+                        HBox cardActions = new HBox(8, loadCardBtn, explainedOverwriteBtn, explainedDeleteBtn);
                         cardActions.setAlignment(Pos.CENTER);
 
                         VBox card = new VBox(8, imageView, nameLabel, cardActions);
@@ -182,26 +179,11 @@ public class EnvironmentManagerDialog extends StackPane {
         scrollPane.vbarPolicyProperty().setValue(ScrollPane.ScrollBarPolicy.AS_NEEDED);
         VBox.setVgrow(scrollPane, Priority.ALWAYS);
 
-        Button saveCurrentBtn = new Button("Save / Overwrite");
+        Button saveCurrentBtn = new Button("Save");
         saveCurrentBtn.getStyleClass().add("sim-button");
         saveCurrentBtn.setStyle("-fx-font-size: 13px; -fx-padding: 8 15;");
         saveCurrentBtn.setFocusTraversable(false);
-        saveCurrentBtn.setOnAction(_ -> {
-            String text = nameField.getText().trim();
-            if (!text.isEmpty()) {
-                File targetFile = new File("environments", text + ".terrain");
-                if (targetFile.exists()) {
-                    confirmAndSave.accept(targetFile, text);
-                } else {
-                    try {
-                        environment.saveTerrain(targetFile);
-                        refreshThumbnails.run();
-                    } catch (Exception ex) {
-                        showErrorPopup("Save Failed", "Could not save environment file.", ex.getMessage());
-                    }
-                }
-            }
-        });
+        saveCurrentBtn.setOnAction(_ -> saveCurrentTerrain());
 
         HBox saveBox = new HBox(12, nameField, saveCurrentBtn);
         saveBox.setAlignment(Pos.CENTER);
@@ -221,6 +203,17 @@ public class EnvironmentManagerDialog extends StackPane {
                 gamePane.getChildren().remove(this);
             }
         });
+    }
+
+    /**
+     * Saves the terrain of the world being played under the name in the name box, after asking if that name is taken.
+     */
+    private void saveCurrentTerrain() {
+        String savedName = TerrainSaving.saveWorldTerrainAfterAsking(environment, nameField.getText());
+        if (savedName == null) return;
+
+        nameField.setText(savedName);
+        refreshThumbnails.run();
     }
 
     /**

@@ -9,6 +9,7 @@ import edu.msoe.envsim.utilities.apputils.GameSnapshot.Header;
 import edu.msoe.envsim.utilities.apputils.NewGameSetup;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
+import edu.msoe.envsim.utilities.apputils.ui.common.ExplainedButton;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.game.EnvironmentManagerDialog;
 import edu.msoe.envsim.utilities.apputils.ui.lab.LabPane;
@@ -120,6 +121,8 @@ public class MainMenuPane extends StackPane {
     public static final String TERRAIN_EXTENSION = ".terrain";
     /** The terrain that becomes the default when the default terrain is deleted. It is built in, so it is always there. */
     private static final String FALLBACK_DEFAULT_TERRAIN_NAME = "Standard";
+    public static final String WHY_BUILT_IN_TERRAINS_STAY = "Built-in terrains are written again every time MicroLife starts, so they can't be deleted.";
+    private static final String NO_TERRAIN_PICKED = "Pick a terrain first.";
     private static final File SAVE_DIRECTORY = new File("saves");
     private static final String SAVE_EXTENSION = ".envsave";
 
@@ -189,7 +192,7 @@ public class MainMenuPane extends StackPane {
     private final Button setUpGameButton;
     private final Button setDefaultTerrainButton;
     private final Button editTerrainButton;
-    private final Button deleteTerrainButton;
+    private final ExplainedButton deleteTerrainButton;
 
     private final GameSetupContent gameSetupContent = new GameSetupContent(AppSettings.getNewGameSetup());
     private final Label gameSetupTerrainLabel = createCaption("");
@@ -271,8 +274,9 @@ public class MainMenuPane extends StackPane {
         setDefaultTerrainButton = createMediumButton("Set as Default", this::saveSelectedTerrainAsDefault);
         setUpGameButton = createMediumButton("Next", this::showGameSetupPage);
         markAsPrimary(setUpGameButton);
-        deleteTerrainButton = createMediumButton("Delete", this::deleteSelectedTerrain);
-        markAsDanger(deleteTerrainButton);
+        Button deleteButton = createMediumButton("Delete", this::deleteSelectedTerrain);
+        markAsDanger(deleteButton);
+        deleteTerrainButton = new ExplainedButton(deleteButton);
 
         newGamePage = createDialogPage(newGameTitleLabel, terrainPromptLabel, terrainScrollPane,
                 createButtonRow(newGameBackButton, deleteTerrainButton, newTerrainButton, editTerrainButton, setDefaultTerrainButton, setUpGameButton));
@@ -619,6 +623,15 @@ public class MainMenuPane extends StackPane {
     }
 
     /**
+     * @param terrainFile The terrain that is selected, or {@code null} if none is
+     * @return Why it can't be deleted, or {@code null} if it can. Also used by the Lab.
+     */
+    public static @Nullable String describeWhyNotDeletable(@Nullable File terrainFile) {
+        if (terrainFile == null) return NO_TERRAIN_PICKED;
+        return BuiltInTerrains.includes(terrainNameOf(terrainFile)) ? WHY_BUILT_IN_TERRAINS_STAY : null;
+    }
+
+    /**
      * Deletes a terrain's file, after asking. The built-in terrains can't be deleted, since they are written
      * again every time the app starts. Deleting the default terrain makes Standard the default again.
      * Also used by the Lab.
@@ -764,11 +777,7 @@ public class MainMenuPane extends StackPane {
         boolean nothingSelected = (selectedTerrainFile == null);
         setUpGameButton.setDisable(nothingSelected);
         setDefaultTerrainButton.setDisable(nothingSelected);
-        boolean selectedIsBuiltIn = !nothingSelected && BuiltInTerrains.includes(terrainNameOf(selectedTerrainFile));
-        deleteTerrainButton.setDisable(nothingSelected || selectedIsBuiltIn);
-        // The tooltip is the only way to tell why a built-in terrain can't be deleted
-        deleteTerrainButton.setTooltip(selectedIsBuiltIn
-                ? new Tooltip("Built-in terrains are written again every time MicroLife starts, so they can't be deleted.") : null);
+        deleteTerrainButton.setReasonDisabled(describeWhyNotDeletable(selectedTerrainFile));
         editTerrainButton.setDisable(nothingSelected);
     }
 

@@ -2,6 +2,7 @@ package edu.msoe.envsim.utilities.apputils.ui.terrain;
 
 import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
+import edu.msoe.envsim.utilities.apputils.BuiltInTerrains;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.TerrainEditHistory;
 import edu.msoe.envsim.utilities.apputils.TerrainLibrary;
@@ -86,7 +87,6 @@ public class TerrainEditorPane extends StackPane {
     private static final File TERRAIN_DIRECTORY = new File("environments");
     private static final String TERRAIN_EXTENSION = ".terrain";
     private static final String DEFAULT_TERRAIN_NAME = "new terrain";
-    private static final int MAX_TERRAIN_NAME_LENGTH = 80;
     private static final int NOT_A_VALID_SIZE = -1;
 
     private static final int MIN_BRUSH_SIZE = 1;
@@ -110,8 +110,8 @@ public class TerrainEditorPane extends StackPane {
     private static final Color TERRAIN_BORDER_COLOR = Color.web("#555555");
     private static final Color BRUSH_OUTLINE_COLOR = Color.WHITE;
     private static final KeyCombination SAVE_SHORTCUT = new KeyCodeCombination(KeyCode.S, KeyCombination.SHORTCUT_DOWN);
-    private static final KeyCombination UNDO_SHORTCUT = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN);
-    private static final KeyCombination REDO_SHORTCUT = new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN);
+    public static final KeyCombination UNDO_SHORTCUT = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN);
+    public static final KeyCombination REDO_SHORTCUT = new KeyCodeCombination(KeyCode.Y, KeyCombination.SHORTCUT_DOWN);
     /** The redo shortcut most other programs on a Mac use, and many on other systems */
     private static final KeyCombination OTHER_REDO_SHORTCUT = new KeyCodeCombination(KeyCode.Z, KeyCombination.SHORTCUT_DOWN, KeyCombination.SHIFT_DOWN);
 
@@ -291,7 +291,7 @@ public class TerrainEditorPane extends StackPane {
             event.consume();
             return;
         }
-        if (REDO_SHORTCUT.match(event) || OTHER_REDO_SHORTCUT.match(event)) {
+        if (isRedo(event)) {
             redoLastUndoneEdit();
             event.consume();
             return;
@@ -324,6 +324,13 @@ public class TerrainEditorPane extends StackPane {
             default -> {
             }
         }
+    }
+
+    /**
+     * @return Whether this key press is one of the shortcuts for redo
+     */
+    public static boolean isRedo(@NotNull KeyEvent event) {
+        return REDO_SHORTCUT.match(event) || OTHER_REDO_SHORTCUT.match(event);
     }
 
     private void selectTerrainWithHotkey(@NotNull KeyEvent event, int terrainIndex) {
@@ -533,6 +540,10 @@ public class TerrainEditorPane extends StackPane {
             TerrainGrid terrain = TerrainGrid.load(fileToOpen);
             TerrainTypeImports.offerToAddToLibrary(terrain.getTerrainTypesInUse(), terrainName);
             startEditing(terrain.withTerrainTypes(terrain.terrainTypesToUseWith(loadLibraryTerrainTypes())), fileToOpen, terrainName);
+            if (BuiltInTerrains.includes(terrainName)) {
+                nameField.setText(TerrainSaving.findUnusedName(terrainName + " Copy"));
+                showStatus(statusLabel, "'" + terrainName + "' is built in and stays as it is, so your version is saved as a copy.", false);
+            }
         } catch (IOException | RuntimeException exception) {
             showStatus(setupStatusLabel, "Could not open '" + terrainName + "': " + MainMenuPane.describeError(exception), true);
         }
@@ -833,7 +844,7 @@ public class TerrainEditorPane extends StackPane {
      */
 
     private void setupCanvasMouseEvents() {
-        canvas.setOnMouseEntered(_ -> mouseInsideCanvas = true);
+        canvas.setOnMouseEntered(this::trackMouse);
         canvas.setOnMouseExited(_ -> {
             mouseInsideCanvas = false;
             redraw();
@@ -1132,15 +1143,16 @@ public class TerrainEditorPane extends StackPane {
     private boolean saveTerrain() {
         if (terrainGrid == null) return false;
 
-        String terrainName = sanitizeTerrainName(nameField.getText());
-        if (terrainName.isEmpty()) {
-            showStatus(statusLabel, "Enter a name for the terrain.", true);
+        String terrainName = TerrainSaving.cleanUpName(nameField.getText());
+        String nameProblem = TerrainSaving.describeNameProblem(terrainName);
+        if (nameProblem != null) {
+            showStatus(statusLabel, nameProblem, true);
             return false;
         }
 
-        File targetFile = new File(TERRAIN_DIRECTORY, terrainName + TERRAIN_EXTENSION);
+        File targetFile = TerrainSaving.fileFor(terrainName);
         boolean overwritingAnotherTerrain = targetFile.exists() && !targetFile.equals(terrainFile);
-        if (overwritingAnotherTerrain && !confirmOverwrite(terrainName)) return false;
+        if (overwritingAnotherTerrain && !TerrainSaving.confirmOverwrite(terrainName)) return false;
 
         try {
             terrainGrid.save(targetFile);
@@ -1157,11 +1169,6 @@ public class TerrainEditorPane extends StackPane {
         return true;
     }
 
-    private boolean confirmOverwrite(@NotNull String terrainName) {
-        return confirm("Overwrite Terrain", "Terrain Already Exists",
-                "A terrain named '" + terrainName + "' already exists. Do you want to overwrite it?");
-    }
-
     private boolean confirmDiscardChanges() {
         return confirm("Unsaved Changes", "Discard Your Changes?",
                 "This terrain has changes that haven't been saved. Do you want to discard them?");
@@ -1169,15 +1176,6 @@ public class TerrainEditorPane extends StackPane {
 
     private static boolean confirm(@NotNull String title, @NotNull String header, @NotNull String message) {
         return Popups.confirm(title, header, message);
-    }
-
-    private static @NotNull String sanitizeTerrainName(@NotNull String rawName) {
-        String name = rawName.trim().replaceAll("[\\\\/:*?\"<>|]", "_");
-        if (name.length() > MAX_TERRAIN_NAME_LENGTH) {
-            name = name.substring(0, MAX_TERRAIN_NAME_LENGTH);
-        }
-        // Windows doesn't allow names that end in a dot or space
-        return name.replaceAll("[. ]+$", "");
     }
 
     private static @NotNull String terrainNameOf(@NotNull File file) {

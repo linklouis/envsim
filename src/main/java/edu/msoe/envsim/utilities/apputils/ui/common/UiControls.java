@@ -144,7 +144,7 @@ public final class UiControls {
     /**
      * @return A row with {@code leftButton} at the left and {@code rightButtons} at the right, like the bottom of a dialog
      */
-    public static @NotNull HBox createButtonRow(@NotNull Button leftButton, @NotNull Button... rightButtons) {
+    public static @NotNull HBox createButtonRow(@NotNull Button leftButton, @NotNull Node... rightButtons) {
         HBox spacer = new HBox();
         HBox.setHgrow(spacer, Priority.ALWAYS);
 
