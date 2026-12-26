@@ -456,8 +456,16 @@ public class Environment extends Canvas {
      * @return Completes on the JavaFX thread with what {@code task} returned, or fails on the JavaFX thread with what it threw
      */
     public <T> @NotNull CompletableFuture<T> callOnSimulationThread(@NotNull Supplier<T> task) {
-        CompletableFuture<T> result = new CompletableFuture<>();
         playerChangeCount++;
+        return readOnSimulationThread(task);
+    }
+
+    /**
+     * Does the same as {@link #callOnSimulationThread}, for a task that only looks at the world. It doesn't count as
+     * something the player changed since the last save, see {@link #getPlayerChangeCount()}.
+     */
+    public <T> @NotNull CompletableFuture<T> readOnSimulationThread(@NotNull Supplier<T> task) {
+        CompletableFuture<T> result = new CompletableFuture<>();
         addSimulationTask(() -> {
             T value;
             try {

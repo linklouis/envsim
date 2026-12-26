@@ -298,7 +298,7 @@ public class AgentInteractions {
 
         // Only one look at a time, so a slow simulation can't pile them up
         speciesRefreshInProgress = true;
-        environment.callOnSimulationThread(() -> findLivingMembersOfSpecies(representative))
+        environment.readOnSimulationThread(() -> findLivingMembersOfSpecies(representative))
                 .whenComplete((members, _) -> {
                     speciesRefreshInProgress = false;
                     // Ignored if the highlight was turned off or moved to another species in the meantime
@@ -310,7 +310,7 @@ public class AgentInteractions {
      * @return Completes on the JavaFX thread with how many living agents are the same species as {@code agent}, itself included
      */
     public @NotNull CompletableFuture<Integer> countSpecies(@NotNull Agent agent) {
-        return environment.callOnSimulationThread(() -> findLivingMembersOfSpecies(agent).size());
+        return environment.readOnSimulationThread(() -> findLivingMembersOfSpecies(agent).size());
     }
 
     /**

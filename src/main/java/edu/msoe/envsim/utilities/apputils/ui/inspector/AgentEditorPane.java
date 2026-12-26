@@ -114,7 +114,7 @@ public class AgentEditorPane extends StackPane {
 
         agentBeingEdited = agent;
         // While paused this runs straight away, and reads the agent while the simulation can't be changing it
-        environment.callOnSimulationThread(() -> new AgentDataAndHealth(agent.getAgentData(), agent.getRadius() / agent.getAgentData().size()))
+        environment.readOnSimulationThread(() -> new AgentDataAndHealth(agent.getAgentData(), agent.getRadius() / agent.getAgentData().size()))
                 .thenAccept(agentDataAndHealth -> {
                     healthShare = agentDataAndHealth.healthShare();
                     originalData = agentDataAndHealth.agentData();
