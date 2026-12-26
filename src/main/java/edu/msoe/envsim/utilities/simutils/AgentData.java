@@ -139,6 +139,14 @@ public record AgentData(Vector position, Color color, double energy, double maxA
     }
 
     /**
+     * @return This agent with another amount of energy
+     */
+    public @NotNull AgentData withEnergy(double newEnergy) {
+        return new AgentData(position, color, newEnergy, maxAcceleration, turnSpeed, size, visionRadius, healthRegenSpeed,
+                swimSkill, attack, defense, fieldOfView, foodPreference, brain, generation, freezes);
+    }
+
+    /**
      * The genome the species check compares: the brain, projected down to {@link SpeciesGenomeMapper#getProjectionSize()}
      * numbers, followed by the body traits.
      * <p>

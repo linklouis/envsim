@@ -6,6 +6,7 @@ import edu.msoe.envsim.utilities.apputils.CauseOfDeath;
 import edu.msoe.envsim.utilities.other.NeuralNetwork;
 import edu.msoe.envsim.utilities.other.Vector;
 import edu.msoe.envsim.utilities.simutils.AgentData;
+import edu.msoe.envsim.utilities.simutils.difficulty.Difficulty;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyControlMode;
 import javafx.application.Platform;
 import org.jetbrains.annotations.NotNull;
@@ -33,9 +34,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * several trials run at once, one on each worker thread.
  * </p>
  * <p>
- * The best brains of each generation are tried again in the next, and their score is the average of all their trials,
- * so a brain that only did well by luck soon drops back. The best brain of a generation is the top one that has had
- * more than one trial, from the second generation on.
+ * One trial is mostly luck, so the top brains of each generation are tried again right away, until the ones at the top
+ * have each had {@link #TRIALS_TO_PROVE_A_BRAIN} (see {@link #proveTopBrains}). The ones that are kept are tried again in
+ * every generation after that too. A brain's score is the average of all its trials.
  * </p>
  */
 public final class BrainTrainer {
@@ -68,6 +69,12 @@ public final class BrainTrainer {
     private static final double SHARE_KEPT = 0.15;
     /** The share of each generation, from the top, that the new brains are copied from */
     private static final double SHARE_THAT_HAS_CHILDREN = 0.35;
+    /** How many trials a brain needs before its score counts as proven */
+    private static final int TRIALS_TO_PROVE_A_BRAIN = 4;
+    /** Trying the top brains again can drop some and bring others to the top, which then need proving too. This is how often that is done. */
+    private static final int MOST_PROVING_ROUNDS = 2;
+    /** Hungry copies start with the energy to stand still for this share of the trial. Moving takes several times as much, so they have to eat to live through it. */
+    private static final double HUNGRY_SHARE_OF_TRIAL = 0.5;
     /** How often a trial checks which copies have died, and whether it should stop */
     private static final int TICKS_BETWEEN_CHECKS = 30;
     /** How long training waits, once it has stopped, for the trials still running to stop too */
@@ -96,7 +103,8 @@ public final class BrainTrainer {
             this.brain = brain;
         }
 
-        private void recordTrial(double score, @NotNull Performance performance) {
+        /** Synchronized, since a brain can be in several trials at once */
+        private synchronized void recordTrial(double score, @NotNull Performance performance) {
             totalScore += score;
             totalPerformance = totalPerformance.plus(performance);
             trialCount++;
@@ -240,7 +248,8 @@ public final class BrainTrainer {
                 long startTime = System.nanoTime();
                 tryOut(population, workers, freeArenas);
                 if (stopRequested) break;
-                population.sort(Comparator.comparingDouble(Candidate::getAverageScore).reversed());
+                proveTopBrains(population, workers, freeArenas);
+                if (stopRequested) break;
 
                 GenerationResult result = describeGeneration(generation, population, (System.nanoTime() - startTime) / 1e9);
                 Platform.runLater(() -> listener.onGenerationFinished(result));
@@ -284,12 +293,35 @@ public final class BrainTrainer {
     }
 
     /**
-     * Gives every brain in the population one more trial, as many at once as there are arenas.
+     * Sorts the population, best first, after trying the brains that would be kept until each has had enough trials to
+     * trust its score. Otherwise whichever brain got luckiest in its only trial would be at the top.
      */
-    private void tryOut(@NotNull List<Candidate> population, @NotNull ExecutorService workers,
+    private void proveTopBrains(@NotNull List<Candidate> population, @NotNull ExecutorService workers,
+                                @NotNull LinkedBlockingQueue<Environment> freeArenas) throws InterruptedException, ExecutionException {
+        sortBestFirst(population);
+        for (int round = 0; round < MOST_PROVING_ROUNDS && !stopRequested; round++) {
+            List<Candidate> trialsNeeded = new ArrayList<>();
+            for (Candidate candidate : population.subList(0, getKeptCount())) {
+                for (int trial = candidate.trialCount; trial < TRIALS_TO_PROVE_A_BRAIN; trial++) trialsNeeded.add(candidate);
+            }
+            if (trialsNeeded.isEmpty()) return;
+
+            tryOut(trialsNeeded, workers, freeArenas);
+            sortBestFirst(population);
+        }
+    }
+
+    private static void sortBestFirst(@NotNull List<Candidate> population) {
+        population.sort(Comparator.comparingDouble(Candidate::getAverageScore).reversed());
+    }
+
+    /**
+     * Gives every brain in the list one more trial for each time it is in it, as many at once as there are arenas.
+     */
+    private void tryOut(@NotNull List<Candidate> candidates, @NotNull ExecutorService workers,
                         @NotNull LinkedBlockingQueue<Environment> freeArenas) throws InterruptedException, ExecutionException {
         List<Future<?>> trials = new ArrayList<>();
-        for (Candidate candidate : population) {
+        for (Candidate candidate : candidates) {
             trials.add(workers.submit(() -> {
                 waitWhilePaused();
                 if (stopRequested) return null;
@@ -317,12 +349,25 @@ public final class BrainTrainer {
     }
 
     /**
+     * @return {@code trainee} with the energy its copies start each trial with
+     */
+    public static @NotNull AgentData createTrialAgent(@NotNull AgentData trainee, @NotNull WorldPlan arenaPlan, @NotNull TrainingSettings settings) {
+        if (!settings.startsHungry()) return trainee;
+
+        // The estimate is for the hardest difficulty, and every energy cost goes up and down with the arena's
+        double difficultyShare = arenaPlan.energyLossFactor() / Difficulty.FINAL_GLOBAL_ENERGY_LOSS_FACTOR;
+        double idleEnergyUsePerTick = Agent.estimateEnergyUsePerTick(trainee, 0) * difficultyShare;
+        double hungryEnergy = idleEnergyUsePerTick * settings.trialLengthInTicks() * HUNGRY_SHARE_OF_TRIAL;
+        return trainee.withEnergy(Math.min(hungryEnergy, trainee.energy()));
+    }
+
+    /**
      * Puts copies of the agent with {@code brain} into the arena, runs it, and measures what they did.
      *
      * @return What the copies did, or {@code null} if training was stopped part of the way through
      */
     private @Nullable Performance runTrial(@NotNull Environment arena, @NotNull NeuralNetwork brain) {
-        AgentData traineeWithBrain = trainee.withBrain(brain);
+        AgentData traineeWithBrain = createTrialAgent(trainee, arenaPlan, settings).withBrain(brain);
         List<Agent> copies = new ArrayList<>();
         arena.startOverWithoutDrawing(() -> {
             arenaPlan.populate(arena);
@@ -372,9 +417,9 @@ public final class BrainTrainer {
     }
 
     private @NotNull GenerationResult describeGeneration(int generation, @NotNull List<Candidate> sortedPopulation, double secondsTaken) {
-        // A brain that has only had one trial may just have been lucky, so the best is the top one that has had more, if any have
+        // A brain that has had fewer trials may just have been lucky, so the best is the top one that is proven
         Candidate best = sortedPopulation.stream()
-                .filter(candidate -> candidate.trialCount > 1)
+                .filter(candidate -> candidate.trialCount >= TRIALS_TO_PROVE_A_BRAIN)
                 .findFirst()
                 .orElse(sortedPopulation.getFirst());
         double averageScore = sortedPopulation.stream().mapToDouble(Candidate::getAverageScore).average().orElse(0);
@@ -382,12 +427,16 @@ public final class BrainTrainer {
                 best.getAveragePerformance(), best.trialCount, best.brain.copy(), secondsTaken);
     }
 
+    private int getKeptCount() {
+        return Math.max(1, (int) Math.round(settings.populationSize() * SHARE_KEPT));
+    }
+
     /**
      * Keeps the best brains as they are, and fills the rest of the generation with changed copies of the top ones.
      */
     private @NotNull List<Candidate> createNextGeneration(@NotNull List<Candidate> sortedPopulation) {
         int populationSize = settings.populationSize();
-        int keptCount = Math.max(1, (int) Math.round(populationSize * SHARE_KEPT));
+        int keptCount = getKeptCount();
         int parentCount = Math.max(keptCount, (int) Math.round(populationSize * SHARE_THAT_HAS_CHILDREN));
 
         List<Candidate> nextGeneration = new ArrayList<>(sortedPopulation.subList(0, Math.min(keptCount, sortedPopulation.size())));

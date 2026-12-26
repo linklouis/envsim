@@ -70,6 +70,8 @@ final class LabTrainingContent extends HBox {
     private static final List<Integer> POPULATION_SIZES = List.of(12, 24, 48);
     private static final List<String> TRIAL_LENGTH_NAMES = List.of("30 s", "1 min", "2 min", "5 min");
     private static final List<Integer> TRIAL_LENGTHS_IN_SECONDS = List.of(30, 60, 120, 300);
+    private static final List<String> STARTING_ENERGY_NAMES = List.of("Hungry", "As designed");
+    private static final int HUNGRY_CHOICE = 0;
     private static final List<String> MUTATION_NAMES = List.of("Small", "Medium", "Large");
     /** The chance of each weight changing, for each choice. Small is as much as a brain changes from parent to child in a game. */
     private static final List<Double> MUTATION_CHANCES = List.of(AgentData.MUTATION_CHANCE, 0.2, 0.3);
@@ -111,10 +113,10 @@ final class LabTrainingContent extends HBox {
     /**
      * The agent a training run started from, and the arena it was in
      *
-     * @param trainee Its food preferences are in the order of the arena's foods
+     * @param trainee  Its food preferences are in the order of the arena's foods
      */
     private record TrainingRun(@NotNull String traineeName, @NotNull AgentData trainee, @NotNull WorldPlan arenaPlan,
-                               int copiesPerTrial) {
+                               @NotNull TrainingSettings settings) {
     }
 
     private final Supplier<LabAgentsContent.DesignedAgent> designedAgentSupplier;
@@ -129,6 +131,7 @@ final class LabTrainingContent extends HBox {
     private final Map<ScoreTerm, Slider> weightSliders = new EnumMap<>(ScoreTerm.class);
     private int populationSizeChoice = 1;
     private int trialLengthChoice = 1;
+    private int startingEnergyChoice = HUNGRY_CHOICE;
     private int mutationChoice = 1;
     private int generationLimitChoice = 1;
     private final VBox setupContent;
@@ -219,10 +222,13 @@ final class LabTrainingContent extends HBox {
                 createSectionTitle("TRAINING"),
                 createChoiceRow("Brains per generation", POPULATION_SIZE_NAMES, populationSizeChoice, choice -> populationSizeChoice = choice),
                 createChoiceRow("Trial length", TRIAL_LENGTH_NAMES, trialLengthChoice, choice -> trialLengthChoice = choice),
+                createChoiceRow("Starting energy", STARTING_ENERGY_NAMES, startingEnergyChoice, choice -> startingEnergyChoice = choice),
+                UiControls.createHint("Hungry agents can't live through a trial without eating, so staying alive takes skill. "
+                        + "With the energy they were designed with, most live through a short trial whatever they do."),
                 createChoiceRow("Brain changes", MUTATION_NAMES, mutationChoice, choice -> mutationChoice = choice),
                 createChoiceRow("Stop after", GENERATION_LIMIT_NAMES, generationLimitChoice, choice -> generationLimitChoice = choice),
-                UiControls.createHint("The best brains of each generation are kept and tried again. The rest are replaced "
-                        + "by changed copies of the best. Bigger changes find new habits sooner, but lose good ones more often."));
+                UiControls.createHint("The best brains of each generation are tried several times, to be sure they weren't just lucky, "
+                        + "and kept. The rest are replaced by changed copies of the best. Bigger changes find new habits sooner, but lose good ones more often."));
         setupContent.setPadding(new Insets(0, 8, 0, 0));
         ScrollPane setupScrollPane = new ScrollPane(setupContent);
         setupScrollPane.getStyleClass().add("transparent-scroll-pane");
@@ -471,11 +477,7 @@ final class LabTrainingContent extends HBox {
         TrainingRun run = prepareRun(arenaPlan);
         if (run == null) return;
 
-        int trialLengthInTicks = (int) Math.round(TRIAL_LENGTHS_IN_SECONDS.get(trialLengthChoice) * UnitSystem.TICKS_PER_SECOND);
-        TrainingSettings settings = new TrainingSettings(POPULATION_SIZES.get(populationSizeChoice), run.copiesPerTrial(),
-                trialLengthInTicks, MUTATION_CHANCES.get(mutationChoice), MUTATION_SIZES.get(mutationChoice),
-                GENERATION_LIMITS.get(generationLimitChoice));
-        BrainTrainer newTrainer = new BrainTrainer(run.trainee(), arenaPlan, goal, settings, new BrainTrainer.Listener() {
+        BrainTrainer newTrainer = new BrainTrainer(run.trainee(), arenaPlan, goal, run.settings(), new BrainTrainer.Listener() {
             @Override
             public void onGenerationFinished(BrainTrainer.@NotNull GenerationResult result) {
                 showGeneration(result);
@@ -504,7 +506,7 @@ final class LabTrainingContent extends HBox {
         progressChart.setData(new double[0], new double[0], new double[0]);
         showBestBrain();
         resultLabel.setText("");
-        progressLabel.setText("Trying the first generation of " + settings.populationSize() + " brains...");
+        progressLabel.setText("Trying the first generation of " + run.settings().populationSize() + " brains...");
         updateControls();
     }
 
@@ -513,7 +515,7 @@ final class LabTrainingContent extends HBox {
      */
     private @Nullable TrainingRun prepareRun(@NotNull WorldPlan arenaPlan) {
         List<Food.FoodType> arenaFoodTypes = arenaPlan.foodTypes();
-        int copiesPerTrial = COPY_COUNTS.get(copyCountChoice);
+        TrainingSettings settings = readSettings();
         if (traineeChoice.agentFile() == null) {
             LabAgentsContent.DesignedAgent designedAgent = designedAgentSupplier.get();
             if (designedAgent == null) {
@@ -521,11 +523,18 @@ final class LabTrainingContent extends HBox {
                 return null;
             }
             AgentData trainee = LabWorldSetup.forFoods(designedAgent.agentData(), designedAgent.foodTypes(), arenaFoodTypes);
-            return new TrainingRun(designedAgent.name(), trainee, arenaPlan, copiesPerTrial);
+            return new TrainingRun(designedAgent.name(), trainee, arenaPlan, settings);
         }
         AgentData trainee = LabWorldSetup.loadUsableAgent(traineeChoice.agentFile(), traineeChoice.name(), arenaFoodTypes,
                 arenaSetup::showSetupProblem);
-        return (trainee != null) ? new TrainingRun(traineeChoice.name(), trainee, arenaPlan, copiesPerTrial) : null;
+        return (trainee != null) ? new TrainingRun(traineeChoice.name(), trainee, arenaPlan, settings) : null;
+    }
+
+    private @NotNull TrainingSettings readSettings() {
+        int trialLengthInTicks = (int) Math.round(TRIAL_LENGTHS_IN_SECONDS.get(trialLengthChoice) * UnitSystem.TICKS_PER_SECOND);
+        return new TrainingSettings(POPULATION_SIZES.get(populationSizeChoice), COPY_COUNTS.get(copyCountChoice),
+                trialLengthInTicks, startingEnergyChoice == HUNGRY_CHOICE, MUTATION_CHANCES.get(mutationChoice),
+                MUTATION_SIZES.get(mutationChoice), GENERATION_LIMITS.get(generationLimitChoice));
     }
 
     private void togglePause() {
@@ -659,8 +668,8 @@ final class LabTrainingContent extends HBox {
         BrainTrainer.GenerationResult result = latestResult;
         TrainingRun run = currentRun;
         if (result == null || run == null) return;
-        AgentData traineeWithBestBrain = run.trainee().withBrain(result.bestBrain());
-        List<WorldPlan.PlannedAgent> copies = Collections.nCopies(run.copiesPerTrial(),
+        AgentData traineeWithBestBrain = BrainTrainer.createTrialAgent(run.trainee(), run.arenaPlan(), run.settings()).withBrain(result.bestBrain());
+        List<WorldPlan.PlannedAgent> copies = Collections.nCopies(run.settings().copiesPerTrial(),
                 new WorldPlan.PlannedAgent(traineeWithBestBrain, AgentBehavior.OWN_BRAIN));
         try {
             watchView.start(run.arenaPlan().withMoreAgents(copies));
