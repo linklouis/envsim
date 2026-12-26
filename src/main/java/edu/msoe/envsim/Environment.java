@@ -7,6 +7,7 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.Clock;
 import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.apputils.GameSnapshot;
+import edu.msoe.envsim.utilities.apputils.TerrainEditHistory;
 import edu.msoe.envsim.utilities.simutils.SpatialGrid;
 import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
@@ -225,8 +226,10 @@ public class Environment extends Canvas {
 
     private Mode mode = Mode.EDIT;
     /** Paints the terrain where the mouse is dragged in edit mode */
-    private final TerrainPainter terrainPainter = new TerrainPainter(terrainLookup, this::setTerrainTile, this::gameVersionOf,
+    private final TerrainPainter terrainPainter = new TerrainPainter(terrainLookup, this::paintTerrainTile, this::gameVersionOf,
             () -> terrainWidthInTiles, () -> terrainHeightInTiles);
+    /** What has been painted in edit mode, so it can be undone. {@code null} until something is painted on the terrain the world has now. */
+    private @Nullable TerrainEditHistory terrainEditHistory = null;
 
     /** Not final, because a new game or a loaded save can have a different size. See {@link #resizeWorld}. */
     private int worldWidth;
@@ -333,6 +336,7 @@ public class Environment extends Canvas {
             mouseInside = true;
 
             if (mode == Mode.EDIT && e.isPrimaryButtonDown()) {
+                beginTerrainEdit();
                 if (terrainPainter.getBrushTool() == BrushTool.FILL) {
                     handleTerrainFill(e.getX(), e.getY());
                 } else {
@@ -364,7 +368,10 @@ public class Environment extends Canvas {
             }
         });
 
-        setOnMouseReleased(_ -> terrainPainter.endStroke());
+        setOnMouseReleased(_ -> {
+            terrainPainter.endStroke();
+            if (terrainEditHistory != null) terrainEditHistory.finishEdit();
+        });
 
         setOnDragOver(e -> {
             if (e.getDragboard().hasString()) {
@@ -528,6 +535,15 @@ public class Environment extends Canvas {
             changedTilesLastY = Math.max(changedTilesLastY, terrainY);
             terrainEditedSinceFertilityUpdate = true;
         }
+    }
+
+    /**
+     * Changes a tile for the player's brush, after remembering what it was so it can be undone.
+     */
+    private void paintTerrainTile(int terrainX, int terrainY, @NotNull TerrainType brushType) {
+        if (terrainX < 0 || terrainX >= terrainWidthInTiles || terrainY < 0 || terrainY >= terrainHeightInTiles) return;
+        if (terrainEditHistory != null) terrainEditHistory.recordTileBeforeChange(terrainX, terrainY);
+        setTerrainTile(terrainX, terrainY, brushType);
     }
 
     /**
@@ -790,6 +806,7 @@ public class Environment extends Canvas {
         this.terrainTypes = TerrainType.requireValidList(terrainTypes);
         terrainTypesByOrdinal = this.terrainTypes.toArray(TerrainType[]::new);
         terrainPainter.useGameVersionOfBrush();
+        terrainEditHistory = null;   // It was for the old terrain types
         for (int x = 0; x < terrainData.length; x++) {
             for (int y = 0; y < terrainData[x].length; y++) {
                 if (terrainData[x][y] != null) setTerrainTile(x, y, TerrainType.inList(terrainTypes, terrainData[x][y]));
@@ -862,6 +879,7 @@ public class Environment extends Canvas {
         stationaryEntitiesToRemove.clear();
         foodGrower.reset();
         fertilityOverlay.clear();   // It was for the old world, and may not even be the right size
+        terrainEditHistory = null;   // So was this
         staticGridDirty = true;
 //        agentGridCurrent = false;
 
@@ -1256,6 +1274,45 @@ public class Environment extends Canvas {
     }
 
     /**
+     * Groups what is painted from now on into one edit, so a single undo takes back a whole stroke or fill.
+     */
+    private void beginTerrainEdit() {
+        if (terrainEditHistory == null) {
+            terrainEditHistory = new TerrainEditHistory(terrainLookup, this::setTerrainTile, terrainTypes, terrainWidthInTiles, terrainHeightInTiles);
+        }
+        terrainEditHistory.beginEdit();
+    }
+
+    /**
+     * Takes back the last brush stroke or fill painted in edit mode.
+     */
+    public void undoTerrainEdit() {
+        if (!canUndoTerrainEdit()) return;
+        // Undoing in the middle of a stroke ends the stroke, so moving the mouse afterwards doesn't paint the undone part back
+        terrainPainter.endStroke();
+        terrainEditHistory.undo();
+        resetCanvas();
+    }
+
+    /**
+     * Paints the stroke or fill that was last undone again.
+     */
+    public void redoTerrainEdit() {
+        if (!canRedoTerrainEdit()) return;
+        terrainPainter.endStroke();
+        terrainEditHistory.redo();
+        resetCanvas();
+    }
+
+    public boolean canUndoTerrainEdit() {
+        return mode == Mode.EDIT && terrainEditHistory != null && terrainEditHistory.canUndo();
+    }
+
+    public boolean canRedoTerrainEdit() {
+        return mode == Mode.EDIT && terrainEditHistory != null && terrainEditHistory.canRedo();
+    }
+
+    /**
      * Saves the current terrain grid data to a file.
      * Source: Google Gemini
      */
@@ -1303,6 +1360,7 @@ public class Environment extends Canvas {
             }
             refreshFertilityAfterTerrainEdits();
             updateStationaryEntityStates();
+            terrainEditHistory = null;   // It was for the old terrain
         }
         resetCanvas();
 

@@ -1,7 +1,9 @@
 package edu.msoe.envsim.utilities.apputils;
 
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter.TileSetter;
 import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
+import edu.msoe.envsim.utilities.simutils.fertility.TerrainLookup;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
@@ -9,9 +11,10 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Deque;
+import java.util.List;
 
 /**
- * Undo and redo for changes to a {@link TerrainGrid}.
+ * Undo and redo for changes to a terrain: a {@link TerrainGrid}, or the one in a world.
  * <p>
  * Changes are grouped into edits, such as one brush stroke or one fill, and each undo takes back a whole edit.
  * Call {@link #beginEdit()} before an edit starts, {@link #recordTileBeforeChange(int, int)} before each tile is changed,
@@ -60,13 +63,13 @@ public class TerrainEditHistory {
             otherTerrainOrdinals = Arrays.copyOf(otherTerrainOrdinals, tileCount);
         }
 
-        private void swapWith(@NotNull TerrainGrid terrainGrid) {
-            int terrainHeight = terrainGrid.getHeight();
+        private void swapWith(@NotNull TerrainLookup terrain, @NotNull TileSetter tileSetter,
+                              @NotNull List<TerrainType> terrainTypes, int terrainHeight) {
             for (int changeIndex = 0; changeIndex < tileCount; changeIndex++) {
                 int tileX = tileIndices[changeIndex] / terrainHeight;
                 int tileY = tileIndices[changeIndex] % terrainHeight;
-                TerrainType terrainOnGrid = terrainGrid.get(tileX, tileY);
-                terrainGrid.set(tileX, tileY, terrainGrid.getTerrainTypes().get(otherTerrainOrdinals[changeIndex]));
+                TerrainType terrainOnGrid = terrain.terrainAt(tileX, tileY);
+                tileSetter.setTile(tileX, tileY, terrainTypes.get(otherTerrainOrdinals[changeIndex]));
                 otherTerrainOrdinals[changeIndex] = (byte) terrainOnGrid.ordinal();
             }
         }
@@ -81,7 +84,10 @@ public class TerrainEditHistory {
     public record ChangedTiles(int @NotNull [] tileIndices, int tileCount) {
     }
 
-    private final TerrainGrid terrainGrid;
+    private final TerrainLookup terrain;
+    private final TileSetter tileSetter;
+    private final List<TerrainType> terrainTypes;
+    private final int heightInTiles;
     /** Newest first */
     private final Deque<TerrainEdit> undoableEdits = new ArrayDeque<>();
     /** The edits that were most recently undone first */
@@ -93,8 +99,21 @@ public class TerrainEditHistory {
     private final BitSet tilesInEditInProgress;
 
     public TerrainEditHistory(@NotNull TerrainGrid terrainGrid) {
-        this.terrainGrid = terrainGrid;
-        this.tilesInEditInProgress = new BitSet(terrainGrid.getWidth() * terrainGrid.getHeight());
+        this(terrainGrid::get, terrainGrid::set, terrainGrid.getTerrainTypes(), terrainGrid.getWidth(), terrainGrid.getHeight());
+    }
+
+    /**
+     * @param terrain      What each tile of the terrain is right now
+     * @param tileSetter   Changes a tile, for undo and redo
+     * @param terrainTypes The terrain types the terrain is made of, by ordinal. A terrain that gets others needs a new history.
+     */
+    public TerrainEditHistory(@NotNull TerrainLookup terrain, @NotNull TileSetter tileSetter, @NotNull List<TerrainType> terrainTypes,
+                              int widthInTiles, int heightInTiles) {
+        this.terrain = terrain;
+        this.tileSetter = tileSetter;
+        this.terrainTypes = terrainTypes;
+        this.heightInTiles = heightInTiles;
+        this.tilesInEditInProgress = new BitSet(widthInTiles * heightInTiles);
     }
 
     /**
@@ -112,11 +131,11 @@ public class TerrainEditHistory {
     public void recordTileBeforeChange(int tileX, int tileY) {
         if (editInProgress == null) return;
 
-        int tileIndex = tileX * terrainGrid.getHeight() + tileY;
+        int tileIndex = tileX * heightInTiles + tileY;
         if (tilesInEditInProgress.get(tileIndex)) return;
 
         tilesInEditInProgress.set(tileIndex);
-        editInProgress.add(tileIndex, terrainGrid.get(tileX, tileY));
+        editInProgress.add(tileIndex, terrain.terrainAt(tileX, tileY));
     }
 
     /**
@@ -176,7 +195,7 @@ public class TerrainEditHistory {
         TerrainEdit edit = from.pollFirst();
         if (edit == null) return null;
 
-        edit.swapWith(terrainGrid);
+        edit.swapWith(terrain, tileSetter, terrainTypes, heightInTiles);
         to.addFirst(edit);
         return new ChangedTiles(edit.tileIndices, edit.tileCount);
     }

@@ -9,7 +9,9 @@ import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
 import edu.msoe.envsim.utilities.apputils.ui.common.SegmentedBar;
 import edu.msoe.envsim.utilities.apputils.ui.inspector.FreezeDialog;
 import edu.msoe.envsim.utilities.apputils.ui.lab.LabPane;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainEditorPane;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter.BrushTool;
+import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainSaving;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import javafx.animation.Animation;
 import javafx.animation.KeyFrame;
@@ -31,7 +33,6 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
 import javafx.scene.layout.VBox;
-import javafx.stage.FileChooser;
 import javafx.stage.Stage;
 import javafx.util.Duration;
 import javafx.util.StringConverter;
@@ -43,6 +44,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Consumer;
 
 import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createButton;
 import static edu.msoe.envsim.utilities.apputils.ui.common.UiControls.createCaption;
@@ -87,7 +89,6 @@ public class ControlPanel extends VBox {
 
     private final Environment environment;
     private final StackPane gamePane;
-    private final Stage stage;
 
     private final VBox drawer = new VBox(10);
     private final AgentSpawnerPane libraryPanel;
@@ -107,6 +108,9 @@ public class ControlPanel extends VBox {
     private final Button fillBrushButton;
     private final Slider brushSizeSlider = new Slider(MIN_BRUSH_SIZE, MAX_BRUSH_SIZE, DEFAULT_BRUSH_SIZE);
     private final Label brushSizeLabel = new Label();
+    private final Button undoButton;
+    private final Button redoButton;
+    private final Consumer<String> showMessage;
 
     private final Button libraryToggleButton;
     private final SegmentedBar crushingBar;
@@ -114,21 +118,22 @@ public class ControlPanel extends VBox {
     private @Nullable EnvironmentManagerDialog environmentManagerDialog = null;
 
     /**
-     * @param stage          The window, used to size the panels and to anchor file dialogs
+     * @param stage          The window, used to size the panels
      * @param gamePane       The pane this panel sits in, which the environment manager dialog is added to
      * @param environment    The environment these controls drive
      * @param agentInteractions What the agent library uses to spawn several agents at once
      * @param labOpener      Opens the Lab, from the Lab button and the agent library
      * @param onOpenMainMenu Called when the Main Menu button is pressed
      * @param onOpenStats    Called when the Statistics button is pressed
+     * @param showMessage    Shows a short message over the game
      */
     public ControlPanel(@NotNull Stage stage, @NotNull StackPane gamePane, @NotNull Environment environment,
                         @NotNull AgentInteractions agentInteractions, @NotNull LabOpener labOpener,
-                        @NotNull Runnable onOpenMainMenu, @NotNull Runnable onOpenStats) {
+                        @NotNull Runnable onOpenMainMenu, @NotNull Runnable onOpenStats, @NotNull Consumer<String> showMessage) {
         super(8);
-        this.stage = stage;
         this.gamePane = gamePane;
         this.environment = environment;
+        this.showMessage = showMessage;
 
         // Clicks on the empty space around the panels fall through to the world (painting, panning)
         setPickOnBounds(false);
@@ -172,13 +177,18 @@ public class ControlPanel extends VBox {
         brushSizeLabel.getStyleClass().add("caption-label");
         configureBrushSizeSlider();
 
+        undoButton = createButton("Undo  (" + TerrainEditorPane.UNDO_SHORTCUT.getDisplayText() + ")", this::undoTerrainEdit);
+        redoButton = createButton("Redo  (" + TerrainEditorPane.REDO_SHORTCUT.getDisplayText() + ")", this::redoTerrainEdit);
+        stretch(undoButton, redoButton);
+
         editorTools.getChildren().addAll(
                 createCaption("Terrain brush"),
                 buildPalette(),
                 createCaption("Brush tool"),
                 new HBox(8, squareBrushButton, roundBrushButton, fillBrushButton),
                 brushSizeLabel,
-                brushSizeSlider
+                brushSizeSlider,
+                new HBox(8, undoButton, redoButton)
         );
 
         Button saveTerrainButton = createButton("Save As...", this::saveTerrainAs);
@@ -328,6 +338,8 @@ public class ControlPanel extends VBox {
         pauseButton.setText(environment.isSimulationRunning() ? "Pause" : "Resume");
         // Each game has its own choice, so this changes when another one is started or loaded
         crushingBar.showChoice(environment.doesCrowdingHurt() ? CRUSHING_ON_CHOICE : CRUSHING_OFF_CHOICE);
+        undoButton.setDisable(!environment.canUndoTerrainEdit());
+        redoButton.setDisable(!environment.canRedoTerrainEdit());
     }
 
     private void togglePause() {
@@ -508,6 +520,19 @@ public class ControlPanel extends VBox {
         brushSizeSlider.setValue(Math.clamp(brushSizeSlider.getValue() + delta, MIN_BRUSH_SIZE, MAX_BRUSH_SIZE));
     }
 
+    /**
+     * Takes back the last brush stroke or fill. Used by the button and its hotkey.
+     */
+    public void undoTerrainEdit() {
+        environment.undoTerrainEdit();
+        refreshStateDisplays();
+    }
+
+    public void redoTerrainEdit() {
+        environment.redoTerrainEdit();
+        refreshStateDisplays();
+    }
+
     private void updateBrushSizeLabel() {
         int brushRadiusInTiles = (int) brushSizeSlider.getValue();
         int brushDiameterInTiles = 2 * brushRadiusInTiles + 1;
@@ -522,17 +547,9 @@ public class ControlPanel extends VBox {
      */
 
     private void saveTerrainAs() {
-        FileChooser fileChooser = new FileChooser();
-        fileChooser.setTitle("Save Terrain Background");
-        fileChooser.getExtensionFilters().add(new FileChooser.ExtensionFilter("Terrain Files (*.terrain)", "*.terrain"));
-        File file = fileChooser.showSaveDialog(stage);
-        if (file != null) {
-            try {
-                environment.saveTerrain(file);
-            } catch (Exception exception) {
-                showError("Save Failed", "Could not save terrain to file.", exception.getMessage());
-            }
-        }
+        Popups.askForText("Save Terrain", "Save this world's terrain", "Enter a name. New games can then be started on it.", "")
+                .map(typedName -> TerrainSaving.saveWorldTerrainAfterAsking(environment, typedName))
+                .ifPresent(savedName -> showMessage.accept("Saved terrain '" + savedName + "'"));
     }
 
     private void openEnvironmentManager() {
@@ -550,10 +567,6 @@ public class ControlPanel extends VBox {
 
     public void closeEnvironmentManager() {
         if (environmentManagerDialog != null) environmentManagerDialog.close();
-    }
-
-    private static void showError(@NotNull String title, @NotNull String header, String message) {
-        Popups.showError(title, header, message);
     }
 
 

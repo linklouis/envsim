@@ -109,7 +109,8 @@ public class App extends Application {
         StackPane gamePane = new StackPane();
         agentInteractions = new AgentInteractions(environment);
         agentEditorPane = new AgentEditorPane(gamePane, environment, agentInteractions);
-        controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, createLabOpener(), this::showMainMenu, this::showStats);
+        controlPanel = new ControlPanel(stage, gamePane, environment, agentInteractions, createLabOpener(), this::showMainMenu, this::showStats,
+                message -> toastLabel.show(message));
         inspectorPane.setAgentActions(new InspectorAgentActions(agentInteractions, agentEditorPane, message -> toastLabel.show(message)).create());
         environment.setOnTerrainTypesChanged(controlPanel::rebuildTerrainPalette);
         GroupSelectionPane groupSelectionPane = new GroupSelectionPane(agentInteractions);
@@ -579,6 +580,17 @@ public class App extends Application {
 
             // Typing in a text field shouldn't also trigger the hotkeys
             if (scene.getFocusOwner() instanceof TextInputControl) return;
+
+            if (environment.isEditMode() && TerrainEditorPane.UNDO_SHORTCUT.match(event)) {
+                controlPanel.undoTerrainEdit();
+                event.consume();
+                return;
+            }
+            if (environment.isEditMode() && TerrainEditorPane.isRedo(event)) {
+                controlPanel.redoTerrainEdit();
+                event.consume();
+                return;
+            }
 
             switch (event.getCode()) {
                 case KeyCode.HOME -> {
