@@ -232,6 +232,8 @@ public class Environment extends Canvas {
             () -> terrainWidthInTiles, () -> terrainHeightInTiles);
     /** What has been painted in edit mode, so it can be undone. {@code null} until something is painted on the terrain the world has now. */
     private @Nullable TerrainEditHistory terrainEditHistory = null;
+    /** Goes up whenever the player changes the world, see {@link #getPlayerChangeCount()} */
+    private volatile int playerChangeCount = 0;
 
     /** Not final, because a new game or a loaded save can have a different size. See {@link #resizeWorld}. */
     private int worldWidth;
@@ -455,7 +457,8 @@ public class Environment extends Canvas {
      */
     public <T> @NotNull CompletableFuture<T> callOnSimulationThread(@NotNull Supplier<T> task) {
         CompletableFuture<T> result = new CompletableFuture<>();
-        pendingSimulationTasks.add(() -> {
+        playerChangeCount++;
+        addSimulationTask(() -> {
             T value;
             try {
                 value = task.get();
@@ -467,9 +470,13 @@ public class Environment extends Canvas {
             }
             Platform.runLater(() -> result.complete(value));
         });
+        return result;
+    }
+
+    private void addSimulationTask(@NotNull Runnable simulationTask) {
+        pendingSimulationTasks.add(simulationTask);
         // Checked after adding, so a task can't get stuck waiting for a step if the simulation was paused in between
         if (!simRunning) runPendingSimulationTasksWhilePaused();
-        return result;
     }
 
     /**
@@ -513,6 +520,7 @@ public class Environment extends Canvas {
      * Otherwise it is done now, so the agent disappears from the paused world right away.
      */
     public void killAgent(@NotNull Agent agent) {
+        playerChangeCount++;
         if (simRunning) {
             pendingAgentKills.add(agent);
             return;
@@ -915,6 +923,7 @@ public class Environment extends Canvas {
             flushPendingMobileEntities();
             difficultyController.startNewEpisode(currentTick);
         }
+        playerChangeCount++;
     }
 
     /**
@@ -1330,6 +1339,7 @@ public class Environment extends Canvas {
             terrainEditHistory = new TerrainEditHistory(terrainLookup, this::setTerrainTile, terrainTypes, terrainWidthInTiles, terrainHeightInTiles);
         }
         terrainEditHistory.beginEdit();
+        playerChangeCount++;
     }
 
     /**
@@ -1340,6 +1350,7 @@ public class Environment extends Canvas {
         // Undoing in the middle of a stroke ends the stroke, so moving the mouse afterwards doesn't paint the undone part back
         terrainPainter.endStroke();
         terrainEditHistory.undo();
+        playerChangeCount++;
         resetCanvas();
     }
 
@@ -1350,6 +1361,7 @@ public class Environment extends Canvas {
         if (!canRedoTerrainEdit()) return;
         terrainPainter.endStroke();
         terrainEditHistory.redo();
+        playerChangeCount++;
         resetCanvas();
     }
 
@@ -1411,6 +1423,7 @@ public class Environment extends Canvas {
             updateStationaryEntityStates();
             terrainEditHistory = null;   // It was for the old terrain
         }
+        playerChangeCount++;
         resetCanvas();
 
         if (simulationWasRunning) {
@@ -1501,7 +1514,7 @@ public class Environment extends Canvas {
         camera.stopFollowing();
         // An agent's rays are only worked out while it decides what to do, which never happens while the simulation is
         // paused, so without this a paused world would show no rays, or old ones, until it was started again
-        if (agent != null) runOnSimulationThread(agent::refreshRays);
+        if (agent != null) addSimulationTask(agent::refreshRays);
     }
 
     public void addEntity(Entity entity) {
@@ -1802,6 +1815,14 @@ public class Environment extends Canvas {
 
     public int getCurrentTick() {
         return currentTick;
+    }
+
+    /**
+     * @return A number that goes up whenever the player does something to this world, such as painting terrain or spawning
+     * an agent. Together with the tick, it tells whether anything has changed since a save.
+     */
+    public int getPlayerChangeCount() {
+        return playerChangeCount;
     }
 
     /**

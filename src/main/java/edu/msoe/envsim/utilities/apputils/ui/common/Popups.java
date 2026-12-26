@@ -3,6 +3,7 @@ package edu.msoe.envsim.utilities.apputils.ui.common;
 import javafx.application.Platform;
 import javafx.geometry.Insets;
 import javafx.scene.Node;
+import javafx.scene.control.ButtonBar;
 import javafx.scene.control.ButtonType;
 import javafx.scene.control.CheckBox;
 import javafx.scene.control.Dialog;
@@ -67,6 +68,28 @@ public final class Popups {
         Dialog<ButtonType> dialog = createDialog(title, header, createMessageNode(message), ButtonType.OK, ButtonType.CANCEL);
         Optional<ButtonType> answer = dialog.showAndWait();
         return answer.isPresent() && answer.get() == ButtonType.OK;
+    }
+
+    /**
+     * What the player answered {@link #askToSave} with
+     */
+    public enum SaveAnswer {
+        SAVE,
+        DONT_SAVE,
+        CANCEL
+    }
+
+    /**
+     * Asks the player whether to save something before it is lost, and waits for their answer.
+     */
+    public static @NotNull SaveAnswer askToSave(@NotNull String title, @NotNull String header, @NotNull String message) {
+        ButtonType saveButton = new ButtonType("Save", ButtonBar.ButtonData.YES);
+        ButtonType dontSaveButton = new ButtonType("Don't Save", ButtonBar.ButtonData.NO);
+        Optional<ButtonType> answer = createDialog(title, header, createMessageNode(message),
+                saveButton, dontSaveButton, ButtonType.CANCEL).showAndWait();
+        if (answer.isEmpty()) return SaveAnswer.CANCEL;
+        if (answer.get() == saveButton) return SaveAnswer.SAVE;
+        return (answer.get() == dontSaveButton) ? SaveAnswer.DONT_SAVE : SaveAnswer.CANCEL;
     }
 
     /**

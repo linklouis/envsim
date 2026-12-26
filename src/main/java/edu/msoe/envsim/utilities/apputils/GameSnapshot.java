@@ -6,6 +6,7 @@ import edu.msoe.envsim.utilities.simutils.AgentData;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyKnob;
 import edu.msoe.envsim.utilities.simutils.difficulty.DifficultyOptions;
 import edu.msoe.envsim.utilities.apputils.stats.StatsHistory;
+import edu.msoe.envsim.utilities.simutils.TerrainGrid;
 import edu.msoe.envsim.utilities.simutils.TerrainType;
 import edu.msoe.envsim.utilities.simutils.freezing.FrozenTraits;
 import edu.msoe.envsim.utilities.simutils.freezing.Lineage;
@@ -18,9 +19,12 @@ import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.File;
 import java.io.IOException;
+import java.nio.channels.Channels;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
 import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.LinkedHashMap;
@@ -306,6 +310,26 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
     public static @NotNull Header readHeader(@NotNull File file) throws IOException {
         try (DataInputStream in = openForReading(file)) {
             return readHeader(in);
+        }
+    }
+
+    /**
+     * Reads just enough of a save to draw a small picture of its terrain. Safe to call on a background thread.
+     *
+     * @return The same as {@link TerrainGrid#loadThumbnailPixels}
+     */
+    public static int @Nullable [] loadThumbnailPixels(@NotNull File file, int thumbnailWidth, int thumbnailHeight) {
+        try (FileChannel channel = FileChannel.open(file.toPath(), StandardOpenOption.READ)) {
+            // Not buffered, so the channel's position is exactly where the terrain starts
+            DataInputStream in = new DataInputStream(Channels.newInputStream(channel));
+            Header header = readHeader(in);
+            List<TerrainType> terrainTypes = (header.formatVersion() >= FIRST_FORMAT_VERSION_WITH_TERRAIN_TYPES)
+                    ? TerrainType.readListFrom(in) : TerrainType.BUILT_IN_TERRAIN_TYPES;
+            int[] colorByOrdinal = terrainTypes.stream().mapToInt(TerrainType::getArgbColor).toArray();
+            return TerrainGrid.readThumbnailPixels(channel, header.terrainWidth(), header.terrainHeight(), false, colorByOrdinal,
+                    thumbnailWidth, thumbnailHeight);
+        } catch (IOException | RuntimeException exception) {
+            return null;
         }
     }
 

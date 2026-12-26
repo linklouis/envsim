@@ -64,6 +64,18 @@ public class App extends Application {
     private boolean gameStarted = false;
     /** The save file the current game was last saved to or loaded from, which a quick save writes over. {@code null} if it has neither. */
     private File currentSaveFile = null;
+    /**
+     * How far a game had got at one moment
+     *
+     * @param playerChangeCount See {@link Environment#getPlayerChangeCount()}
+     */
+    private record GameMoment(int tick, int playerChangeCount) {
+    }
+
+    /** How far the current game had got when it was last saved or loaded, or {@code null} if it has never been saved. */
+    private GameMoment savedMoment = null;
+    /** Whether the game is being saved because the player is leaving it, so they can't leave it a second time meanwhile. */
+    private boolean leavingAfterSave = false;
     /** Whether a save is still being written, so double-tapping or holding the quick save shortcut can't start overlapping writes to one file. */
     private boolean saveInProgress = false;
     /** The newest save. Each save waits for the one before it to finish, so two saves can never write the same file at once. */
@@ -131,7 +143,7 @@ public class App extends Application {
         mainMenuPane = new MainMenuPane(gamePane, environment, new MainMenuPane.Actions() {
             @Override
             public void startNewGame(@NotNull File terrainFile, @NotNull NewGameSetup setup) {
-                App.this.startNewGame(terrainFile, setup);
+                leaveGameAfterAsking("Save your game before starting a new one?", () -> App.this.startNewGame(terrainFile, setup));
             }
 
             @Override
@@ -152,6 +164,11 @@ public class App extends Application {
             }
 
             @Override
+            public void leaveGameToLoad(@NotNull File saveFile, @NotNull Runnable leave) {
+                App.this.leaveGameToLoad(saveFile, leave);
+            }
+
+            @Override
             public void openTerrainEditor(@Nullable File terrainFile) {
                 terrainEditorPane.open(terrainFile);
             }
@@ -169,7 +186,10 @@ public class App extends Application {
             @Override
             public void onSaveDeleted(@NotNull File saveFile) {
                 // Otherwise the next quick save would quietly write the deleted save back
-                if (saveFile.equals(currentSaveFile)) currentSaveFile = null;
+                if (saveFile.equals(currentSaveFile)) {
+                    currentSaveFile = null;
+                    savedMoment = null;
+                }
             }
 
             @Override
@@ -294,6 +314,7 @@ public class App extends Application {
 
             gameStarted = true;
             currentSaveFile = null;
+            savedMoment = null;
             agentInteractions.reset();
             extinctionPane.hide();
             controlPanel.setOpen(false);
@@ -326,6 +347,8 @@ public class App extends Application {
     private @NotNull CompletableFuture<Void> saveGame(@NotNull File saveFile) {
         GameSnapshot snapshot = environment.captureSnapshot();
         saveInProgress = true;
+        GameMoment momentSavedBefore = savedMoment;
+        savedMoment = new GameMoment(snapshot.header().tick(), environment.getPlayerChangeCount());
         CompletableFuture<Void> thisSave = latestSave
                 .exceptionally(_ -> null)   // A save that failed shouldn't stop the next one
                 .thenRunAsync(() -> {
@@ -338,8 +361,73 @@ public class App extends Application {
         latestSave = thisSave;
         return thisSave.whenCompleteAsync((_, error) -> {
             if (latestSave == thisSave) saveInProgress = false;
-            if (error == null) currentSaveFile = saveFile;
+            if (error == null) {
+                currentSaveFile = saveFile;
+            } else {
+                savedMoment = momentSavedBefore;
+            }
         }, Platform::runLater);
+    }
+
+    private boolean hasUnsavedProgress() {
+        return gameStarted && !getCurrentMoment().equals(savedMoment);
+    }
+
+    private @NotNull GameMoment getCurrentMoment() {
+        return new GameMoment(environment.getCurrentTick(), environment.getPlayerChangeCount());
+    }
+
+    /**
+     * Runs {@code leave}, which ends the current game. If the game has progress that isn't saved, this asks the player
+     * whether to save it first, and they can still change their mind and stay.
+     */
+    private void leaveGameAfterAsking(@NotNull String question, @NotNull Runnable leave) {
+        if (leavingAfterSave) return;
+        if (!hasUnsavedProgress()) {
+            leave.run();
+            return;
+        }
+
+        File saveFile = (currentSaveFile != null) ? currentSaveFile : MainMenuPane.createFileForNewSave();
+        String saveName = MainMenuPane.displayNameOf(saveFile);
+        String whatSavingDoes = (currentSaveFile != null)
+                ? "Your progress since the last save will be lost if you don't. Saving writes over '" + saveName + "'."
+                : "This game has never been saved, and will be lost if you don't. It is saved as '" + saveName + "'.";
+        switch (Popups.askToSave("Unsaved Game", question, whatSavingDoes)) {
+            case SAVE -> saveThenLeave(saveFile, leave);
+            case DONT_SAVE -> leave.run();
+            case CANCEL -> {
+            }
+        }
+    }
+
+    private void saveThenLeave(@NotNull File saveFile, @NotNull Runnable leave) {
+        leavingAfterSave = true;
+        loadingPane.show("Saving the game...");
+        saveGame(saveFile).whenCompleteAsync((_, error) -> {
+            leavingAfterSave = false;
+            loadingPane.hide();
+            if (error == null) {
+                leave.run();
+            } else {
+                showErrorPopup("Save Failed", "Could not save the game, so you are still in it.", MainMenuPane.describeError(error));
+            }
+        }, Platform::runLater);
+    }
+
+    /**
+     * Going back to the save the current game came from is how a player undoes what happened since, so saving over it
+     * first is never what they want then.
+     */
+    private void leaveGameToLoad(@NotNull File saveFile, @NotNull Runnable leave) {
+        if (!saveFile.equals(currentSaveFile) || !hasUnsavedProgress()) {
+            leaveGameAfterAsking("Save your game before loading another?", leave);
+            return;
+        }
+
+        boolean confirmed = Popups.confirm("Load Game", "Go back to '" + MainMenuPane.displayNameOf(saveFile) + "'?",
+                "Your progress since that save will be lost.");
+        if (confirmed) leave.run();
     }
 
     /**
@@ -385,6 +473,7 @@ public class App extends Application {
                     extinctionPane.hide();
                     gameStarted = true;
                     currentSaveFile = saveFile;
+                    savedMoment = getCurrentMoment();
                     controlPanel.setOpen(false);
                     mainMenuPane.close();
                     environment.startSimulation();
@@ -504,12 +593,24 @@ public class App extends Application {
 
     private void quit() {
         if (quitRequested) return;
+        leaveGameAfterAsking("Save your game before quitting?", this::finishSavingAndExit);
+    }
+
+    private void finishSavingAndExit() {
         quitRequested = true;
 
         // A save is written on another thread, so exiting now would lose the new save and leave a half-written temporary file behind
         if (saveInProgress) {
             loadingPane.show("Finishing the save...");
-            latestSave.whenCompleteAsync((_, _) -> exitApplication(), Platform::runLater);
+            latestSave.whenCompleteAsync((_, error) -> {
+                if (error == null) {
+                    exitApplication();
+                } else {
+                    // Whatever started the save tells the player what went wrong
+                    loadingPane.hide();
+                    quitRequested = false;
+                }
+            }, Platform::runLater);
         } else {
             exitApplication();
         }

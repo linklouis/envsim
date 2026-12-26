@@ -30,6 +30,8 @@ import javafx.scene.image.ImageView;
 import javafx.scene.image.Image;
 import javafx.scene.image.PixelFormat;
 import javafx.scene.image.WritableImage;
+import javafx.scene.input.MouseButton;
+import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.StackPane;
@@ -39,6 +41,7 @@ import javafx.scene.shape.Rectangle;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 
+import java.io.EOFException;
 import java.io.File;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -56,6 +59,7 @@ import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -111,6 +115,12 @@ public class MainMenuPane extends StackPane {
         /** Shows a short message over the game, for things that have no window of their own to report in. */
         void showMessage(@NotNull String message);
 
+        /**
+         * Runs {@code leave}, which replaces the current game with the one in {@code saveFile}. If the current game has
+         * changes that aren't saved, the player is asked about them first, and can still stay.
+         */
+        void leaveGameToLoad(@NotNull File saveFile, @NotNull Runnable leave);
+
         /** Called after {@code saveFile} has been deleted, so nothing keeps writing to it. */
         void onSaveDeleted(@NotNull File saveFile);
 
@@ -128,6 +138,9 @@ public class MainMenuPane extends StackPane {
 
     private static final int THUMBNAIL_WIDTH = 200;
     private static final int THUMBNAIL_HEIGHT = 120;
+    private static final int SAVE_THUMBNAIL_WIDTH = 80;
+    private static final int SAVE_THUMBNAIL_HEIGHT = 48;
+    private static final double BYTES_PER_MEGABYTE = 1_000_000;
     /** What a terrain that can't be read is shown as. */
     private static final int UNREADABLE_THUMBNAIL_ARGB = 0xFFA9A9A9;
     private static final int MAX_SAVE_NAME_LENGTH = 80;
@@ -140,6 +153,7 @@ public class MainMenuPane extends StackPane {
     private static final String CARD_COLORS_NORMAL = "-fx-background-color: rgba(45, 45, 45, 0.9); -fx-border-color: #555;";
     private static final String CARD_COLORS_SELECTED = "-fx-background-color: rgba(60, 100, 140, 0.9); -fx-border-color: #88c0d0; -fx-border-width: 2;";
     private static final String CARD_COLORS_INCOMPATIBLE = "-fx-background-color: rgba(90, 45, 45, 0.9); -fx-border-color: #a55;";
+    private static final String CARD_COLORS_INCOMPATIBLE_SELECTED = "-fx-background-color: rgba(120, 55, 55, 0.95); -fx-border-color: #ff8888; -fx-border-width: 2;";
     private static final String STATUS_STYLE_NORMAL = "-fx-text-fill: #88c0d0;";
     private static final String STATUS_STYLE_ERROR = "-fx-text-fill: #ff8888;";
 
@@ -155,7 +169,7 @@ public class MainMenuPane extends StackPane {
      * @param problem {@code null} if the save can be loaded, otherwise why it can't
      */
     private record SaveCard(File file, String name, @Nullable Header header,
-                            @Nullable String problem, VBox node) {
+                            @Nullable String problem, HBox node) {
         boolean loadable() {
             return problem == null;
         }
@@ -498,11 +512,15 @@ public class MainMenuPane extends StackPane {
     }
 
     /**
-     * Enter loads the selected save while the Load Game page is showing.
-     * The other pages handle Enter themselves (the save name field saves on Enter), so this never consumes the key.
+     * Enter goes on to setting up a game on the New Game page, starts it on the Set Up Game page, and loads the selected
+     * save on the Load Game page. The save name field saves on Enter by itself, so this never consumes the key.
      */
     public void onEnterPressed() {
-        if (loadPage.isVisible()) {
+        if (newGamePage.isVisible()) {
+            showGameSetupPage();
+        } else if (gameSetupPage.isVisible()) {
+            startSelectedTerrain();
+        } else if (loadPage.isVisible()) {
             loadSelectedGame();
         }
     }
@@ -562,7 +580,7 @@ public class MainMenuPane extends StackPane {
         showPage(savePage);
         saveStatusLabel.setText("");
         if (saveNameField.getText().isBlank()) {
-            saveNameField.setText("save " + LocalDateTime.now().format(DEFAULT_SAVE_NAME_FORMAT));
+            saveNameField.setText(createDefaultSaveName());
         }
         saveList.refresh();
     }
@@ -740,10 +758,11 @@ public class MainMenuPane extends StackPane {
         cardNode.setAlignment(Pos.CENTER);
 
         if (compatible) {
-            cardNode.setOnMouseClicked(_ -> {
+            cardNode.setOnMouseClicked(event -> {
                 selectedTerrainFile = terrainFile;
                 updateTerrainCardAppearance();
                 updateTerrainButtonStates();
+                if (event.getButton() == MouseButton.PRIMARY && event.getClickCount() == DOUBLE_CLICK_COUNT) showGameSetupPage();
             });
         } else {
             Tooltip.install(cardNode, new Tooltip(incompatibilityReason));
@@ -807,9 +826,17 @@ public class MainMenuPane extends StackPane {
      * Also used by the {@link EnvironmentManagerDialog}.
      */
     public static void showTerrainThumbnailWhenLoaded(@NotNull File terrainFile, @NotNull ImageView thumbnailView, int width, int height) {
-        thumbnailView.setImage(new WritableImage(width, height));
         List<TerrainType> libraryTerrainTypes = TerrainLibrary.loadOrUseBuiltIn();
-        CompletableFuture.supplyAsync(() -> TerrainGrid.loadThumbnailPixels(terrainFile, width, height, libraryTerrainTypes))
+        showThumbnailWhenLoaded(thumbnailView, width, height,
+                () -> TerrainGrid.loadThumbnailPixels(terrainFile, width, height, libraryTerrainTypes));
+    }
+
+    /**
+     * @param pixelLoader Makes the pixels, on a background thread. See {@link #createThumbnailImage}.
+     */
+    private static void showThumbnailWhenLoaded(@NotNull ImageView thumbnailView, int width, int height, @NotNull Supplier<int[]> pixelLoader) {
+        thumbnailView.setImage(new WritableImage(width, height));
+        CompletableFuture.supplyAsync(pixelLoader)
                 .thenAcceptAsync(pixels -> thumbnailView.setImage(createThumbnailImage(pixels, width, height)), Platform::runLater);
     }
 
@@ -879,6 +906,22 @@ public class MainMenuPane extends StackPane {
         });
     }
 
+    private static @NotNull String createDefaultSaveName() {
+        return "save " + LocalDateTime.now().format(DEFAULT_SAVE_NAME_FORMAT);
+    }
+
+    /**
+     * @return A file for a new save, named after the time, that no save has yet
+     */
+    public static @NotNull File createFileForNewSave() {
+        String baseName = createDefaultSaveName();
+        File saveFile = new File(SAVE_DIRECTORY, baseName + SAVE_EXTENSION);
+        for (int number = 2; saveFile.exists(); number++) {
+            saveFile = new File(SAVE_DIRECTORY, baseName + " " + number + SAVE_EXTENSION);
+        }
+        return saveFile;
+    }
+
     private boolean confirmOverwrite(@NotNull String saveName) {
         return Popups.confirm("Overwrite Save", "Save Already Exists",
                 "A save named '" + saveName + "' already exists. Do you want to overwrite it?");
@@ -925,12 +968,13 @@ public class MainMenuPane extends StackPane {
 
     private void onLoadPageCardClicked(@NotNull SaveCard card) {
         loadList.select(card.file());
+        loadStatusLabel.setText("");   // It was about another save
         updateLoadButtonState();
     }
 
     private void updateLoadButtonState() {
         boolean nothingSelected = (loadList.getSelectedFile() == null);
-        confirmLoadButton.setDisable(busy || nothingSelected);
+        confirmLoadButton.setDisable(busy || !loadList.isSelectionLoadable());
         deleteSaveButton.setDisable(busy || nothingSelected);
     }
 
@@ -962,17 +1006,19 @@ public class MainMenuPane extends StackPane {
 
     private void loadSelectedGame() {
         File saveFile = loadList.getSelectedFile();
-        if (busy || saveFile == null) return;
+        if (busy || saveFile == null || !loadList.isSelectionLoadable()) return;
 
-        CompletableFuture<Void> loadOperation;
-        try {
-            loadOperation = actions.loadGame(saveFile);
-        } catch (RuntimeException exception) {
-            loadOperation = CompletableFuture.failedFuture(exception);
-        }
+        actions.leaveGameToLoad(saveFile, () -> {
+            CompletableFuture<Void> loadOperation;
+            try {
+                loadOperation = actions.loadGame(saveFile);
+            } catch (RuntimeException exception) {
+                loadOperation = CompletableFuture.failedFuture(exception);
+            }
 
-        // On success the app closes the menu itself, so there is nothing more to do here
-        trackOperation(loadStatusLabel, "Loading...", loadOperation, "Loaded.", () -> {
+            // On success the app closes the menu itself, so there is nothing more to do here
+            trackOperation(loadStatusLabel, "Loading...", loadOperation, "Loaded.", () -> {
+            });
         });
     }
 
@@ -991,11 +1037,11 @@ public class MainMenuPane extends StackPane {
             header = GameSnapshot.readHeader(saveFile);
             problem = describeSaveProblem(header);
             String savedAt = SAVE_DATE_FORMAT.format(Instant.ofEpochMilli(header.savedAtEpochMillis()).atZone(ZoneId.systemDefault()));
-            detailText = String.format(Locale.US, "Tick %,d  ·  %,d agents  ·  %,d food  ·  %s",
-                    header.tick(), header.agentCount(), header.foodCount(), savedAt);
+            detailText = String.format(Locale.US, "Tick %,d  ·  %,d agents  ·  %,d food  ·  %s  ·  %s",
+                    header.tick(), header.agentCount(), header.foodCount(), savedAt, describeFileSize(saveFile));
         } catch (IOException exception) {
-            problem = "Unreadable save: " + exception.getMessage();
-            detailText = problem;
+            problem = "Unreadable save: " + describeError(exception);
+            detailText = problem + "  ·  " + describeFileSize(saveFile);
         }
 
         Label nameLabel = new Label(saveName);
@@ -1007,7 +1053,15 @@ public class MainMenuPane extends StackPane {
         detailLabel.setStyle("-fx-font-size: 11px;");
         detailLabel.setWrapText(true);
 
-        VBox cardNode = new VBox(4, nameLabel, detailLabel);
+        ImageView thumbnailView = new ImageView();
+        showThumbnailWhenLoaded(thumbnailView, SAVE_THUMBNAIL_WIDTH, SAVE_THUMBNAIL_HEIGHT,
+                () -> GameSnapshot.loadThumbnailPixels(saveFile, SAVE_THUMBNAIL_WIDTH, SAVE_THUMBNAIL_HEIGHT));
+
+        VBox textColumn = new VBox(4, nameLabel, detailLabel);
+        textColumn.setAlignment(Pos.CENTER_LEFT);
+        textColumn.setMinWidth(0);
+        HBox.setHgrow(textColumn, Priority.ALWAYS);
+        HBox cardNode = new HBox(12, thumbnailView, textColumn);
         cardNode.setAlignment(Pos.CENTER_LEFT);
         cardNode.setMaxWidth(Double.MAX_VALUE);
         if (problem != null) {
@@ -1015,6 +1069,10 @@ public class MainMenuPane extends StackPane {
         }
 
         return new SaveCard(saveFile, saveName, header, problem, cardNode);
+    }
+
+    private static @NotNull String describeFileSize(@NotNull File file) {
+        return String.format(Locale.US, "%.1f MB", file.length() / BYTES_PER_MEGABYTE);
     }
 
     /**
@@ -1045,6 +1103,13 @@ public class MainMenuPane extends StackPane {
 
         @Nullable File getSelectedFile() {
             return selectedFile;
+        }
+
+        /**
+         * @return Whether a save is selected, and it is one this version of the game can load
+         */
+        boolean isSelectionLoadable() {
+            return cards.stream().anyMatch(card -> card.file().equals(selectedFile) && card.loadable());
         }
 
         void select(@Nullable File file) {
@@ -1087,13 +1152,12 @@ public class MainMenuPane extends StackPane {
 
         private void restyle() {
             for (SaveCard card : cards) {
+                boolean isSelected = card.file().equals(selectedFile);
                 String colors;
-                if (!card.loadable()) {
-                    colors = CARD_COLORS_INCOMPATIBLE;
-                } else if (card.file().equals(selectedFile)) {
-                    colors = CARD_COLORS_SELECTED;
+                if (card.loadable()) {
+                    colors = isSelected ? CARD_COLORS_SELECTED : CARD_COLORS_NORMAL;
                 } else {
-                    colors = CARD_COLORS_NORMAL;
+                    colors = isSelected ? CARD_COLORS_INCOMPATIBLE_SELECTED : CARD_COLORS_INCOMPATIBLE;
                 }
                 card.node().setStyle(CARD_SHAPE + " -fx-cursor: hand; " + colors);
             }
@@ -1147,6 +1211,7 @@ public class MainMenuPane extends StackPane {
         while ((root instanceof CompletionException || root instanceof UncheckedIOException) && root.getCause() != null) {
             root = root.getCause();
         }
+        if (root instanceof EOFException) return "The file ends too early. It is damaged, or was cut short while it was being written or copied.";
         return (root.getMessage() != null) ? root.getMessage() : root.getClass().getSimpleName();
     }
 
