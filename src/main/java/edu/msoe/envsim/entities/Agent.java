@@ -74,12 +74,8 @@ public class Agent extends MobileEntity {
      */
     private static final double HEALTH_REGEN_COST = 1.3;
     /**
-     * How crowded an agent can be before it starts to get crushed, in agents its own size that it is touching.
-     * Six is as many as fit around an agent without overlapping it. Raise this to let agents pack tighter.
-     */
-    private static final double MAX_COMFORTABLE_CROWDING = 10;
-    /**
-     * The portion of its size a crushed agent loses each tick for every {@link #MAX_COMFORTABLE_CROWDING} it is over the limit.
+     * The portion of its size a crushed agent loses each tick for every {@link Environment#getCrushingLimit() crushing limit}
+     * it is over the limit.
      */
     private static final double CROWDING_DAMAGE = 0.002;
     /**
@@ -561,14 +557,14 @@ public class Agent extends MobileEntity {
     }
 
     private boolean isBeingCrushed() {
-        return crowding > MAX_COMFORTABLE_CROWDING;
+        return crowding > environment.getCrushingLimit();
     }
 
     /**
      * Takes health for being in too tight a crowd. The tighter it is, the more it takes.
      */
     private void getCrushed() {
-        double howFarOverLimit = crowding / MAX_COMFORTABLE_CROWDING - 1;
+        double howFarOverLimit = crowding / environment.getCrushingLimit() - 1;
         double healthLost = size * CROWDING_DAMAGE * howFarOverLimit;
         if (healthLost >= getRadius()) {
             die(CauseOfDeath.CRUSHED);

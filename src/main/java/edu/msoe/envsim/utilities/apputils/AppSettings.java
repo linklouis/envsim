@@ -37,6 +37,14 @@ public final class AppSettings {
     private static final String UNIT_SYSTEM_KEY = "unitSystem";
     private static final String DIFFICULTY_CONTROL_MODE_KEY = "difficultyControlMode";
     private static final String MAX_FRAMES_PER_SECOND_KEY = "maxFramesPerSecond";
+    private static final String CRUSHING_LIMIT_KEY = "crushingLimit";
+    public static final int MIN_CRUSHING_LIMIT = 2;
+    public static final int MAX_CRUSHING_LIMIT = 30;
+    /**
+     * Picked by timing worlds full of piled-up agents. Lower limits crush more agents without being any faster, and higher
+     * ones are slower. It is also how many agents fit around another without overlapping it, so a loose flock is safe.
+     */
+    public static final int DEFAULT_CRUSHING_LIMIT = 6;
     /** Each stats chart's Log setting is saved under this, followed by the chart's name. */
     private static final String LOGARITHMIC_CHART_KEY_PREFIX = "logarithmicChart.";
     /** Each stats chart's Range setting (the min and max lines) is saved under this, followed by the chart's name. */
@@ -99,6 +107,12 @@ public final class AppSettings {
      * property to apply it straight away.
      */
     private static final IntegerProperty MAX_FRAMES_PER_SECOND = createMaxFramesPerSecondProperty();
+
+    /**
+     * How many agents its own size an agent can be touching before it starts to get crushed. Changing it saves it, and
+     * the environment listens to this property to apply it straight away.
+     */
+    private static final IntegerProperty CRUSHING_LIMIT = createCrushingLimitProperty();
 
     /**
      * What the game used before the default became selectable, so nothing changes until the user picks one.
@@ -500,6 +514,33 @@ public final class AppSettings {
             try {
                 Properties properties = loadProperties();
                 properties.setProperty(MAX_FRAMES_PER_SECOND_KEY, String.valueOf(newMaxFramesPerSecond.intValue()));
+                storeProperties(properties);
+            } catch (IOException exception) {
+                exception.printStackTrace();
+            }
+        });
+        return property;
+    }
+
+    public static @NotNull IntegerProperty crushingLimitProperty() {
+        return CRUSHING_LIMIT;
+    }
+
+    public static int getCrushingLimit() {
+        return CRUSHING_LIMIT.get();
+    }
+
+    public static void setCrushingLimit(int crushingLimit) {
+        CRUSHING_LIMIT.set(Math.clamp(crushingLimit, MIN_CRUSHING_LIMIT, MAX_CRUSHING_LIMIT));
+    }
+
+    private static @NotNull IntegerProperty createCrushingLimitProperty() {
+        int savedCrushingLimit = parseWholeNumber(loadProperties().getProperty(CRUSHING_LIMIT_KEY), DEFAULT_CRUSHING_LIMIT);
+        IntegerProperty property = new SimpleIntegerProperty(Math.clamp(savedCrushingLimit, MIN_CRUSHING_LIMIT, MAX_CRUSHING_LIMIT));
+        property.addListener((_, _, newCrushingLimit) -> {
+            try {
+                Properties properties = loadProperties();
+                properties.setProperty(CRUSHING_LIMIT_KEY, String.valueOf(newCrushingLimit.intValue()));
                 storeProperties(properties);
             } catch (IOException exception) {
                 exception.printStackTrace();

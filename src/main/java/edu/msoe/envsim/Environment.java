@@ -128,6 +128,8 @@ public class Environment extends Canvas {
     private volatile FrozenTraits globallyFrozenTraits = FrozenTraits.NONE;
     /** Whether agents in too tight a crowd get crushed. Off unless the game turns it on when it starts. */
     private volatile boolean crowdingHurts = false;
+    /** How crowded an agent can be before it starts to get crushed, from the Settings page. See {@link #getCrushingLimit}. */
+    private volatile double crushingLimit = AppSettings.getCrushingLimit();
     /** Called on the JavaFX thread whenever the game's terrain types change, so the brushes can follow */
     private @Nullable Runnable onTerrainTypesChanged = null;
 
@@ -297,6 +299,7 @@ public class Environment extends Canvas {
         applyMaxFramesPerSecond(AppSettings.getMaxFramesPerSecond());
         AppSettings.maxFramesPerSecondProperty().addListener((_, _, newMaxFramesPerSecond) ->
                 applyMaxFramesPerSecond(newMaxFramesPerSecond.intValue()));
+        AppSettings.crushingLimitProperty().addListener((_, _, newCrushingLimit) -> crushingLimit = newCrushingLimit.intValue());
 
         this.onAgentSelected = (agent) -> {
             onAgentSelected.accept(agent);
@@ -1594,6 +1597,14 @@ public class Environment extends Canvas {
      */
     public boolean doesCrowdingHurt() {
         return crowdingHurts;
+    }
+
+    /**
+     * @return How crowded an agent can be before it starts to get crushed, in agents its own size that it is touching.
+     * Six is as many as fit around an agent without overlapping it.
+     */
+    public double getCrushingLimit() {
+        return crushingLimit;
     }
 
     /**

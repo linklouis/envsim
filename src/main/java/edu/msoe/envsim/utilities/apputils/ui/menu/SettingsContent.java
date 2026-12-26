@@ -100,7 +100,7 @@ public class SettingsContent extends HBox {
                 terrainBlendPairsHolder));
         rebuildTerrainBlendPairsIfTerrainTypesChanged();
         addPage("Simulation", createPage("Simulation", "How a game runs.",
-                createGroup(null, null, createDifficultyControlSetting(), createDefaultTerrainSetting())));
+                createGroup(null, null, createDifficultyControlSetting(), createCrushingLimitSetting(), createDefaultTerrainSetting())));
         addPage("Stats Charts", createPage("Stats Charts", "How the charts on the stats screen start out.",
                 createGroup(null, null, createChartRangeSetting(), createChartResetSetting())));
 
@@ -388,6 +388,17 @@ public class SettingsContent extends HBox {
                     updateDescription.run();
                 });
         return createSettingsRow("Difficulty control", descriptionLabel, "Needs restart", choices);
+    }
+
+    private @NotNull Node createCrushingLimitSetting() {
+        Slider limitSlider = createSettingSlider(AppSettings.MIN_CRUSHING_LIMIT, AppSettings.MAX_CRUSHING_LIMIT, 1,
+                () -> (double) AppSettings.getCrushingLimit(), limit -> AppSettings.setCrushingLimit((int) Math.round(limit)),
+                limit -> String.format(Locale.US, "%.0f agents", limit));
+        HBox sliderWithValue = createSliderWithValue(limitSlider);
+        sliderWithValue.setPrefWidth(WIDE_CONTROL_WIDTH);
+        return createSettingsRow("Crushing limit",
+                "How many others its own size an agent can touch before it starts to get crushed. Lower keeps crowded games fast, "
+                        + "and higher lets agents pack tighter. Applies straight away to games with crushing on.", sliderWithValue);
     }
 
     private @NotNull Node createDefaultTerrainSetting() {
