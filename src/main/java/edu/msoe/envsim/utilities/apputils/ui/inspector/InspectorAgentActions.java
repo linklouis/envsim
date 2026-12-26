@@ -1,5 +1,6 @@
 package edu.msoe.envsim.utilities.apputils.ui.inspector;
 
+import edu.msoe.envsim.Environment;
 import edu.msoe.envsim.entities.Agent;
 import edu.msoe.envsim.utilities.apputils.AgentInteractions;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
@@ -127,8 +128,13 @@ public class InspectorAgentActions {
 
     /**
      * Counts the agent's species, asks the player whether to kill all of them, and does it if they say so.
+     * The simulation is paused until they answer, so the ones that die are the ones that were counted.
      */
     private void killSpeciesAfterAsking(@NotNull Agent agent) {
+        Environment environment = agent.getEnvironment();
+        boolean simulationWasRunning = environment.isSimulationRunning();
+        if (simulationWasRunning) environment.pauseSimulation();
+
         agentInteractions.countSpecies(agent).thenAccept(memberCount -> {
             boolean confirmed = Popups.confirm("Kill Species",
                     "Kill all " + UnitSystem.formatWholeNumber(memberCount) + " agents of this species?",
@@ -136,6 +142,8 @@ public class InspectorAgentActions {
             if (!confirmed) return;
             agentInteractions.killSpecies(agent)
                     .thenAccept(killedCount -> showMessage.accept("Killed " + UnitSystem.formatWholeNumber(killedCount) + " agents"));
+        }).whenComplete((_, _) -> {
+            if (simulationWasRunning) environment.startSimulation();
         });
     }
 
