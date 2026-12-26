@@ -27,7 +27,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Asks the player which traits to freeze: any of the {@link FreezableTrait}s, and any of the food preferences, which
+ * Asks the player which traits to freeze: any of the {@link FreezableTrait}s, and any of the food preferences. Both
  * can be ticked one at a time or all at once.
  */
 public final class FreezeDialog {
@@ -93,7 +93,7 @@ public final class FreezeDialog {
     private static @NotNull Optional<Choice> ask(@NotNull String title, @NotNull String header, @NotNull String message,
                                                  @NotNull FrozenTraits initiallyFrozen, boolean askForScope,
                                                  @NotNull ButtonType acceptButton, @NotNull List<Food.FoodType> foodTypes) {
-        // ---- Traits ----
+        // ---- Traits, one at a time or all at once ----
         Map<FreezableTrait, CheckBox> traitCheckBoxes = new EnumMap<>(FreezableTrait.class);
         GridPane traitGrid = new GridPane();
         traitGrid.setHgap(18);
@@ -104,6 +104,7 @@ public final class FreezeDialog {
             traitCheckBoxes.put(traits[traitIndex], checkBox);
             traitGrid.add(checkBox, traitIndex % TRAIT_COLUMN_COUNT, traitIndex / TRAIT_COLUMN_COUNT);
         }
+        VBox traitBox = createTickAllBox("All traits", List.copyOf(traitCheckBoxes.values()), traitGrid);
 
         // ---- Food preferences, one at a time or all at once ----
         List<CheckBox> foodCheckBoxes = new ArrayList<>();
@@ -115,32 +116,9 @@ public final class FreezeDialog {
             foodCheckBoxes.add(checkBox);
             foodGrid.add(checkBox, foodTypeIndex % TRAIT_COLUMN_COUNT, foodTypeIndex / TRAIT_COLUMN_COUNT);
         }
-        CheckBox allFoodsCheckBox = createCheckBox("All food preferences", false);
-        boolean[] updatingCheckBoxes = {false};
-        Runnable showWhetherAllFoodsAreTicked = () -> {
-            long tickedCount = foodCheckBoxes.stream().filter(CheckBox::isSelected).count();
-            updatingCheckBoxes[0] = true;
-            allFoodsCheckBox.setIndeterminate(tickedCount > 0 && tickedCount < foodCheckBoxes.size());
-            allFoodsCheckBox.setSelected(tickedCount == foodCheckBoxes.size());
-            updatingCheckBoxes[0] = false;
-        };
-        allFoodsCheckBox.selectedProperty().addListener((_, _, isSelected) -> {
-            if (updatingCheckBoxes[0]) return;
-            updatingCheckBoxes[0] = true;
-            allFoodsCheckBox.setIndeterminate(false);
-            foodCheckBoxes.forEach(checkBox -> checkBox.setSelected(isSelected));
-            updatingCheckBoxes[0] = false;
-        });
-        for (CheckBox foodCheckBox : foodCheckBoxes) {
-            foodCheckBox.selectedProperty().addListener((_, _, _) -> {
-                if (!updatingCheckBoxes[0]) showWhetherAllFoodsAreTicked.run();
-            });
-        }
-        showWhetherAllFoodsAreTicked.run();
-        VBox foodBox = new VBox(6, allFoodsCheckBox, foodGrid);
-        foodGrid.setPadding(new Insets(0, 0, 0, 22));
+        VBox foodBox = createTickAllBox("All food preferences", foodCheckBoxes, foodGrid);
 
-        VBox body = new VBox(10, Popups.createMessageNode(message), createHeading("Traits"), traitGrid,
+        VBox body = new VBox(10, Popups.createMessageNode(message), createHeading("Traits"), traitBox,
                 createHeading("Food preferences"), foodBox);
 
         // ---- Who it covers ----
@@ -171,6 +149,37 @@ public final class FreezeDialog {
         }
         Scope scope = askForScope ? (speciesButton.isSelected() ? Scope.SPECIES : Scope.LINE) : null;
         return Optional.of(new Choice(new FrozenTraits(frozenTraits, frozenFoods), scope));
+    }
+
+    /**
+     * Puts a check box over {@code checkBoxGrid} that ticks or unticks all of {@code checkBoxes} at once. It is ticked
+     * while all of them are, and half ticked while only some are.
+     */
+    private static @NotNull VBox createTickAllBox(@NotNull String text, @NotNull List<CheckBox> checkBoxes, @NotNull GridPane checkBoxGrid) {
+        CheckBox tickAllCheckBox = createCheckBox(text, false);
+        boolean[] updatingCheckBoxes = {false};
+        Runnable showWhetherAllAreTicked = () -> {
+            long tickedCount = checkBoxes.stream().filter(CheckBox::isSelected).count();
+            updatingCheckBoxes[0] = true;
+            tickAllCheckBox.setIndeterminate(tickedCount > 0 && tickedCount < checkBoxes.size());
+            tickAllCheckBox.setSelected(tickedCount == checkBoxes.size());
+            updatingCheckBoxes[0] = false;
+        };
+        tickAllCheckBox.selectedProperty().addListener((_, _, isSelected) -> {
+            if (updatingCheckBoxes[0]) return;
+            updatingCheckBoxes[0] = true;
+            tickAllCheckBox.setIndeterminate(false);
+            checkBoxes.forEach(checkBox -> checkBox.setSelected(isSelected));
+            updatingCheckBoxes[0] = false;
+        });
+        for (CheckBox checkBox : checkBoxes) {
+            checkBox.selectedProperty().addListener((_, _, _) -> {
+                if (!updatingCheckBoxes[0]) showWhetherAllAreTicked.run();
+            });
+        }
+        showWhetherAllAreTicked.run();
+        checkBoxGrid.setPadding(new Insets(0, 0, 0, 22));
+        return new VBox(6, tickAllCheckBox, checkBoxGrid);
     }
 
     private static @NotNull CheckBox createCheckBox(@NotNull String text, boolean selected) {
