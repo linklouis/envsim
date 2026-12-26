@@ -147,7 +147,7 @@ public class ControlPanel extends VBox {
 
         pauseButton = createButton("Pause", this::togglePause);
         Button resetCameraButton = createButton("Reset Cam", () -> {
-            environment.resetCamera(environment.getWidth());
+            environment.fitWorldInView();
             setOpen(false);
         });
         Button statsButton = createButton("Statistics  (S)", onOpenStats);

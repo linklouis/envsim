@@ -81,7 +81,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                            @NotNull StatsHistory stats, @NotNull Map<String, Double> difficultyKnobValues,
                            @NotNull FertilityState fertility, @NotNull FrozenTraits globallyFrozenTraits,
                            @NotNull DifficultyOptions difficultyOptions, boolean crowdingHurts) {
-    public static final int FORMAT_VERSION = 15;
+    public static final int FORMAT_VERSION = 16;
     /** Saves older than this are no longer read. Versions 1 and 2 had no difficulty knobs, and keeping their layouts around isn't worth it. */
     public static final int MIN_SUPPORTED_FORMAT_VERSION = 3;
     /** Older saves don't have the ground's seed or soil, so they get a new random seed and soil that hasn't been used up. */
@@ -106,6 +106,8 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
     private static final int FIRST_FORMAT_VERSION_WITH_DIFFICULTY_OPTIONS = 14;
     /** Older saves have agents packed far too tightly to survive it, so crowding stays harmless in them until the player turns it on */
     private static final int FIRST_FORMAT_VERSION_WITH_CROWDING = 15;
+    /** Older saves don't know how big the view was, so their camera only makes sense in a window of the same size, and they show the whole world instead */
+    private static final int FIRST_FORMAT_VERSION_WITH_VIEW_SIZE = 16;
     /** More lineages than this means the save is corrupt */
     private static final int MAX_LINEAGE_COUNT = 100_000_000;
     /** More food types than this means the save is corrupt */
@@ -133,13 +135,15 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
      * @param cameraScale         Camera zoom
      * @param cameraTranslateX    Camera x offset in screen pixels
      * @param cameraTranslateY    Camera y offset in screen pixels
+     * @param cameraViewWidth     How wide the view of the world was, in screen pixels, or {@code NaN} in saves from before version 16
+     * @param cameraViewHeight    How high the view of the world was, in screen pixels, or {@code NaN} in saves from before version 16
      * @param agentCount          Number of {@link AgentState}s in the file
      * @param foodCount           Number of {@link FoodState}s in the file
      */
     public record Header(int formatVersion, long savedAtEpochMillis, int worldWidth, int worldHeight,
                          int terrainWidth, int terrainHeight, int brainInputCount, int tick, double energyLossFactor,
                          double cameraScale, double cameraTranslateX, double cameraTranslateY,
-                         int agentCount, int foodCount) {
+                         double cameraViewWidth, double cameraViewHeight, int agentCount, int foodCount) {
     }
 
     /**
@@ -283,6 +287,8 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
         out.writeDouble(header.cameraScale());
         out.writeDouble(header.cameraTranslateX());
         out.writeDouble(header.cameraTranslateY());
+        out.writeDouble(header.cameraViewWidth());
+        out.writeDouble(header.cameraViewHeight());
         out.writeInt(header.agentCount());
         out.writeInt(header.foodCount());
     }
@@ -480,6 +486,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                     + " (this build reads versions " + MIN_SUPPORTED_FORMAT_VERSION + " to " + FORMAT_VERSION + ").");
         }
 
+        boolean hasViewSize = formatVersion >= FIRST_FORMAT_VERSION_WITH_VIEW_SIZE;
         Header header = new Header(
                 formatVersion,
                 in.readLong(),
@@ -493,6 +500,8 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
                 in.readDouble(),
                 in.readDouble(),
                 in.readDouble(),
+                hasViewSize ? in.readDouble() : Double.NaN,
+                hasViewSize ? in.readDouble() : Double.NaN,
                 in.readInt(),
                 in.readInt()
         );

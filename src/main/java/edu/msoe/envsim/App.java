@@ -217,7 +217,7 @@ public class App extends Application {
         // The view was fit to the old window size, so fit it to the new one, unless the camera is following an agent.
         // Run later, so the window has its new size by the time the camera is fit to it.
         stage.maximizedProperty().addListener((_, _, _) -> Platform.runLater(() -> {
-            if (!environment.isFollowingSelected()) environment.resetCamera(environment.getWidth());
+            if (!environment.isFollowingSelected()) environment.fitWorldInView();
         }));
     }
 
@@ -290,7 +290,7 @@ public class App extends Application {
             agentInteractions.reset();
             controlPanel.setOpen(false);
             mainMenuPane.close();
-            environment.resetCamera(environment.getWidth());
+            environment.fitWorldInView();
             environment.startSimulation();
         }, Platform::runLater);
     }
@@ -602,7 +602,7 @@ public class App extends Application {
                     event.consume();
                 }
                 case KeyCode.C -> {
-                    environment.resetCamera(environment.getWidth());
+                    environment.fitWorldInView();
                     event.consume();
                 }
                 case KeyCode.K -> {

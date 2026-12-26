@@ -62,12 +62,26 @@ public final class Camera {
     }
 
     /**
-     * Puts the camera back where it was, for a loaded save.
+     * Puts the camera back where it was, for a loaded save. If the window was another size then, the view is zoomed to match,
+     * so everything that was in view still is, with the same place in the middle.
+     *
+     * @param savedViewWidth  How wide the view was when the camera was saved, or {@code NaN} for a save that is too old to
+     *                        know, which shows the whole world instead
+     * @param savedViewHeight How high the view was
      */
-    public void restore(double scale, double translateX, double translateY) {
-        this.scale = scale;
-        this.translateX = translateX;
-        this.translateY = translateY;
+    public void restore(double savedScale, double savedTranslateX, double savedTranslateY, double savedViewWidth, double savedViewHeight) {
+        boolean viewIsKnown = savedScale > 0 && savedViewWidth > 0 && savedViewHeight > 0;
+        if (!viewIsKnown) {
+            fitWorldInView();
+            return;
+        }
+
+        double centerWorldX = (savedViewWidth / 2.0 - savedTranslateX) / savedScale;
+        double centerWorldY = (savedViewHeight / 2.0 - savedTranslateY) / savedScale;
+        double viewGrowth = Math.min(environment.getWidth() / savedViewWidth, environment.getHeight() / savedViewHeight);
+        scale = Math.clamp(savedScale * viewGrowth, calculateMinimumZoom(), MAX_ZOOM);
+        translateX = environment.getWidth() / 2.0 - centerWorldX * scale;
+        translateY = environment.getHeight() / 2.0 - centerWorldY * scale;
     }
 
     /**
@@ -125,13 +139,6 @@ public final class Camera {
         scale = Math.min(environment.getWidth() / worldSize.x(), environment.getHeight() / worldSize.y());
         translateX = (environment.getWidth() - worldSize.x() * scale) / 2;
         translateY = (environment.getHeight() - worldSize.y() * scale) / 2;
-        followingSelected = false;
-    }
-
-    public void reset(double windowWidth) {
-        scale = windowWidth / environment.getSize().x();
-        translateX = 0;
-        translateY = 0;
         followingSelected = false;
     }
 

@@ -908,7 +908,7 @@ public class Environment extends Canvas {
                     GameSnapshot.FORMAT_VERSION, System.currentTimeMillis(),
                     worldWidth, worldHeight, terrainWidth, terrainHeight,
                     Agent.getExpectedBrainInputCount(), currentTick, difficulty.getGlobalEnergyLossFactor(),
-                    camera.getScale(), camera.getTranslateX(), camera.getTranslateY(),
+                    camera.getScale(), camera.getTranslateX(), camera.getTranslateY(), getWidth(), getHeight(),
                     agentStates.size(), foodStates.size());
             return new GameSnapshot(header, terrainTypes, terrainOrdinals, foodTypes, foodStates, agentStates, statsRecorder.captureHistory(),
                     DifficultyKnob.captureValues(difficulty),
@@ -969,7 +969,8 @@ public class Environment extends Canvas {
             difficulty.setGlobalEnergyLossFactor(header.energyLossFactor());
             DifficultyKnob.restoreValues(difficulty, snapshot.difficultyKnobValues());
             difficulty.setOptions(snapshot.difficultyOptions());
-            camera.restore(header.cameraScale(), header.cameraTranslateX(), header.cameraTranslateY());
+            camera.restore(header.cameraScale(), header.cameraTranslateX(), header.cameraTranslateY(),
+                    header.cameraViewWidth(), header.cameraViewHeight());
 
             GameSnapshot.FertilityState fertility = snapshot.fertility();
             fertilityMap.startNewWorld(fertility.seed(), getTerrainWidth(), getTerrainHeight(), terrainLookup, terrainTypes);
@@ -1372,10 +1373,6 @@ public class Environment extends Canvas {
      */
     public void fitWorldInView() {
         camera.fitWorldInView();
-    }
-
-    public void resetCamera(double windowWidth) {
-        camera.reset(windowWidth);
     }
 
     private void updateStationaryEntityStates() {
