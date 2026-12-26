@@ -126,7 +126,7 @@ public class Environment extends Canvas {
     private volatile TerrainType[] terrainTypesByOrdinal = terrainTypes.toArray(TerrainType[]::new);
     /** Traits no agent's children get changed, on top of each agent's own freezes. Lifted when a new game starts. */
     private volatile FrozenTraits globallyFrozenTraits = FrozenTraits.NONE;
-    /** Whether agents in too tight a crowd get crushed. Off unless the game turns it on when it starts. */
+    /** Whether agents in too tight a crowd get crushed. Off until a new game's setup or the player turns it on. */
     private volatile boolean crowdingHurts = false;
     /** How crowded an agent can be before it starts to get crushed, from the Settings page. See {@link #getCrushingLimit}. */
     private volatile double crushingLimit = AppSettings.getCrushingLimit();

@@ -104,7 +104,7 @@ public record GameSnapshot(@NotNull Header header, @NotNull List<TerrainType> te
     private static final int FIRST_FORMAT_VERSION_WITH_FREEZES = 13;
     /** Older saves were played before the difficulty had options */
     private static final int FIRST_FORMAT_VERSION_WITH_DIFFICULTY_OPTIONS = 14;
-    /** Older saves have agents packed far too tightly to survive it, so crowding stays harmless in them */
+    /** Older saves have agents packed far too tightly to survive it, so crowding stays harmless in them until the player turns it on */
     private static final int FIRST_FORMAT_VERSION_WITH_CROWDING = 15;
     /** More lineages than this means the save is corrupt */
     private static final int MAX_LINEAGE_COUNT = 100_000_000;

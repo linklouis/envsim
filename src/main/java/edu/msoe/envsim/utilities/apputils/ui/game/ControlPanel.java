@@ -6,6 +6,7 @@ import edu.msoe.envsim.utilities.apputils.AppSettings;
 import edu.msoe.envsim.utilities.apputils.UnitSystem;
 import edu.msoe.envsim.utilities.apputils.ui.common.CollapsibleSection;
 import edu.msoe.envsim.utilities.apputils.ui.common.Popups;
+import edu.msoe.envsim.utilities.apputils.ui.common.SegmentedBar;
 import edu.msoe.envsim.utilities.apputils.ui.inspector.FreezeDialog;
 import edu.msoe.envsim.utilities.apputils.ui.lab.LabPane;
 import edu.msoe.envsim.utilities.apputils.ui.terrain.TerrainPainter.BrushTool;
@@ -19,6 +20,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.control.ScrollPane;
 import javafx.scene.control.Slider;
+import javafx.scene.control.Tooltip;
 import javafx.scene.layout.Background;
 import javafx.scene.layout.BackgroundFill;
 import javafx.scene.layout.ColumnConstraints;
@@ -80,6 +82,9 @@ public class ControlPanel extends VBox {
     private static final int MAX_BRUSH_SIZE = 20;
     private static final int DEFAULT_BRUSH_SIZE = 5;
 
+    private static final int CRUSHING_ON_CHOICE = 0;
+    private static final int CRUSHING_OFF_CHOICE = 1;
+
     private final Environment environment;
     private final StackPane gamePane;
     private final Stage stage;
@@ -104,6 +109,7 @@ public class ControlPanel extends VBox {
     private final Label brushSizeLabel = new Label();
 
     private final Button libraryToggleButton;
+    private final SegmentedBar crushingBar;
     /** The Environment Manager, or {@code null} if it hasn't been opened yet. */
     private @Nullable EnvironmentManagerDialog environmentManagerDialog = null;
 
@@ -190,7 +196,18 @@ public class ControlPanel extends VBox {
                 FreezeDialog.askForWholeGame(environment.getGloballyFrozenTraits(), environment.getFoodTypes())
                         .ifPresent(environment::setGloballyFrozenTraits));
         stretch(libraryToggleButton, freezeForEveryoneButton);
-        CollapsibleSection agentsSection = new CollapsibleSection("AGENTS", true, libraryToggleButton, freezeForEveryoneButton);
+
+        crushingBar = new SegmentedBar(List.of("On", "Off"), CRUSHING_OFF_CHOICE,
+                choice -> environment.setCrowdingHurts(choice == CRUSHING_ON_CHOICE));
+        Label crushingLabel = createCaption("Crushing");
+        crushingLabel.setTooltip(new Tooltip("Agents packed too tightly lose health and can die, which keeps crowded games fast. "
+                + "How tightly they can pack is on the Settings page, under Simulation."));
+        Region crushingSpacer = new Region();
+        HBox.setHgrow(crushingSpacer, Priority.ALWAYS);
+        HBox crushingRow = new HBox(8, crushingLabel, crushingSpacer, crushingBar);
+        crushingRow.setAlignment(Pos.CENTER_LEFT);
+
+        CollapsibleSection agentsSection = new CollapsibleSection("AGENTS", true, libraryToggleButton, freezeForEveryoneButton, crushingRow);
 
         // ---- Drawer ----
         Label drawerTitle = new Label("Menu");
@@ -309,6 +326,8 @@ public class ControlPanel extends VBox {
     private void refreshStateDisplays() {
         if (!isOpen()) return;
         pauseButton.setText(environment.isSimulationRunning() ? "Pause" : "Resume");
+        // Each game has its own choice, so this changes when another one is started or loaded
+        crushingBar.showChoice(environment.doesCrowdingHurt() ? CRUSHING_ON_CHOICE : CRUSHING_OFF_CHOICE);
     }
 
     private void togglePause() {
